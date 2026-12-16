@@ -7,11 +7,13 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "pnpm --filter @lesfric/api dev",
-    "build": "pnpm --filter @lesfric/api build",
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev:api": "pnpm --filter @lesfric/api dev",
+    "dev:web": "pnpm --filter @lesfric/web dev",
+    "build": "pnpm -r build",
     "start": "pnpm --filter @lesfric/api start",
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint . && depcruise apps/api/src --config .dependency-cruiser.cjs",
+    "lint": "eslint . && depcruise apps/api/src --config .dependency-cruiser.cjs && depcruise apps/web/src --config .dependency-cruiser.web.cjs",
     "format": "prettier --write .",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
@@ -23,6 +25,7 @@
     "dependency-cruiser": "^16.10.4",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "prettier": "3.10.3",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.76.0"
