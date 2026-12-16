@@ -1,14 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, LoginPage, RegisterPage, useAuth, type AuthApi } from '../modules/identity';
+import { commit } from '../modules/reflect';
 import { Button } from '../shared/ui/Button';
 import { ErrorNote } from '../shared/ui/ErrorNote';
 import { Shell } from './Shell';
 import s from './shell.module.css';
 
-function AppRoutes() {
+type Modules = { commit: Pick<commit.CommitDeps, 'api' | 'timeStats'> };
+
+function AppRoutes({ modules }: { modules: Modules }) {
   const { state } = useAuth();
+  const timezone = state.status === 'signedIn' ? state.user.timezone : 'UTC';
+  const commitDeps = useMemo(() => ({ ...modules.commit, timezone }), [modules.commit, timezone]);
   // A new cache per signed-in user, so nothing of one account is shown to the next.
   const [queries] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10_000 } } }),
@@ -41,21 +46,23 @@ function AppRoutes() {
   }
   return (
     <QueryClientProvider client={queries}>
-      <Routes>
-        <Route element={<Shell />}>
-          <Route path="/goals" element={<div />} />
-          <Route path="*" element={<Navigate to="/goals" replace />} />
-        </Route>
-      </Routes>
+      <commit.CommitContext value={commitDeps}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="/goals" element={<commit.GoalsPage />} />
+            <Route path="*" element={<Navigate to="/goals" replace />} />
+          </Route>
+        </Routes>
+      </commit.CommitContext>
     </QueryClientProvider>
   );
 }
 
-export function App({ auth }: { auth: AuthApi }) {
+export function App({ auth, modules }: { auth: AuthApi; modules: Modules }) {
   return (
     <AuthProvider api={auth}>
       <BrowserRouter>
-        <AppRoutes />
+        <AppRoutes modules={modules} />
       </BrowserRouter>
     </AuthProvider>
   );
