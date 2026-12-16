@@ -4,6 +4,7 @@ import {
   DeleteGoalQuerySchema,
   GoalIdParamsSchema,
   GoalListQuerySchema,
+  GoalTreeQuerySchema,
   PatchGoalRequestSchema,
   ReorderRequestSchema,
   ReplaceGoalRequestSchema,
@@ -12,7 +13,7 @@ import type { Request, Response } from 'express';
 import { requireCtx } from '../../../../shared/http/request-context.js';
 import { parseBody, parseParams, parseQuery } from '../../../../shared/http/validate.js';
 import type { GoalService } from '../services/goal.service.js';
-import { toGoalResponse } from './presenters.js';
+import { toGoalResponse, toTreeResponse } from './presenters.js';
 
 export class GoalController {
   constructor(private readonly goals: GoalService) {}
@@ -35,6 +36,15 @@ export class GoalController {
   get = async (req: Request, res: Response) => {
     const view = await this.goals.get(requireCtx(req), parseParams(GoalIdParamsSchema, req).id);
     res.json(toGoalResponse(view));
+  };
+
+  tree = async (req: Request, res: Response) => {
+    const { depth, include } = parseQuery(GoalTreeQuerySchema, req);
+    const node = await this.goals.tree(requireCtx(req), parseParams(GoalIdParamsSchema, req).id, {
+      depth,
+      includeTasks: include?.includes('tasks') ?? false,
+    });
+    res.json(toTreeResponse(node));
   };
 
   replace = async (req: Request, res: Response) => {

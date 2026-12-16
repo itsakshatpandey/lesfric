@@ -13,9 +13,11 @@ import type { EventBus } from '../../../../shared/events/event-bus.js';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
+import { todayIn } from '../../../../shared/time/dates.js';
+import { buildTree } from '../domain/tree.js';
 import { deadlineToKeepOnReparent, exceeds, findConflicts } from '../domain/deadlines.js';
 import type { Goal } from '../domain/types.js';
-import type { GoalView } from '../domain/views.js';
+import type { GoalTreeNode, GoalView } from '../domain/views.js';
 import type { GoalPatch, GoalRepository } from '../repositories/goal.repository.js';
 import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
 import type { TaskRepository } from '../repositories/task.repository.js';
@@ -41,6 +43,30 @@ export class GoalService {
 
   async get(ctx: RequestContext, id: string): Promise<GoalView> {
     return this.views.goal(ctx, await this.load(ctx, id));
+  }
+
+  async tree(
+    ctx: RequestContext,
+    id: string,
+    options: { depth?: number | undefined; includeTasks: boolean },
+  ): Promise<GoalTreeNode> {
+    const [root] = await this.views.goals(ctx, [await this.load(ctx, id)]);
+    if (!root) throw new NotFoundError('Goal', id);
+    const subtree = await this.goals.getSubtree(ctx.userId, id);
+    const tree = buildTree(root, subtree, todayIn(ctx.timezone, this.clock), options.depth);
+    if (options.includeTasks) {
+      const tasks = await this.tasks.listByGoals(
+        ctx.userId,
+        subtree.map((g) => g.id),
+      );
+      const views = await this.views.tasks(ctx, tasks);
+      const attach = (node: GoalTreeNode) => {
+        node.tasks = views.filter((t) => t.goalId === node.id);
+        node.children.forEach(attach);
+      };
+      attach(tree);
+    }
+    return tree;
   }
 
   async create(ctx: RequestContext, input: CreateGoalRequest): Promise<GoalView> {
