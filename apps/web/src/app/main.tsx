@@ -1,16 +1,22 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHttpAuthApi } from '../modules/identity';
+import { commit } from '../modules/reflect';
+import { createHttpClient } from '../shared/http/client';
 import '../shared/styles/global.css';
 import { App } from './App';
 
 // Composition root: concrete implementations are chosen here and injected downwards.
 const auth = createHttpAuthApi('/api/v1');
+const http = createHttpClient('/api/v1', auth.tokens);
+const modules = {
+  commit: { api: commit.createHttpCommitApi(http), timeStats: commit.noTimeStats },
+};
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root is missing');
 createRoot(root).render(
   <StrictMode>
-    <App auth={auth} />
+    <App auth={auth} modules={modules} />
   </StrictMode>,
 );
