@@ -1,0 +1,30 @@
+{
+  "name": "lesfric",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @lesfric/api dev",
+    "build": "pnpm --filter @lesfric/api build",
+    "start": "pnpm --filter @lesfric/api start",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint . && depcruise apps/api/src --config .dependency-cruiser.cjs",
+    "format": "prettier --write .",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "seed": "pnpm --filter @lesfric/api seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.8",
+    "dependency-cruiser": "^16.10.4",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "10.2.0",
+    "prettier": "3.10.3",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}
