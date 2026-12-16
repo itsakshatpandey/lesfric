@@ -15,6 +15,6 @@ export class MongoUnitOfWork implements UnitOfWork {
 }
 
 /** Only Mongo repositories may call this. */
-export function sessionOf(tx?: Tx): ClientSession | null {
-  return tx ? (tx as unknown as ClientSession) : null;
+export function sessionOf(tx?: Tx): ClientSession | undefined {
+  return tx as unknown as ClientSession | undefined;
 }
