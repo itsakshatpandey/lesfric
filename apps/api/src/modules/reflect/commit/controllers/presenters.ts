@@ -1,4 +1,10 @@
-import type { GoalResponse, GoalTreeNodeResponse, TaskResponse } from '@lesfric/contracts';
+import type {
+  CompletionResponse,
+  GoalResponse,
+  GoalTreeNodeResponse,
+  TaskResponse,
+} from '@lesfric/contracts';
+import type { TaskCompletion } from '../domain/types.js';
 import type { GoalTreeNode, GoalView, TaskView } from '../domain/views.js';
 
 export function toGoalResponse(view: GoalView): GoalResponse {
@@ -58,5 +64,14 @@ export function toTreeResponse(node: GoalTreeNode): GoalTreeNodeResponse {
     children: node.children.map(toTreeResponse),
     hasMoreChildren: node.hasMoreChildren,
     ...(node.tasks && { tasks: node.tasks.map(toTaskResponse) }),
+  };
+}
+
+export function toCompletionResponse(completion: TaskCompletion): CompletionResponse {
+  return {
+    taskId: completion.taskId,
+    date: completion.date,
+    note: completion.note,
+    createdAt: completion.createdAt.toISOString(),
   };
 }
