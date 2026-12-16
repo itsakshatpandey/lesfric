@@ -7,7 +7,8 @@
     "dev": "tsx watch --env-file=.env src/server.ts",
     "build": "tsup",
     "start": "node --env-file=.env dist/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx --env-file=.env scripts/seed.ts"
   },
   "dependencies": {
     "@lesfric/contracts": "workspace:*",
@@ -19,12 +20,14 @@
     "mongoose": "9.13.6",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
+    "swagger-ui-express": "5.0.1",
     "uuid": "14.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "2.8.19",
     "@types/express": "^5.0.6",
+    "@types/swagger-ui-express": "4.1.8",
     "pino-pretty": "13.2.0",
     "tsup": "9.0.0",
     "tsx": "4.23.16"

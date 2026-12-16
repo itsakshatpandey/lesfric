@@ -1,0 +1,385 @@
+import * as c from '@lesfric/contracts';
+import { z } from 'zod';
+
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+interface Route {
+  method: Method;
+  path: string;
+  tag: string;
+  summary: string;
+  body?: z.ZodType;
+  query?: z.ZodType;
+  status: number;
+  response?: z.ZodType;
+  public?: boolean;
+}
+
+const G = '/reflect/commit/goals';
+const T = '/reflect/commit/tasks';
+const goal = c.GoalResponseSchema;
+const task = c.TaskResponseSchema;
+const conflict = c.DeadlineConflictQuerySchema;
+
+const routes: Route[] = [
+  {
+    method: 'get',
+    path: '/health',
+    tag: 'Platform',
+    summary: 'Health check',
+    status: 200,
+    response: c.HealthResponseSchema,
+    public: true,
+  },
+
+  {
+    method: 'post',
+    path: '/users',
+    tag: 'Identity',
+    summary: 'Register',
+    body: c.RegisterRequestSchema,
+    status: 201,
+    response: c.TokenResponseSchema,
+    public: true,
+  },
+  {
+    method: 'get',
+    path: '/users/me',
+    tag: 'Identity',
+    summary: 'Current user',
+    status: 200,
+    response: c.UserResponseSchema,
+  },
+  {
+    method: 'patch',
+    path: '/users/me',
+    tag: 'Identity',
+    summary: 'Update name or timezone',
+    body: c.UpdateMeRequestSchema,
+    status: 200,
+    response: c.UserResponseSchema,
+  },
+  {
+    method: 'put',
+    path: '/users/me/password',
+    tag: 'Identity',
+    summary: 'Change password',
+    body: c.ChangePasswordRequestSchema,
+    status: 204,
+  },
+  {
+    method: 'post',
+    path: '/sessions',
+    tag: 'Identity',
+    summary: 'Log in',
+    body: c.LoginRequestSchema,
+    status: 201,
+    response: c.TokenResponseSchema,
+    public: true,
+  },
+  {
+    method: 'post',
+    path: '/sessions/refresh',
+    tag: 'Identity',
+    summary: 'Exchange a refresh token for new tokens',
+    body: c.RefreshRequestSchema,
+    status: 200,
+    response: c.TokenResponseSchema,
+    public: true,
+  },
+  {
+    method: 'get',
+    path: '/sessions',
+    tag: 'Identity',
+    summary: 'List sessions',
+    status: 200,
+    response: z.array(c.SessionResponseSchema),
+  },
+  { method: 'delete', path: '/sessions/current', tag: 'Identity', summary: 'Log out', status: 204 },
+  {
+    method: 'delete',
+    path: '/sessions/{id}',
+    tag: 'Identity',
+    summary: 'Revoke a session',
+    status: 204,
+  },
+
+  {
+    method: 'get',
+    path: G,
+    tag: 'Goals',
+    summary: 'List goals',
+    query: c.GoalListQuerySchema,
+    status: 200,
+    response: z.array(goal),
+  },
+  {
+    method: 'post',
+    path: G,
+    tag: 'Goals',
+    summary: 'Create a goal',
+    body: c.CreateGoalRequestSchema,
+    status: 201,
+    response: goal,
+  },
+  {
+    method: 'patch',
+    path: G,
+    tag: 'Goals',
+    summary: 'Reorder goals',
+    body: c.ReorderRequestSchema,
+    status: 204,
+  },
+  {
+    method: 'get',
+    path: `${G}/{id}`,
+    tag: 'Goals',
+    summary: 'Get a goal',
+    status: 200,
+    response: goal,
+  },
+  {
+    method: 'put',
+    path: `${G}/{id}`,
+    tag: 'Goals',
+    summary: 'Replace a goal',
+    body: c.ReplaceGoalRequestSchema,
+    query: conflict,
+    status: 200,
+    response: goal,
+  },
+  {
+    method: 'patch',
+    path: `${G}/{id}`,
+    tag: 'Goals',
+    summary: 'Update or move a goal',
+    body: c.PatchGoalRequestSchema,
+    query: conflict,
+    status: 200,
+    response: goal,
+  },
+  {
+    method: 'delete',
+    path: `${G}/{id}`,
+    tag: 'Goals',
+    summary: 'Delete a goal',
+    query: c.DeleteGoalQuerySchema,
+    status: 204,
+  },
+  {
+    method: 'get',
+    path: `${G}/{id}/tree`,
+    tag: 'Goals',
+    summary: 'Get a goal with everything below it',
+    query: c.GoalTreeQuerySchema,
+    status: 200,
+    response: c.GoalTreeNodeSchema,
+  },
+  {
+    method: 'post',
+    path: `${G}/{id}/convert-to-task`,
+    tag: 'Goals',
+    summary: 'Turn an empty sub-goal into a task',
+    status: 201,
+    response: task,
+  },
+
+  {
+    method: 'get',
+    path: `${G}/{goalId}/tasks`,
+    tag: 'Tasks',
+    summary: "List a goal's tasks",
+    query: c.GoalTasksQuerySchema,
+    status: 200,
+    response: z.array(task),
+  },
+  {
+    method: 'post',
+    path: `${G}/{goalId}/tasks`,
+    tag: 'Tasks',
+    summary: 'Create a task',
+    body: c.CreateTaskRequestSchema,
+    status: 201,
+    response: task,
+  },
+  {
+    method: 'patch',
+    path: `${G}/{goalId}/tasks`,
+    tag: 'Tasks',
+    summary: "Reorder a goal's tasks",
+    body: c.ReorderRequestSchema,
+    status: 204,
+  },
+  {
+    method: 'get',
+    path: T,
+    tag: 'Tasks',
+    summary: 'Search tasks across goals',
+    query: c.TaskSearchQuerySchema,
+    status: 200,
+    response: z.array(task),
+  },
+  {
+    method: 'patch',
+    path: T,
+    tag: 'Tasks',
+    summary: 'Move several tasks to another goal',
+    body: c.BulkReassignRequestSchema,
+    query: conflict,
+    status: 200,
+    response: z.array(task),
+  },
+  {
+    method: 'get',
+    path: `${T}/{taskId}`,
+    tag: 'Tasks',
+    summary: 'Get a task',
+    status: 200,
+    response: task,
+  },
+  {
+    method: 'put',
+    path: `${T}/{taskId}`,
+    tag: 'Tasks',
+    summary: 'Replace a task',
+    body: c.ReplaceTaskRequestSchema,
+    query: conflict,
+    status: 200,
+    response: task,
+  },
+  {
+    method: 'patch',
+    path: `${T}/{taskId}`,
+    tag: 'Tasks',
+    summary: 'Update or reassign a task',
+    body: c.PatchTaskRequestSchema,
+    query: conflict,
+    status: 200,
+    response: task,
+  },
+  { method: 'delete', path: `${T}/{taskId}`, tag: 'Tasks', summary: 'Delete a task', status: 204 },
+  {
+    method: 'post',
+    path: `${T}/{taskId}/convert-to-goal`,
+    tag: 'Tasks',
+    summary: 'Turn a task into a sub-goal containing it',
+    status: 201,
+    response: goal,
+  },
+
+  {
+    method: 'get',
+    path: `${T}/{taskId}/completions`,
+    tag: 'Completions',
+    summary: 'History of a recurring task',
+    query: c.CompletionListQuerySchema,
+    status: 200,
+    response: c.CompletionListResponseSchema,
+  },
+  {
+    method: 'post',
+    path: `${T}/{taskId}/completions`,
+    tag: 'Completions',
+    summary: 'Mark a recurring task done on a day',
+    body: c.CreateCompletionRequestSchema,
+    status: 201,
+    response: c.CompletionResponseSchema,
+  },
+  {
+    method: 'delete',
+    path: `${T}/{taskId}/completions/{date}`,
+    tag: 'Completions',
+    summary: 'Undo a completion',
+    status: 204,
+  },
+];
+
+function jsonSchema(schema: z.ZodType, io: 'input' | 'output'): Record<string, unknown> {
+  const { $schema: _dialect, ...rest } = z.toJSONSchema(schema, {
+    io,
+    unrepresentable: 'any',
+    reused: 'inline',
+  });
+  return rest;
+}
+
+function queryParameters(schema: z.ZodType) {
+  const json = jsonSchema(schema, 'input') as {
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
+  return Object.entries(json.properties ?? {}).map(([name, s]) => ({
+    name,
+    in: 'query',
+    required: json.required?.includes(name) ?? false,
+    schema: s,
+  }));
+}
+
+/** Builds the OpenAPI document from the same Zod schemas the API validates with. */
+export function buildOpenApiDocument() {
+  const paths: Record<string, Record<string, unknown>> = {};
+  const schemas: Record<string, unknown> = {
+    Error: jsonSchema(c.ErrorResponseSchema, 'output'),
+  };
+
+  for (const route of routes) {
+    const pathParams = [...route.path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({
+      name,
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    }));
+    let responseSchema: unknown;
+    if (route.response === c.GoalTreeNodeSchema) {
+      // Recursive, so it needs a name to refer to itself by.
+      schemas.GoalTreeNode = {
+        type: 'object',
+        description: 'A goal, plus its children.',
+        properties: {
+          ...(jsonSchema(goal.omit({ path: true }), 'output').properties as object),
+          hasMoreChildren: { type: 'boolean' },
+          children: { type: 'array', items: { $ref: '#/components/schemas/GoalTreeNode' } },
+          tasks: { type: 'array', items: jsonSchema(task, 'output') },
+        },
+      };
+      responseSchema = { $ref: '#/components/schemas/GoalTreeNode' };
+    } else if (route.response) {
+      responseSchema = jsonSchema(route.response, 'output');
+    }
+
+    (paths[route.path] ??= {})[route.method] = {
+      tags: [route.tag],
+      summary: route.summary,
+      ...(route.public && { security: [] }),
+      parameters: [...pathParams, ...(route.query ? queryParameters(route.query) : [])],
+      ...(route.body && {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: jsonSchema(route.body, 'input') } },
+        },
+      }),
+      responses: {
+        [route.status]: responseSchema
+          ? { description: 'Success', content: { 'application/json': { schema: responseSchema } } }
+          : { description: 'Success' },
+        default: {
+          description: 'Error',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
+        },
+      },
+    };
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: { title: 'lesfric API', version: '1.0.0' },
+    servers: [{ url: '/api/v1' }],
+    security: [{ bearerAuth: [] }],
+    components: {
+      securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+      schemas,
+    },
+    paths,
+  };
+}
