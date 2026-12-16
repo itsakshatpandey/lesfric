@@ -36,14 +36,28 @@ module.exports = {
       name: 'services-no-infra',
       severity: 'error',
       from: { path: '/services/' },
-      to: { path: ['node_modules/mongoose', 'node_modules/express/', '/models/', '/repositories/mongo/'] },
+      to: {
+        path: [
+          'node_modules/mongoose',
+          'node_modules/express/',
+          '/models/',
+          '/repositories/mongo/',
+        ],
+      },
     },
     {
       name: 'mongoose-confined',
       severity: 'error',
       from: {
         path: '^apps/api/src/',
-        pathNot: ['/models/', '/repositories/mongo/', '^apps/api/src/shared/db/', '/index\\.ts$', 'composition-root\\.ts$', '/http/health\\.ts$'],
+        pathNot: [
+          '/models/',
+          '/repositories/mongo/',
+          '^apps/api/src/shared/db/',
+          '/index\\.ts$',
+          'composition-root\\.ts$',
+          '/http/health\\.ts$',
+        ],
       },
       to: { path: 'node_modules/mongoose' },
     },
@@ -57,6 +71,5 @@ module.exports = {
   options: {
     doNotFollow: { path: 'node_modules' },
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: 'apps/api/tsconfig.json' },
   },
 };

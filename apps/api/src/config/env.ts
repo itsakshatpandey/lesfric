@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'production']),
+    PORT: z.coerce.number().int().min(1).max(65535),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    MONGO_URL: z.url(),
+    CORS_ORIGIN: z.url(),
+    JWT_SECRET: z
+      .string()
+      .refine((s) => Buffer.byteLength(s, 'utf8') >= 32, { error: 'must be at least 32 bytes' }),
+    ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    AUTO_PAUSE_INTERVAL_MINUTES: z.coerce.number().int().positive().default(60),
+    DOCS_ENABLED: z.enum(['true', 'false']).optional(),
+  })
+  .transform((env) => ({
+    ...env,
+    DOCS_ENABLED: env.DOCS_ENABLED ? env.DOCS_ENABLED === 'true' : env.NODE_ENV === 'development',
+  }));
+
+export type Config = z.output<typeof EnvSchema>;
+
+/** Reads and validates the environment. Error messages name variables and never include values. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const result = EnvSchema.safeParse(env);
+  if (!result.success) {
+    const lines = result.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Invalid environment variables:\n${lines.join('\n')}`);
+  }
+  return result.data;
+}
