@@ -1,6 +1,7 @@
 import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import type { Config } from './config/env.js';
+import { createDocsRouter } from './docs/router.js';
 import { createIdentityModule } from './modules/identity/index.js';
 import { createReflectModule } from './modules/reflect/index.js';
 import { closeMongo, connectMongo, pingMongo } from './shared/db/mongo.js';
@@ -48,7 +49,12 @@ export async function compose(config: Config): Promise<Composition> {
     config,
     logger,
     ids,
-    routers: [createHealthRouter(() => pingMongo(conn)), identity.router, reflectRouter],
+    routers: [
+      createHealthRouter(() => pingMongo(conn)),
+      ...(config.DOCS_ENABLED ? [createDocsRouter()] : []),
+      identity.router,
+      reflectRouter,
+    ],
     errorMiddleware: createErrorMiddleware(logger),
   });
 
