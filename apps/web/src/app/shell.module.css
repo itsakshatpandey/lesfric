@@ -1,0 +1,54 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  height: 48px;
+  flex: none;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--signal);
+}
+.where {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.nav {
+  font-size: 13px;
+  color: var(--text-2);
+  transition: color var(--fast);
+}
+.nav:hover,
+.nav:global(.active) {
+  color: var(--text);
+}
+.user {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.center {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  height: 100%;
+}
