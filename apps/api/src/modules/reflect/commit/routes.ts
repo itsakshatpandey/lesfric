@@ -7,9 +7,16 @@ interface Controllers {
   goals: GoalController;
   tasks: TaskController;
   completions: CompletionController;
+  /** Only provided in development. */
+  runAutoPause?: (() => Promise<void>) | undefined;
 }
 
-export function createCommitRouter({ goals, tasks, completions }: Controllers): Router {
+export function createCommitRouter({
+  goals,
+  tasks,
+  completions,
+  runAutoPause,
+}: Controllers): Router {
   const router = Router();
   router.get('/goals', goals.list);
   router.post('/goals', goals.create);
@@ -36,5 +43,12 @@ export function createCommitRouter({ goals, tasks, completions }: Controllers): 
   router.get('/tasks/:taskId/completions', completions.list);
   router.post('/tasks/:taskId/completions', completions.create);
   router.delete('/tasks/:taskId/completions/:date', completions.remove);
+
+  if (runAutoPause) {
+    router.post('/_dev/run-auto-pause', async (_req, res) => {
+      await runAutoPause();
+      res.status(204).end();
+    });
+  }
   return router;
 }

@@ -1,4 +1,5 @@
 import type { Router } from 'express';
+import type { Config } from '../../../config/env.js';
 import type { Connection } from '../../../shared/db/mongo.js';
 import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import type { EventBus } from '../../../shared/events/event-bus.js';
@@ -9,6 +10,7 @@ import type { Clock } from '../../../shared/time/clock.js';
 import type { CommitApi } from './commit.api.js';
 import { CompletionController } from './controllers/completion.controller.js';
 import { GoalController } from './controllers/goal.controller.js';
+import { AutoPauseJob } from './jobs/auto-pause.job.js';
 import { TaskController } from './controllers/task.controller.js';
 import { createGoalModel } from './models/goal.model.js';
 import { createTaskCompletionModel } from './models/task-completion.model.js';
@@ -33,6 +35,7 @@ export interface CommitDeps {
   ids: IdGenerator;
   clock: Clock;
   logger: Logger;
+  config: Pick<Config, 'NODE_ENV' | 'AUTO_PAUSE_INTERVAL_MINUTES'>;
 }
 
 export async function createCommitModule({
@@ -42,6 +45,7 @@ export async function createCommitModule({
   ids,
   clock,
   logger,
+  config,
 }: CommitDeps): Promise<{
   router: Router;
   api: CommitApi;
@@ -87,13 +91,24 @@ export async function createCommitModule({
 
   const completions = new CompletionService(taskRepo, completionRepo, activity, uow, ids, clock);
 
+  const autoPause = new AutoPauseJob(
+    goalRepo,
+    clock,
+    logger,
+    config.AUTO_PAUSE_INTERVAL_MINUTES * 60_000,
+  );
+
   return {
     router: createCommitRouter({
+      runAutoPause: config.NODE_ENV === 'development' ? () => autoPause.run() : undefined,
       goals: new GoalController(goals),
       tasks: new TaskController(tasks),
       completions: new CompletionController(completions),
     }),
-    api: {},
-    jobs: [],
+    api: {
+      recordActivity: (ctx, taskId, at) =>
+        uow.run((tx) => activity.recordForTask(ctx, taskId, at, tx)),
+    },
+    jobs: [autoPause],
   };
 }

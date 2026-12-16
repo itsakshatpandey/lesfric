@@ -30,7 +30,15 @@ export async function compose(config: Config): Promise<Composition> {
   const identity = await createIdentityModule({ conn, ids, clock, config, logger });
   const uow = new MongoUnitOfWork(conn);
   const events = new InProcessEventBus(logger);
-  const reflect = await createReflectModule({ conn, uow, events, ids, clock, logger });
+  const reflect = await createReflectModule({
+    conn,
+    uow,
+    events,
+    ids,
+    clock,
+    logger,
+    config,
+  });
   const reflectRouter = Router().use('/reflect', identity.api.authenticate, reflect.router);
 
   const scheduler = new Scheduler(logger, clock);
