@@ -1,6 +1,7 @@
-import type { Express } from 'express';
+import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import type { Config } from './config/env.js';
+import { createIdentityModule } from './modules/identity/index.js';
 import { createReflectModule } from './modules/reflect/index.js';
 import { closeMongo, connectMongo, pingMongo } from './shared/db/mongo.js';
 import { createErrorMiddleware } from './shared/errors/error-middleware.js';
@@ -24,7 +25,9 @@ export async function compose(config: Config): Promise<Composition> {
   const ids = new UuidV7Generator();
   const clock = new SystemClock();
 
+  const identity = await createIdentityModule({ conn, ids, clock, config, logger });
   const reflect = createReflectModule();
+  const reflectRouter = Router().use('/reflect', identity.api.authenticate, reflect.router);
 
   const scheduler = new Scheduler(logger, clock);
   scheduler.register(...reflect.jobs);
@@ -33,7 +36,7 @@ export async function compose(config: Config): Promise<Composition> {
     config,
     logger,
     ids,
-    routers: [createHealthRouter(() => pingMongo(conn))],
+    routers: [createHealthRouter(() => pingMongo(conn)), identity.router, reflectRouter],
     errorMiddleware: createErrorMiddleware(logger),
   });
 

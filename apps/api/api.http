@@ -1,0 +1,59 @@
+# For the VS Code "REST Client" extension. Run `register` once, then `login`.
+@baseUrl = http://localhost:4000/api/v1
+
+### Health
+GET {{baseUrl}}/health
+
+### Register
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "me@example.dev",
+  "password": "password1234",
+  "displayName": "Me",
+  "timezone": "Asia/Kolkata"
+}
+
+### Log in
+# @name login
+POST {{baseUrl}}/sessions
+Content-Type: application/json
+
+{ "email": "me@example.dev", "password": "password1234" }
+
+###
+@accessToken = {{login.response.body.accessToken}}
+@refreshToken = {{login.response.body.refreshToken}}
+
+### Me
+GET {{baseUrl}}/users/me
+Authorization: Bearer {{accessToken}}
+
+### Update me
+PATCH {{baseUrl}}/users/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "displayName": "New name", "timezone": "Europe/London" }
+
+### List sessions
+GET {{baseUrl}}/sessions
+Authorization: Bearer {{accessToken}}
+
+### Refresh (a refresh token works once)
+POST {{baseUrl}}/sessions/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### Change password (signs out the other sessions)
+PUT {{baseUrl}}/users/me/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "currentPassword": "password1234", "newPassword": "password12345" }
+
+### Log out
+DELETE {{baseUrl}}/sessions/current
+Authorization: Bearer {{accessToken}}
