@@ -1,7 +1,7 @@
 # lesfric
 
-A personal life system made of Reflect, Record and Reach. Built so far: the backend for
-authentication and **Reflect → Commit** (goals and tasks).
+A personal life system made of Reflect, Record and Reach. Built so far: **Reflect → Commit**
+(goals and tasks), with an API and a web app.
 
 ## Running it
 
@@ -12,8 +12,10 @@ pnpm install
 pnpm db:up                                # MongoDB (replica set) on localhost:27018
 cp apps/api/.env.example apps/api/.env    # then set JWT_SECRET: openssl rand -base64 48
 pnpm seed                                 # optional: sample data
-pnpm dev                                  # http://localhost:4000/api/v1
+pnpm dev                                  # web on http://localhost:5173, API on :4000
 ```
+
+- Web app: http://localhost:5173
 
 - API docs (Swagger UI): http://localhost:4000/api/v1/docs
 - Ready-made requests for the VS Code REST Client: [apps/api/api.http](apps/api/api.http)
@@ -40,7 +42,12 @@ apps/api/src/
       commit/          goals, tasks, recurring completions, auto-pause
   shared/              db, errors, http, events, scheduler, time
   composition-root.ts  the only place where everything is wired together
-packages/contracts/    Zod schemas for every request and response
+apps/web/src/
+  modules/identity/    sign in, register, token refresh
+  modules/reflect/commit/  goals, goal tree, goal page
+  shared/              ui kit, http client
+  app/                 composition root and routes
+packages/contracts/    Zod schemas for every request and response, shared by both apps
 ```
 
 Each module is layered: `controllers` → `services` → `repositories`, with pure rules in
