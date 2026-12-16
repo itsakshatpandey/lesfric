@@ -1,0 +1,230 @@
+import type {
+  CreateGoalRequest,
+  GoalListQuery,
+  OnDeadlineConflict,
+  PatchGoalRequest,
+  ReplaceGoalRequest,
+  ReorderRequest,
+} from '@lesfric/contracts';
+import type { Tx, UnitOfWork } from '../../../../shared/db/unit-of-work.js';
+import { NotFoundError, ValidationError } from '../../../../shared/errors/app-error.js';
+import { ConflictError } from '../../../../shared/errors/app-error.js';
+import type { EventBus } from '../../../../shared/events/event-bus.js';
+import type { RequestContext } from '../../../../shared/http/request-context.js';
+import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
+import type { Clock } from '../../../../shared/time/clock.js';
+import { deadlineToKeepOnReparent, exceeds, findConflicts } from '../domain/deadlines.js';
+import type { Goal } from '../domain/types.js';
+import type { GoalView } from '../domain/views.js';
+import type { GoalPatch, GoalRepository } from '../repositories/goal.repository.js';
+import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
+import type { TaskRepository } from '../repositories/task.repository.js';
+import type { DeadlineService } from './deadline.service.js';
+import type { ViewResolver } from './view-resolver.js';
+
+export class GoalService {
+  constructor(
+    private readonly goals: GoalRepository,
+    private readonly tasks: TaskRepository,
+    private readonly completions: TaskCompletionRepository,
+    private readonly deadlines: DeadlineService,
+    private readonly views: ViewResolver,
+    private readonly uow: UnitOfWork,
+    private readonly events: EventBus,
+    private readonly ids: IdGenerator,
+    private readonly clock: Clock,
+  ) {}
+
+  async list(ctx: RequestContext, filter: GoalListQuery): Promise<GoalView[]> {
+    return this.views.goals(ctx, await this.goals.list(ctx.userId, filter));
+  }
+
+  async get(ctx: RequestContext, id: string): Promise<GoalView> {
+    return this.views.goal(ctx, await this.load(ctx, id));
+  }
+
+  async create(ctx: RequestContext, input: CreateGoalRequest): Promise<GoalView> {
+    const parentId = input.parentGoalId ?? null;
+    if (parentId === null && input.isRoot === false) throw rootRequired();
+
+    const goal = await this.uow.run(async (tx) => {
+      const parent = parentId ? await this.load(ctx, parentId, tx) : null;
+      const id = this.ids.next();
+      const deadline = input.deadline ?? null;
+      await this.deadlines.assertOwnWithin(
+        ctx.userId,
+        { type: 'goal', id, name: input.name, deadline },
+        parent,
+        tx,
+      );
+      const now = this.clock.now();
+      return this.goals.create(
+        {
+          id,
+          userId: ctx.userId,
+          name: input.name,
+          description: input.description ?? null,
+          priority:
+            input.priority ?? ((await this.goals.maxPriority(ctx.userId, parentId, tx)) ?? -1) + 1,
+          isRoot: parentId === null ? true : (input.isRoot ?? false),
+          categoryId: null,
+          deadline,
+          status: input.status ?? 'active',
+          statusChangedAt: now,
+          statusChangedBy: 'user',
+          lastActivityAt: now,
+          autoPauseMode: input.autoPauseMode ?? 'inherit',
+          autoPauseAfterDays: input.autoPauseAfterDays ?? null,
+        },
+        parentId,
+        tx,
+      );
+    });
+    return this.views.goal(ctx, goal);
+  }
+
+  replace(ctx: RequestContext, id: string, input: ReplaceGoalRequest, mode: OnDeadlineConflict) {
+    return this.patch(ctx, id, input, mode);
+  }
+
+  async patch(
+    ctx: RequestContext,
+    id: string,
+    input: PatchGoalRequest,
+    mode: OnDeadlineConflict,
+  ): Promise<GoalView> {
+    const updated = await this.uow.run(async (tx) => {
+      const goal = await this.load(ctx, id, tx);
+      const parentId = input.parentGoalId !== undefined ? input.parentGoalId : goal.parentGoalId;
+      const moved = parentId !== goal.parentGoalId;
+      if (parentId === null && input.isRoot === false) throw rootRequired();
+
+      const parent = parentId ? await this.load(ctx, parentId, tx) : null;
+      if (moved && parent) {
+        if (parent.id === id || (await this.goals.isDescendant(ctx.userId, parent.id, id, tx))) {
+          throw new ConflictError('CYCLE', 'A goal cannot be moved inside itself');
+        }
+      }
+
+      const deadline = input.deadline !== undefined ? input.deadline : goal.deadline;
+      const deadlineChanged = deadline !== goal.deadline;
+      let finalDeadline = deadline;
+      if (moved || deadlineChanged) {
+        const parentLimit = await this.deadlines.limitForGoal(ctx.userId, parent, tx);
+        const self = { type: 'goal' as const, id, name: input.name ?? goal.name, deadline };
+        if (deadlineChanged) {
+          // A date the client is setting right now is never clamped behind their back.
+          await this.deadlines.assertOwnWithin(ctx.userId, self, parent, tx);
+        } else if (exceeds(deadline, parentLimit)) {
+          finalDeadline = parentLimit;
+        }
+        const limit = finalDeadline ?? parentLimit;
+        const conflicts = [
+          ...findConflicts([self], parentLimit),
+          ...(await this.deadlines.subtreeConflicts(ctx.userId, id, limit, tx)),
+        ];
+        // The goal itself is written below, so only its descendants are clamped here.
+        if (mode === 'reject') await this.deadlines.resolve(ctx.userId, conflicts, limit, mode, tx);
+        else {
+          await this.deadlines.resolve(
+            ctx.userId,
+            conflicts.filter((c) => c.id !== id),
+            limit,
+            mode,
+            tx,
+          );
+        }
+      }
+
+      if (moved) await this.goals.moveSubtree(ctx.userId, id, parentId, tx);
+
+      const patch: GoalPatch = {};
+      if (input.name !== undefined) patch.name = input.name;
+      if (input.description !== undefined) patch.description = input.description;
+      if (input.priority !== undefined) patch.priority = input.priority;
+      else if (moved)
+        patch.priority = ((await this.goals.maxPriority(ctx.userId, parentId, tx)) ?? -1) + 1;
+      if (input.isRoot !== undefined) patch.isRoot = input.isRoot;
+      if (parentId === null) patch.isRoot = true;
+      if (finalDeadline !== goal.deadline) patch.deadline = finalDeadline;
+
+      if (input.status !== undefined && input.status !== goal.status) {
+        const now = this.clock.now();
+        patch.status = input.status;
+        patch.statusChangedAt = now;
+        patch.statusChangedBy = 'user';
+        // Otherwise the auto-pause job would pause the goal again on its next run.
+        if (input.status === 'active') patch.lastActivityAt = now;
+      }
+
+      const pauseMode = input.autoPauseMode ?? goal.autoPauseMode;
+      if (input.autoPauseMode !== undefined) patch.autoPauseMode = input.autoPauseMode;
+      if (pauseMode !== 'on') {
+        if (input.autoPauseAfterDays != null) {
+          throw new ValidationError(
+            'autoPauseAfterDays is only allowed when autoPauseMode is "on"',
+          );
+        }
+        if (input.autoPauseMode !== undefined) patch.autoPauseAfterDays = null;
+      } else if (input.autoPauseAfterDays !== undefined) {
+        if (input.autoPauseAfterDays === null) {
+          throw new ValidationError('autoPauseAfterDays is required when autoPauseMode is "on"');
+        }
+        patch.autoPauseAfterDays = input.autoPauseAfterDays;
+      }
+
+      const result = await this.goals.update(ctx.userId, id, patch, tx);
+      if (!result) throw new NotFoundError('Goal', id);
+      return result;
+    });
+    return this.views.goal(ctx, updated);
+  }
+
+  async reorder(ctx: RequestContext, items: ReorderRequest): Promise<void> {
+    await this.uow.run(async (tx) => {
+      const found = await this.goals.bulkSetPriority(ctx.userId, items, tx);
+      if (found !== items.length) throw new NotFoundError('Goal');
+    });
+  }
+
+  async delete(ctx: RequestContext, id: string, strategy: 'cascade' | 'reparent'): Promise<void> {
+    const { goalIds, taskIds } = await this.uow.run(async (tx) => {
+      const goal = await this.load(ctx, id, tx);
+      let goalIds = [id];
+      if (strategy === 'cascade') {
+        goalIds = await this.goals.getSubtreeIds(ctx.userId, id, tx);
+      } else {
+        const children = await this.goals.findChildren(ctx.userId, id, tx);
+        const keep = children.flatMap((child) => {
+          const deadline = deadlineToKeepOnReparent(child, goal);
+          return deadline ? [{ id: child.id, deadline }] : [];
+        });
+        await this.goals.setDeadlines(ctx.userId, keep, tx);
+        for (const child of children) {
+          await this.goals.moveSubtree(ctx.userId, child.id, goal.parentGoalId, tx);
+        }
+      }
+      const taskIds = await this.tasks.findIdsByGoals(ctx.userId, goalIds, tx);
+      await this.completions.deleteByTaskIds(ctx.userId, taskIds, tx);
+      await this.tasks.deleteMany(ctx.userId, taskIds, tx);
+      await this.goals.deleteMany(ctx.userId, goalIds, tx);
+      return { goalIds, taskIds };
+    });
+
+    if (taskIds.length > 0) {
+      this.events.publish('commit.tasks.deleted', { userId: ctx.userId, taskIds });
+    }
+    this.events.publish('commit.goals.deleted', { userId: ctx.userId, goalIds });
+  }
+
+  private async load(ctx: RequestContext, id: string, tx?: Tx): Promise<Goal> {
+    const goal = await this.goals.findById(ctx.userId, id, tx);
+    if (!goal) throw new NotFoundError('Goal', id);
+    return goal;
+  }
+}
+
+const rootRequired = () =>
+  new ValidationError('A goal without a parent is always shown on the dashboard', {
+    reason: 'ROOT_REQUIRED_WITHOUT_PARENT',
+  });
