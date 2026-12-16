@@ -1,0 +1,49 @@
+import type { Express } from 'express';
+import { createApp } from './app.js';
+import type { Config } from './config/env.js';
+import { createReflectModule } from './modules/reflect/index.js';
+import { closeMongo, connectMongo, pingMongo } from './shared/db/mongo.js';
+import { createErrorMiddleware } from './shared/errors/error-middleware.js';
+import { createHealthRouter } from './shared/http/health.js';
+import { UuidV7Generator } from './shared/ids/id-generator.js';
+import { createLogger, type Logger } from './shared/logger.js';
+import { Scheduler } from './shared/scheduler/scheduler.js';
+import { SystemClock } from './shared/time/clock.js';
+
+export interface Composition {
+  app: Express;
+  logger: Logger;
+  scheduler: Scheduler;
+  shutdown: () => Promise<void>;
+}
+
+/** The only place where concrete implementations are chosen and wired together. */
+export async function compose(config: Config): Promise<Composition> {
+  const logger = createLogger(config);
+  const conn = await connectMongo(config.MONGO_URL, logger);
+  const ids = new UuidV7Generator();
+  const clock = new SystemClock();
+
+  const reflect = createReflectModule();
+
+  const scheduler = new Scheduler(logger, clock);
+  scheduler.register(...reflect.jobs);
+
+  const app = createApp({
+    config,
+    logger,
+    ids,
+    routers: [createHealthRouter(() => pingMongo(conn))],
+    errorMiddleware: createErrorMiddleware(logger),
+  });
+
+  return {
+    app,
+    logger,
+    scheduler,
+    shutdown: async () => {
+      await scheduler.stop();
+      await closeMongo(conn);
+    },
+  };
+}
