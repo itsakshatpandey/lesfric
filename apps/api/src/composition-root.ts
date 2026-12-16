@@ -4,6 +4,8 @@ import type { Config } from './config/env.js';
 import { createIdentityModule } from './modules/identity/index.js';
 import { createReflectModule } from './modules/reflect/index.js';
 import { closeMongo, connectMongo, pingMongo } from './shared/db/mongo.js';
+import { MongoUnitOfWork } from './shared/db/mongo-unit-of-work.js';
+import { InProcessEventBus } from './shared/events/event-bus.js';
 import { createErrorMiddleware } from './shared/errors/error-middleware.js';
 import { createHealthRouter } from './shared/http/health.js';
 import { UuidV7Generator } from './shared/ids/id-generator.js';
@@ -26,7 +28,9 @@ export async function compose(config: Config): Promise<Composition> {
   const clock = new SystemClock();
 
   const identity = await createIdentityModule({ conn, ids, clock, config, logger });
-  const reflect = createReflectModule();
+  const uow = new MongoUnitOfWork(conn);
+  const events = new InProcessEventBus(logger);
+  const reflect = await createReflectModule({ conn, uow, events, ids, clock });
   const reflectRouter = Router().use('/reflect', identity.api.authenticate, reflect.router);
 
   const scheduler = new Scheduler(logger, clock);
