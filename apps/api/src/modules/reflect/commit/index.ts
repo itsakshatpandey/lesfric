@@ -7,6 +7,7 @@ import type { Job } from '../../../shared/scheduler/scheduler.js';
 import type { Logger } from '../../../shared/logger.js';
 import type { Clock } from '../../../shared/time/clock.js';
 import type { CommitApi } from './commit.api.js';
+import { CompletionController } from './controllers/completion.controller.js';
 import { GoalController } from './controllers/goal.controller.js';
 import { TaskController } from './controllers/task.controller.js';
 import { createGoalModel } from './models/goal.model.js';
@@ -17,6 +18,7 @@ import { MongoTaskCompletionRepository } from './repositories/mongo/mongo-task-c
 import { MongoTaskRepository } from './repositories/mongo/mongo-task.repository.js';
 import { createCommitRouter } from './routes.js';
 import { ActivityService } from './services/activity.service.js';
+import { CompletionService } from './services/completion.service.js';
 import { DeadlineService } from './services/deadline.service.js';
 import { GoalService } from './services/goal.service.js';
 import { TaskService } from './services/task.service.js';
@@ -83,10 +85,13 @@ export async function createCommitModule({
     clock,
   );
 
+  const completions = new CompletionService(taskRepo, completionRepo, activity, uow, ids, clock);
+
   return {
     router: createCommitRouter({
       goals: new GoalController(goals),
       tasks: new TaskController(tasks),
+      completions: new CompletionController(completions),
     }),
     api: {},
     jobs: [],

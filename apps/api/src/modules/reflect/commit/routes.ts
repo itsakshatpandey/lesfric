@@ -1,13 +1,15 @@
 import { Router } from 'express';
+import type { CompletionController } from './controllers/completion.controller.js';
 import type { GoalController } from './controllers/goal.controller.js';
 import type { TaskController } from './controllers/task.controller.js';
 
 interface Controllers {
   goals: GoalController;
   tasks: TaskController;
+  completions: CompletionController;
 }
 
-export function createCommitRouter({ goals, tasks }: Controllers): Router {
+export function createCommitRouter({ goals, tasks, completions }: Controllers): Router {
   const router = Router();
   router.get('/goals', goals.list);
   router.post('/goals', goals.create);
@@ -28,5 +30,9 @@ export function createCommitRouter({ goals, tasks }: Controllers): Router {
   router.put('/tasks/:taskId', tasks.replace);
   router.patch('/tasks/:taskId', tasks.patch);
   router.delete('/tasks/:taskId', tasks.remove);
+
+  router.get('/tasks/:taskId/completions', completions.list);
+  router.post('/tasks/:taskId/completions', completions.create);
+  router.delete('/tasks/:taskId/completions/:date', completions.remove);
   return router;
 }
