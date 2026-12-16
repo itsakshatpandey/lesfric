@@ -1,0 +1,167 @@
+import { useState, type SyntheticEvent } from 'react';
+import { Button } from '../../../../shared/ui/Button';
+import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
+import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
+import type { Goal, GoalStatus, PatchGoalRequest } from '../api/commit-api';
+import { useCreateGoal, useUpdateGoal } from '../hooks/queries';
+import { WriteError } from './DeadlineConflict';
+import s from './forms.module.css';
+
+type Props = { onClose: () => void } & (
+  { goal: Goal; parent?: never } | { goal?: never; parent: Pick<Goal, 'id' | 'name'> | null }
+);
+
+const statuses: GoalStatus[] = ['active', 'paused', 'achieved', 'abandoned'];
+
+/** Creates a goal (top-level, or under `parent`) or edits `goal`. */
+export function GoalFormDialog({ goal, parent, onClose }: Props) {
+  const create = useCreateGoal();
+  const update = useUpdateGoal();
+  const [name, setName] = useState(goal?.name ?? '');
+  const [description, setDescription] = useState(goal?.description ?? '');
+  const [deadline, setDeadline] = useState(goal?.deadline ?? '');
+  const [status, setStatus] = useState<GoalStatus>(goal?.status ?? 'active');
+  const [mode, setMode] = useState(goal?.autoPauseMode ?? 'inherit');
+  const [days, setDays] = useState(String(goal?.autoPauseAfterDays ?? 10));
+  const nested = goal ? goal.parentGoalId !== null : parent !== null;
+  const [isRoot, setIsRoot] = useState(goal?.isRoot ?? false);
+
+  function fields() {
+    return {
+      name: name.trim(),
+      description: description.trim() || null,
+      deadline: deadline || null,
+      autoPauseMode: mode,
+      autoPauseAfterDays: mode === 'on' ? Number(days) : null,
+      ...(nested && { isRoot }),
+    };
+  }
+
+  function save(clamp = false) {
+    if (goal) {
+      const patch: PatchGoalRequest = {
+        ...fields(),
+        ...(status !== goal.status && { status }),
+      };
+      update.mutate({ id: goal.id, patch, clamp }, { onSuccess: onClose });
+    } else {
+      create.mutate(
+        { ...fields(), ...(parent && { parentGoalId: parent.id }) },
+        { onSuccess: onClose },
+      );
+    }
+  }
+
+  function submit(e: SyntheticEvent) {
+    e.preventDefault();
+    save();
+  }
+
+  const error = goal ? update.error : create.error;
+  return (
+    <Dialog
+      title={goal ? 'Edit goal' : parent ? `New sub-goal of ${parent.name}` : 'New goal'}
+      onClose={onClose}
+    >
+      <form className={s.form} onSubmit={submit}>
+        <TextField
+          label="Name"
+          required
+          autoFocus
+          maxLength={200}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+          }}
+        />
+        <TextArea
+          label="Description (optional)"
+          maxLength={5000}
+          value={description}
+          onChange={(e) => {
+            setDescription(e.target.value);
+          }}
+        />
+        <div className={s.row}>
+          <TextField
+            label="Deadline (optional)"
+            type="date"
+            value={deadline}
+            onChange={(e) => {
+              setDeadline(e.target.value);
+            }}
+          />
+          {goal && (
+            <Select
+              label="Status"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as GoalStatus);
+              }}
+            >
+              {statuses.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </Select>
+          )}
+        </div>
+        <div className={s.row}>
+          <Select
+            label="Auto-pause"
+            value={mode}
+            onChange={(e) => {
+              setMode(e.target.value as Goal['autoPauseMode']);
+            }}
+          >
+            <option value="inherit">{nested ? 'Same as parent' : 'Not set'}</option>
+            <option value="on">When idle for…</option>
+            <option value="off">Never</option>
+          </Select>
+          {mode === 'on' && (
+            <TextField
+              label="Days without activity"
+              type="number"
+              required
+              min={1}
+              max={365}
+              value={days}
+              onChange={(e) => {
+                setDays(e.target.value);
+              }}
+            />
+          )}
+        </div>
+        {nested && (
+          <label className={s.check}>
+            <input
+              type="checkbox"
+              checked={isRoot}
+              onChange={(e) => {
+                setIsRoot(e.target.checked);
+              }}
+            />
+            Also show on the Goals page
+          </label>
+        )}
+        <WriteError
+          error={error}
+          selfId={goal?.id}
+          settingDate={!goal || (deadline || null) !== goal.deadline}
+          onClamp={
+            goal
+              ? () => {
+                  save(true);
+                }
+              : undefined
+          }
+        />
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={create.isPending || update.isPending}>
+            {goal ? 'Save' : 'Create goal'}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}
