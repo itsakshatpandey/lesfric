@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DateStringSchema, IdSchema, IsoDateTimeSchema } from '../common.js';
 
 export const TaskKindSchema = z.enum(['one_off', 'recurring']);
 
@@ -24,3 +25,28 @@ export const RecurrenceSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('interval'), everyNDays: z.int().min(2).max(365) }),
 ]);
+
+export const TaskResponseSchema = z.object({
+  id: IdSchema,
+  goalId: IdSchema,
+  goalName: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  kind: TaskKindSchema,
+  status: TaskStatusSchema,
+  completedAt: IsoDateTimeSchema.nullable(),
+  recurrence: RecurrenceSchema.nullable(),
+  startsOn: DateStringSchema.nullable(),
+  completionCount: z.number(),
+  lastCompletedOn: DateStringSchema.nullable(),
+  priority: z.number(),
+  deadline: DateStringSchema.nullable(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+  effectiveDeadline: DateStringSchema.nullable(),
+  deadlineInheritedFrom: z.object({ id: IdSchema, name: z.string() }).nullable(),
+  isOverdue: z.boolean(),
+  isScheduledToday: z.boolean().nullable(),
+  isDoneToday: z.boolean().nullable(),
+});
+export type TaskResponse = z.infer<typeof TaskResponseSchema>;

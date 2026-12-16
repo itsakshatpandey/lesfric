@@ -6,6 +6,7 @@ import {
   IsoDateTimeSchema,
   PrioritySchema,
 } from '../common.js';
+import { TaskResponseSchema, type TaskResponse } from './tasks.js';
 
 export const GoalStatusSchema = z.enum(['active', 'paused', 'achieved', 'abandoned']);
 export const AutoPauseModeSchema = z.enum(['inherit', 'on', 'off']);
@@ -108,3 +109,27 @@ export const GoalResponseSchema = z.object({
   path: z.array(z.object({ id: IdSchema, name: z.string() })).optional(),
 });
 export type GoalResponse = z.infer<typeof GoalResponseSchema>;
+
+export const GoalTreeQuerySchema = z.strictObject({
+  /** How many levels below the requested goal to include. Omit for all of them. */
+  depth: z.coerce.number().int().min(0).optional(),
+  include: z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(z.array(z.enum(['tasks'])))
+    .optional(),
+});
+
+export type GoalTreeNodeResponse = Omit<GoalResponse, 'path'> & {
+  children: GoalTreeNodeResponse[];
+  hasMoreChildren: boolean;
+  tasks?: TaskResponse[] | undefined;
+};
+
+export const GoalTreeNodeSchema: z.ZodType<GoalTreeNodeResponse> = z.lazy(() =>
+  GoalResponseSchema.omit({ path: true }).extend({
+    children: z.array(GoalTreeNodeSchema),
+    hasMoreChildren: z.boolean(),
+    tasks: z.array(TaskResponseSchema).optional(),
+  }),
+);
