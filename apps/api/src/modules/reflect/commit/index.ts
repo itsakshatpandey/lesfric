@@ -4,9 +4,11 @@ import type { UnitOfWork } from '../../../shared/db/unit-of-work.js';
 import type { EventBus } from '../../../shared/events/event-bus.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import type { Job } from '../../../shared/scheduler/scheduler.js';
+import type { Logger } from '../../../shared/logger.js';
 import type { Clock } from '../../../shared/time/clock.js';
 import type { CommitApi } from './commit.api.js';
 import { GoalController } from './controllers/goal.controller.js';
+import { TaskController } from './controllers/task.controller.js';
 import { createGoalModel } from './models/goal.model.js';
 import { createTaskCompletionModel } from './models/task-completion.model.js';
 import { createTaskModel } from './models/task.model.js';
@@ -14,8 +16,10 @@ import { MongoGoalRepository } from './repositories/mongo/mongo-goal.repository.
 import { MongoTaskCompletionRepository } from './repositories/mongo/mongo-task-completion.repository.js';
 import { MongoTaskRepository } from './repositories/mongo/mongo-task.repository.js';
 import { createCommitRouter } from './routes.js';
+import { ActivityService } from './services/activity.service.js';
 import { DeadlineService } from './services/deadline.service.js';
 import { GoalService } from './services/goal.service.js';
+import { TaskService } from './services/task.service.js';
 import { ViewResolver } from './services/view-resolver.js';
 
 export type { CommitApi };
@@ -26,9 +30,17 @@ export interface CommitDeps {
   events: EventBus;
   ids: IdGenerator;
   clock: Clock;
+  logger: Logger;
 }
 
-export async function createCommitModule({ conn, uow, events, ids, clock }: CommitDeps): Promise<{
+export async function createCommitModule({
+  conn,
+  uow,
+  events,
+  ids,
+  clock,
+  logger,
+}: CommitDeps): Promise<{
   router: Router;
   api: CommitApi;
   jobs: Job[];
@@ -57,8 +69,25 @@ export async function createCommitModule({ conn, uow, events, ids, clock }: Comm
     clock,
   );
 
+  const activity = new ActivityService(goalRepo, taskRepo, logger);
+  const tasks = new TaskService(
+    taskRepo,
+    goalRepo,
+    completionRepo,
+    deadlines,
+    activity,
+    views,
+    uow,
+    events,
+    ids,
+    clock,
+  );
+
   return {
-    router: createCommitRouter({ goals: new GoalController(goals) }),
+    router: createCommitRouter({
+      goals: new GoalController(goals),
+      tasks: new TaskController(tasks),
+    }),
     api: {},
     jobs: [],
   };
