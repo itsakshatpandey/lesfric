@@ -1,5 +1,6 @@
 import type {
   CreateGoalRequest,
+  DeleteStrategy,
   GoalListQuery,
   OnDeadlineConflict,
   PatchGoalRequest,
@@ -257,7 +258,7 @@ export class GoalService {
     });
   }
 
-  async delete(ctx: RequestContext, id: string, strategy: 'cascade' | 'reparent'): Promise<void> {
+  async delete(ctx: RequestContext, id: string, strategy: DeleteStrategy): Promise<void> {
     const { goalIds, taskIds } = await this.uow.run(async (tx) => {
       const goal = await this.load(ctx, id, tx);
       let goalIds = [id];
@@ -270,8 +271,10 @@ export class GoalService {
           return deadline ? [{ id: child.id, deadline }] : [];
         });
         await this.goals.setDeadlines(ctx.userId, keep, tx);
+        // `reparent` hands the children to the grandparent; `promote` makes them top-level.
+        const newParentId = strategy === 'promote' ? null : goal.parentGoalId;
         for (const child of children) {
-          await this.goals.moveSubtree(ctx.userId, child.id, goal.parentGoalId, tx);
+          await this.goals.moveSubtree(ctx.userId, child.id, newParentId, tx);
         }
       }
       const taskIds = await this.tasks.findIdsByGoals(ctx.userId, goalIds, tx);

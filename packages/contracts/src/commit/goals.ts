@@ -10,7 +10,7 @@ import { TaskResponseSchema, type TaskResponse } from './tasks.js';
 
 export const GoalStatusSchema = z.enum(['active', 'paused', 'achieved', 'abandoned']);
 export const AutoPauseModeSchema = z.enum(['inherit', 'on', 'off']);
-export const DeleteStrategySchema = z.enum(['cascade', 'reparent']);
+export const DeleteStrategySchema = z.enum(['cascade', 'reparent', 'promote']);
 export const OnDeadlineConflictSchema = z.enum(['reject', 'clamp']);
 
 const fields = {
@@ -79,6 +79,8 @@ export type GoalListQuery = z.infer<typeof GoalListQuerySchema>;
 
 /** No default on purpose: the client has to say what happens to the children. */
 export const DeleteGoalQuerySchema = z.strictObject({ strategy: DeleteStrategySchema });
+
+export type DeleteStrategy = z.infer<typeof DeleteStrategySchema>;
 
 export const DeadlineConflictQuerySchema = z.strictObject({
   onDeadlineConflict: OnDeadlineConflictSchema.default('reject'),
