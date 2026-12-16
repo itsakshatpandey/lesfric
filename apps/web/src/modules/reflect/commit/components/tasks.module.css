@@ -1,0 +1,137 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-right: 10px;
+}
+.tab {
+  padding: 5px 9px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-transform: capitalize;
+  cursor: pointer;
+  transition:
+    color var(--fast),
+    border-color var(--fast);
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab[aria-pressed='true'] {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.add {
+  margin-left: auto;
+}
+.list {
+  list-style: none;
+  padding: 0;
+}
+.row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 58px;
+  padding: 9px 2px 9px 6px;
+  border-bottom: 1px solid var(--line);
+  transition: background var(--fast);
+}
+.row:hover {
+  background: var(--surface);
+}
+.check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: transparent;
+  cursor: pointer;
+  transition:
+    color var(--fast),
+    background var(--fast),
+    border-color var(--fast);
+}
+.check:hover:not(:disabled) {
+  border-color: var(--signal);
+  color: var(--text-3);
+}
+.check[data-on] {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--on-signal) !important;
+}
+.check:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.check[data-recurring] {
+  border-radius: 50%;
+}
+.body {
+  min-width: 0;
+}
+.name {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.row[data-finished] .name {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 2px;
+  font: 10.5px var(--font-mono);
+  color: var(--text-3);
+}
+.sub [data-late] {
+  color: var(--danger);
+}
+.strip {
+  display: flex;
+  gap: 3px;
+}
+.strip i {
+  width: 6px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--surface);
+}
+.strip i[data-day='scheduled'] {
+  background: var(--line-strong);
+}
+.strip i[data-day='missed'] {
+  background: rgb(255 90 54 / 0.45);
+}
+.strip i[data-day='done'] {
+  background: var(--signal);
+}
+.empty {
+  padding: 28px 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+@media (max-width: 1180px) {
+  .strip {
+    display: none;
+  }
+  .row {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+  }
+}

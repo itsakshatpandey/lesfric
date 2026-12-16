@@ -1,0 +1,80 @@
+.empty {
+  display: grid;
+  place-items: center;
+  height: 132px;
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.line {
+  position: relative;
+}
+.line svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.axis {
+  font: 10px var(--font-mono);
+  fill: var(--text-3);
+}
+.tip {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  padding: 4px 7px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: 10.5px var(--font-mono);
+  white-space: nowrap;
+}
+.donut {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.donut path {
+  stroke: var(--bg);
+  stroke-width: 2;
+  transition: opacity var(--fast);
+}
+.total {
+  font: 500 13px var(--font-mono);
+  fill: var(--text);
+}
+.legend {
+  list-style: none;
+  padding: 0;
+  font-size: 12px;
+}
+.legend li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  transition: opacity var(--fast);
+}
+.legend li[data-dim] {
+  opacity: 0.4;
+}
+.legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.legend span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.legend b {
+  font: 11px var(--font-mono);
+}
