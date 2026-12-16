@@ -57,3 +57,197 @@ Content-Type: application/json
 ### Log out
 DELETE {{baseUrl}}/sessions/current
 Authorization: Bearer {{accessToken}}
+
+# ─── Goals ──────────────────────────────────────────────────────────────────
+
+@commit = {{baseUrl}}/reflect/commit
+
+### Create a top-level goal
+# @name life
+POST {{commit}}/goals
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "name": "Life" }
+
+###
+@lifeId = {{life.response.body.id}}
+
+### Create a sub-goal, with a deadline and auto-pause after 10 idle days
+# @name career
+POST {{commit}}/goals
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Career",
+  "parentGoalId": "{{lifeId}}",
+  "deadline": "2027-06-30",
+  "autoPauseMode": "on",
+  "autoPauseAfterDays": 10
+}
+
+###
+@careerId = {{career.response.body.id}}
+
+### Dashboard goals
+GET {{commit}}/goals?isRoot=true
+Authorization: Bearer {{accessToken}}
+
+### One goal
+GET {{commit}}/goals/{{careerId}}
+Authorization: Bearer {{accessToken}}
+
+### A goal with everything below it
+GET {{commit}}/goals/{{lifeId}}/tree?include=tasks
+Authorization: Bearer {{accessToken}}
+
+### Update a goal (add ?onDeadlineConflict=clamp to pull children's deadlines in)
+PATCH {{commit}}/goals/{{careerId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "deadline": "2027-04-30" }
+
+### Replace a goal
+PUT {{commit}}/goals/{{careerId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Career",
+  "description": null,
+  "priority": 0,
+  "isRoot": false,
+  "parentGoalId": "{{lifeId}}",
+  "deadline": null,
+  "status": "active",
+  "autoPauseMode": "inherit",
+  "autoPauseAfterDays": null
+}
+
+### Reorder goals
+PATCH {{commit}}/goals
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+[{ "id": "{{careerId}}", "priority": 0 }]
+
+# ─── Tasks ──────────────────────────────────────────────────────────────────
+
+### Create a one-off task
+# @name task
+POST {{commit}}/goals/{{careerId}}/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "name": "Update resume" }
+
+###
+@taskId = {{task.response.body.id}}
+
+### Create a recurring task
+# @name daily
+POST {{commit}}/goals/{{careerId}}/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "name": "Daily LeetCode", "kind": "recurring", "recurrence": { "type": "daily" } }
+
+###
+@dailyId = {{daily.response.body.id}}
+
+### Tasks of a goal and all its sub-goals
+GET {{commit}}/goals/{{lifeId}}/tasks?scope=subtree
+Authorization: Bearer {{accessToken}}
+
+### Search tasks
+GET {{commit}}/tasks?overdue=true
+Authorization: Bearer {{accessToken}}
+
+### One task
+GET {{commit}}/tasks/{{taskId}}
+Authorization: Bearer {{accessToken}}
+
+### Complete a task
+PATCH {{commit}}/tasks/{{taskId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "status": "completed" }
+
+### Replace a task
+PUT {{commit}}/tasks/{{taskId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Update resume",
+  "description": null,
+  "priority": 0,
+  "deadline": null,
+  "status": "completed",
+  "goalId": "{{careerId}}",
+  "kind": "one_off",
+  "recurrence": null,
+  "startsOn": null
+}
+
+### Reorder a goal's tasks
+PATCH {{commit}}/goals/{{careerId}}/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+[{ "id": "{{taskId}}", "priority": 1 }]
+
+### Move tasks to another goal
+PATCH {{commit}}/tasks
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "taskIds": ["{{taskId}}"], "goalId": "{{lifeId}}" }
+
+# ─── Completions (recurring tasks) ──────────────────────────────────────────
+
+### Done today (or pass { "date": "2027-01-15", "note": "..." })
+POST {{commit}}/tasks/{{dailyId}}/completions
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{}
+
+### History, with scheduled and missed days
+GET {{commit}}/tasks/{{dailyId}}/completions?from=2026-12-01&to=2026-12-31
+Authorization: Bearer {{accessToken}}
+
+### Undo a completion
+DELETE {{commit}}/tasks/{{dailyId}}/completions/2026-12-17
+Authorization: Bearer {{accessToken}}
+
+# ─── Conversions and deletes ────────────────────────────────────────────────
+
+### Turn a task into a sub-goal
+POST {{commit}}/tasks/{{taskId}}/convert-to-goal
+Authorization: Bearer {{accessToken}}
+
+### Turn an empty sub-goal into a task (paste a goal id)
+POST {{commit}}/goals/PASTE_GOAL_ID/convert-to-task
+Authorization: Bearer {{accessToken}}
+
+### Delete a task
+DELETE {{commit}}/tasks/{{taskId}}
+Authorization: Bearer {{accessToken}}
+
+### Delete a goal, its children move up to its parent
+DELETE {{commit}}/goals/{{careerId}}?strategy=reparent
+Authorization: Bearer {{accessToken}}
+
+### Delete a goal and everything below it
+DELETE {{commit}}/goals/{{lifeId}}?strategy=cascade
+Authorization: Bearer {{accessToken}}
+
+# ─── Development only ───────────────────────────────────────────────────────
+
+### Run the auto-pause job now
+POST {{commit}}/_dev/run-auto-pause
+Authorization: Bearer {{accessToken}}

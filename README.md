@@ -1,6 +1,7 @@
 # lesfric
 
-A personal life system: Reflect, Record and Reach. Currently built: identity and Reflect → Commit (backend).
+A personal life system made of Reflect, Record and Reach. Built so far: the backend for
+authentication and **Reflect → Commit** (goals and tasks).
 
 ## Running it
 
@@ -8,9 +9,40 @@ Needs Node 22.13+, pnpm 10 (`npm i -g pnpm@10`) and Docker or Podman.
 
 ```sh
 pnpm install
-pnpm db:up                                   # MongoDB (replica set) on localhost:27018
-cp apps/api/.env.example apps/api/.env       # then set JWT_SECRET: openssl rand -base64 48
-pnpm dev                                     # API on http://localhost:4000/api/v1
+pnpm db:up                                # MongoDB (replica set) on localhost:27018
+cp apps/api/.env.example apps/api/.env    # then set JWT_SECRET: openssl rand -base64 48
+pnpm seed                                 # optional: sample data
+pnpm dev                                  # http://localhost:4000/api/v1
 ```
 
-Checks: `pnpm typecheck`, `pnpm lint`.
+- API docs (Swagger UI): http://localhost:4000/api/v1/docs
+- Ready-made requests for the VS Code REST Client: [apps/api/api.http](apps/api/api.http)
+- Seeded users: `alice@dev.local` and `bob@dev.local`, password `password1234`
+
+## Scripts
+
+| Command                       | What it does                                     |
+| ----------------------------- | ------------------------------------------------ |
+| `pnpm dev`                    | API with reload on change                        |
+| `pnpm build` / `pnpm start`   | Production bundle / run it                       |
+| `pnpm typecheck`              | TypeScript                                       |
+| `pnpm lint`                   | ESLint and the module boundary rules             |
+| `pnpm db:up` / `pnpm db:down` | Start / stop MongoDB                             |
+| `pnpm seed [--reset]`         | Sample data (`--reset` wipes the database first) |
+
+## Layout
+
+```
+apps/api/src/
+  modules/
+    identity/          users, sessions, JWT
+    reflect/
+      commit/          goals, tasks, recurring completions, auto-pause
+  shared/              db, errors, http, events, scheduler, time
+  composition-root.ts  the only place where everything is wired together
+packages/contracts/    Zod schemas for every request and response
+```
+
+Each module is layered: `controllers` → `services` → `repositories`, with pure rules in
+`domain`. Modules only import each other through their `index.ts`. MongoDB is confined to
+`models/`, `repositories/mongo/` and `shared/db/`.
