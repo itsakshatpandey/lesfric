@@ -1,0 +1,225 @@
+.canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.canvas[data-panning] {
+  cursor: grabbing;
+}
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.edges {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+.edge {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.25;
+  transition: stroke var(--fast);
+}
+.edge[data-lit] {
+  stroke: var(--signal);
+}
+
+.node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 11px 12px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    border-color var(--fast),
+    background var(--fast),
+    opacity var(--fast);
+}
+.node[data-lit] {
+  border-color: var(--signal);
+}
+.node[data-root] {
+  background: var(--raised);
+}
+.node[data-drag='source'] {
+  opacity: 0.35;
+  border-style: dashed;
+}
+.node[data-drag='blocked'] {
+  opacity: 0.3;
+}
+.node[data-drag='target'] {
+  border-color: var(--signal);
+  background: var(--raised);
+}
+.node[data-drag='over'] {
+  border-color: var(--signal);
+  background: #1c2209;
+  box-shadow: 0 0 0 3px rgb(200 245 66 / 0.25);
+}
+.name {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.meta [data-late] {
+  color: var(--danger);
+}
+.bar {
+  height: 2px;
+  background: var(--line);
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--signal);
+}
+
+.actions {
+  position: absolute;
+  right: -1px;
+  bottom: calc(100% + 5px);
+  display: flex;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--fast),
+    visibility var(--fast);
+}
+/* Bridges the gap so the toolbar doesn't vanish on the way to it. */
+.actions::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 -7px;
+}
+.node:hover .actions,
+.node:focus-within .actions {
+  opacity: 1;
+  visibility: visible;
+}
+.canvas[data-dragging] .actions {
+  display: none;
+}
+.action {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color var(--fast);
+}
+.action:hover {
+  color: var(--signal);
+}
+.action[data-danger]:hover {
+  color: var(--danger);
+}
+
+.toggle {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    color var(--fast),
+    border-color var(--fast);
+}
+.toggle:hover,
+.toggle[data-collapsed] {
+  color: var(--signal);
+  border-color: var(--signal);
+}
+
+.ghost {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  padding: 9px 12px;
+  max-width: 230px;
+  background: var(--signal);
+  color: var(--on-signal);
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: default;
+}
+.controls .action {
+  width: 32px;
+  height: 30px;
+}
+.zoom {
+  width: 46px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.compact .node {
+  justify-content: center;
+  padding: 0 9px;
+}
+.compact .name {
+  font-size: 11.5px;
+}
+.compact {
+  background-size: 16px 16px !important;
+}
