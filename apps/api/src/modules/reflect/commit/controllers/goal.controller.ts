@@ -13,7 +13,7 @@ import type { Request, Response } from 'express';
 import { requireCtx } from '../../../../shared/http/request-context.js';
 import { parseBody, parseParams, parseQuery } from '../../../../shared/http/validate.js';
 import type { GoalService } from '../services/goal.service.js';
-import { toGoalResponse, toTreeResponse } from './presenters.js';
+import { toGoalResponse, toTaskResponse, toTreeResponse } from './presenters.js';
 
 export class GoalController {
   constructor(private readonly goals: GoalService) {}
@@ -65,6 +65,14 @@ export class GoalController {
       parseQuery(DeadlineConflictQuerySchema, req).onDeadlineConflict,
     );
     res.json(toGoalResponse(view));
+  };
+
+  convertToTask = async (req: Request, res: Response) => {
+    const view = await this.goals.convertToTask(
+      requireCtx(req),
+      parseParams(GoalIdParamsSchema, req).id,
+    );
+    res.status(201).location(`/api/v1/reflect/commit/tasks/${view.id}`).json(toTaskResponse(view));
   };
 
   remove = async (req: Request, res: Response) => {

@@ -19,6 +19,7 @@ export function createCommitRouter({ goals, tasks, completions }: Controllers): 
   router.put('/goals/:id', goals.replace);
   router.patch('/goals/:id', goals.patch);
   router.delete('/goals/:id', goals.remove);
+  router.post('/goals/:id/convert-to-task', goals.convertToTask);
 
   router.get('/goals/:goalId/tasks', tasks.listForGoal);
   router.post('/goals/:goalId/tasks', tasks.create);
@@ -30,6 +31,7 @@ export function createCommitRouter({ goals, tasks, completions }: Controllers): 
   router.put('/tasks/:taskId', tasks.replace);
   router.patch('/tasks/:taskId', tasks.patch);
   router.delete('/tasks/:taskId', tasks.remove);
+  router.post('/tasks/:taskId/convert-to-goal', tasks.convertToGoal);
 
   router.get('/tasks/:taskId/completions', completions.list);
   router.post('/tasks/:taskId/completions', completions.create);
