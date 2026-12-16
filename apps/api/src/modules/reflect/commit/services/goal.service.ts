@@ -16,8 +16,9 @@ import type { Clock } from '../../../../shared/time/clock.js';
 import { todayIn } from '../../../../shared/time/dates.js';
 import { buildTree } from '../domain/tree.js';
 import { deadlineToKeepOnReparent, exceeds, findConflicts } from '../domain/deadlines.js';
+import { goalStatusToTaskStatus } from '../domain/status.js';
 import type { Goal } from '../domain/types.js';
-import type { GoalTreeNode, GoalView } from '../domain/views.js';
+import type { GoalTreeNode, GoalView, TaskView } from '../domain/views.js';
 import type { GoalPatch, GoalRepository } from '../repositories/goal.repository.js';
 import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
 import type { TaskRepository } from '../repositories/task.repository.js';
@@ -204,6 +205,49 @@ export class GoalService {
       return result;
     });
     return this.views.goal(ctx, updated);
+  }
+
+  /** Turns an empty leaf goal into a one-off task of its parent. */
+  async convertToTask(ctx: RequestContext, id: string): Promise<TaskView> {
+    const task = await this.uow.run(async (tx) => {
+      const goal = await this.load(ctx, id, tx);
+      if (goal.parentGoalId === null) {
+        throw new ConflictError(
+          'GOAL_IS_TOP_LEVEL',
+          'A task needs a goal, so a top-level goal cannot become one',
+        );
+      }
+      if ((await this.goals.countChildren(ctx.userId, id, tx)) > 0) {
+        throw new ConflictError('GOAL_HAS_CHILDREN', 'A goal with sub-goals cannot become a task');
+      }
+      if ((await this.tasks.countByGoal(ctx.userId, id, tx)) > 0) {
+        throw new ConflictError('GOAL_HAS_TASKS', 'A goal with tasks cannot become a task');
+      }
+      const status = goalStatusToTaskStatus(goal.status);
+      const created = await this.tasks.create(
+        {
+          id: this.ids.next(),
+          userId: ctx.userId,
+          goalId: goal.parentGoalId,
+          name: goal.name,
+          description: goal.description,
+          kind: 'one_off',
+          status,
+          completedAt: status === 'completed' ? this.clock.now() : null,
+          recurrence: null,
+          startsOn: null,
+          completionCount: 0,
+          lastCompletedOn: null,
+          priority: ((await this.tasks.maxPriority(ctx.userId, goal.parentGoalId, tx)) ?? -1) + 1,
+          deadline: goal.deadline,
+        },
+        tx,
+      );
+      await this.goals.deleteMany(ctx.userId, [id], tx);
+      return created;
+    });
+    this.events.publish('commit.goals.deleted', { userId: ctx.userId, goalIds: [id] });
+    return this.views.task(ctx, task);
   }
 
   async reorder(ctx: RequestContext, items: ReorderRequest): Promise<void> {

@@ -23,7 +23,7 @@ import { findConflicts } from '../domain/deadlines.js';
 import { isScheduledOn } from '../domain/recurrence.js';
 import { checkTaskTransition, initialTaskStatus } from '../domain/status.js';
 import type { Goal, Task, TaskKind } from '../domain/types.js';
-import type { TaskView } from '../domain/views.js';
+import type { GoalView, TaskView } from '../domain/views.js';
 import type { GoalRepository } from '../repositories/goal.repository.js';
 import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
 import type { TaskPatch, TaskRepository } from '../repositories/task.repository.js';
@@ -261,6 +261,44 @@ export class TaskService {
       await this.tasks.deleteMany(ctx.userId, [id], tx);
     });
     this.events.publish('commit.tasks.deleted', { userId: ctx.userId, taskIds: [id] });
+  }
+
+  /** Creates a sub-goal named after the task and moves the task into it. */
+  async convertToGoal(ctx: RequestContext, id: string): Promise<GoalView> {
+    const goal = await this.uow.run(async (tx) => {
+      const task = await this.load(ctx, id, tx);
+      const now = this.clock.now();
+      const created = await this.goals.create(
+        {
+          id: this.ids.next(),
+          userId: ctx.userId,
+          name: task.name,
+          description: task.description,
+          priority: ((await this.goals.maxPriority(ctx.userId, task.goalId, tx)) ?? -1) + 1,
+          isRoot: false,
+          categoryId: null,
+          deadline: task.deadline,
+          status: 'active',
+          statusChangedAt: now,
+          statusChangedBy: 'user',
+          lastActivityAt: now,
+          autoPauseMode: 'inherit',
+          autoPauseAfterDays: null,
+        },
+        task.goalId,
+        tx,
+      );
+      await this.tasks.reassign(ctx.userId, [id], created.id, tx);
+      // The deadline moved to the new goal; the task now inherits it.
+      if (task.deadline) await this.tasks.update(ctx.userId, id, { deadline: null }, tx);
+      return created;
+    });
+    this.events.publish('commit.tasks.reassigned', {
+      userId: ctx.userId,
+      taskIds: [id],
+      toGoalId: goal.id,
+    });
+    return this.views.goal(ctx, goal);
   }
 
   private kindChange(
