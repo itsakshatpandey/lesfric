@@ -1,0 +1,22 @@
+import type {
+  LoginRequest,
+  RegisterRequest,
+  TokenResponse,
+  UserResponse,
+} from '@lesfric/contracts';
+import type { AccessTokens } from '../../../shared/http/client';
+
+export type User = UserResponse;
+
+export interface AuthApi {
+  readonly tokens: AccessTokens;
+  /** Restores the signed-in user from a stored refresh token, or returns null. */
+  restore(): Promise<User | null>;
+  login(input: LoginRequest): Promise<User>;
+  register(input: RegisterRequest): Promise<User>;
+  logout(): Promise<void>;
+  /** Called when the session ends for any reason, including in another tab. */
+  onSignedOut(listener: () => void): () => void;
+}
+
+export type { TokenResponse };
