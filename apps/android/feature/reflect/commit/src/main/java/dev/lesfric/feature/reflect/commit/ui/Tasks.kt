@@ -1,0 +1,251 @@
+package dev.lesfric.feature.reflect.commit.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import dev.lesfric.core.network.Dates
+import dev.lesfric.core.ui.LButton
+import dev.lesfric.core.ui.LTextField
+import dev.lesfric.core.ui.Label
+import dev.lesfric.core.ui.Shape
+import dev.lesfric.core.ui.Sheet
+import dev.lesfric.core.ui.SheetActions
+import dev.lesfric.core.ui.StatusLabel
+import dev.lesfric.core.ui.Tokens
+import dev.lesfric.core.ui.Type
+import dev.lesfric.core.ui.Variant
+import dev.lesfric.core.ui.hairline
+import dev.lesfric.feature.reflect.commit.data.CommitRepository
+import dev.lesfric.feature.reflect.commit.domain.Task
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+/** The status changes the API allows, worded as actions. Keep in step with the backend. */
+private fun statusMoves(kind: String, from: String): List<Pair<String, String>> {
+    val cancel = "cancelled" to "Cancel task"
+    return when (from) {
+        "not_started" -> listOf("started" to "Start", cancel)
+        "started" -> listOf("paused" to "Pause", cancel)
+        "paused" -> listOf("started" to "Resume", cancel)
+        "completed" -> listOf("started" to "Reopen")
+        "cancelled" -> listOf((if (kind == "recurring") "started" else "not_started") to "Restore")
+        else -> emptyList()
+    }
+}
+
+private fun Task.describeRecurrence(): String = when (recurrence?.type) {
+    "daily" -> "every day"
+    "weekly" -> recurrence.daysOfWeek.orEmpty().joinToString(" ") { dayNames[it - 1] }
+    "interval" -> "every ${recurrence.everyNDays} days"
+    else -> ""
+}
+
+private sealed interface TaskSheet {
+    data class Form(val task: Task?) : TaskSheet
+    data class Delete(val task: Task) : TaskSheet
+}
+
+@Composable
+internal fun TaskList(repo: CommitRepository, goalId: String, tasks: List<Task>, today: String) {
+    var sheet by remember { mutableStateOf<TaskSheet?>(null) }
+    var error by remember { mutableStateOf<Throwable?>(null) }
+    val scope = rememberCoroutineScope()
+    fun run(block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                error = null
+                block()
+            } catch (e: Exception) {
+                error = e
+            }
+        }
+    }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label("Tasks", Modifier.weight(1f))
+        LButton("+  Task", { sheet = TaskSheet.Form(null) })
+    }
+    WriteError(error)
+    if (tasks.isEmpty()) Text("No tasks on this goal yet.", style = Type.bodySmall)
+    Column {
+        for (task in tasks) {
+            val recurring = task.kind == "recurring"
+            val done = if (recurring) task.isDoneToday == true else task.status == "completed"
+            val canToggle = task.status != "cancelled" && (!recurring || done || (task.status == "started" && task.isScheduledToday == true))
+            Row(Modifier.fillMaxWidth().hairline().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(44.dp)
+                        .clickable(enabled = canToggle) {
+                            run {
+                                if (recurring) repo.setDone(task.id, today, !done)
+                                else repo.updateTask(task.id, buildJsonObject { put("status", if (done) "started" else "completed") })
+                            }
+                        }
+                        .semantics { contentDescription = "${if (done) "Mark not done" else "Mark done"}: ${task.name}" },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(
+                        Modifier.size(22.dp)
+                            .background(if (done) Tokens.signal else Tokens.bg, Shape)
+                            .border(1.dp, if (done) Tokens.signal else if (canToggle) Tokens.text3 else Tokens.line, Shape),
+                        contentAlignment = Alignment.Center,
+                    ) { if (done) Text("✓", style = Type.bodySmall.copy(color = Tokens.onSignal)) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        task.name,
+                        style = Type.body.copy(
+                            color = if (task.status in listOf("completed", "cancelled")) Tokens.text3 else Tokens.text,
+                            textDecoration = if (task.status in listOf("completed", "cancelled")) TextDecoration.LineThrough else null,
+                        ),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StatusLabel(task.status)
+                        if (recurring) Text(task.describeRecurrence(), style = Type.label.copy(color = Tokens.text2))
+                        task.effectiveDeadline?.let {
+                            Text(Dates.short(it, today), style = Type.label.copy(color = if (task.isOverdue) Tokens.danger else Tokens.text2))
+                        }
+                    }
+                    if (recurring) History(repo, task.id, today)
+                }
+                OverflowMenu(
+                    "Actions for ${task.name}",
+                    statusMoves(task.kind, task.status).map { (to, label) ->
+                        Action(label) { run { repo.updateTask(task.id, buildJsonObject { put("status", to) }) } }
+                    } + listOf(
+                        Action("Edit") { sheet = TaskSheet.Form(task) },
+                        Action("Turn into a sub-goal") { run { repo.convertTaskToGoal(task.id) } },
+                        Action("Delete", danger = true) { sheet = TaskSheet.Delete(task) },
+                    ),
+                )
+            }
+        }
+    }
+    when (val s = sheet) {
+        is TaskSheet.Form -> TaskFormSheet(repo, goalId, s.task) { sheet = null }
+        is TaskSheet.Delete -> Sheet("Delete “${s.task.name}”", { sheet = null }) {
+            Text(if (s.task.kind == "recurring") "This also deletes its completion history. This can't be undone." else "This can't be undone.", style = Type.bodySmall)
+            SheetActions("Delete", {
+                sheet = null
+                run { repo.deleteTask(s.task.id) }
+            }, { sheet = null }, variant = Variant.Danger)
+        }
+        null -> Unit
+    }
+}
+
+/** The last 28 days: done, missed, or not scheduled. */
+@Composable
+private fun History(repo: CommitRepository, taskId: String, today: String) {
+    val from = Dates.addDays(today, -27)
+    val history = load(repo, taskId) { repo.completions(taskId, from, today) }.data ?: return
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (i in 0L..27L) {
+            val date = Dates.addDays(from, i)
+            val color = when (date) {
+                in history.missedDates -> Tokens.lineStrong
+                in history.scheduledDates -> if (date == today) Tokens.text3 else Tokens.signal
+                else -> Tokens.line
+            }
+            Box(Modifier.width(5.dp).height(10.dp).background(color))
+        }
+    }
+}
+
+@Composable
+private fun TaskFormSheet(repo: CommitRepository, goalId: String, task: Task?, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(task?.name ?: "") }
+    var description by remember { mutableStateOf(task?.description ?: "") }
+    var kind by remember { mutableStateOf(task?.kind ?: "one_off") }
+    var deadline by remember { mutableStateOf(task?.deadline) }
+    var type by remember { mutableStateOf(task?.recurrence?.type ?: "daily") }
+    var days by remember { mutableStateOf(task?.recurrence?.daysOfWeek ?: listOf(1, 3, 5)) }
+    var every by remember { mutableStateOf((task?.recurrence?.everyNDays ?: 3).toString()) }
+    var error by remember { mutableStateOf<Throwable?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun save(clamp: Boolean = false) {
+        val body = buildJsonObject {
+            put("name", name.trim())
+            put("description", JsonPrimitive(description.trim().ifEmpty { null }))
+            if (task == null) put("kind", kind)
+            if (kind == "recurring") putJsonObject("recurrence") {
+                put("type", type)
+                if (type == "weekly") put("daysOfWeek", JsonArray(days.sorted().map(::JsonPrimitive)))
+                if (type == "interval") put("everyNDays", every.toIntOrNull() ?: 0)
+            } else {
+                put("deadline", JsonPrimitive(deadline))
+            }
+        }
+        busy = true
+        scope.launch {
+            try {
+                if (task == null) repo.createTask(goalId, body) else repo.updateTask(task.id, body, clamp)
+                onDismiss()
+            } catch (e: Exception) {
+                error = e
+                busy = false
+            }
+        }
+    }
+
+    Sheet(if (task == null) "New task" else "Edit task", onDismiss) {
+        LTextField("Name", name, { name = it })
+        LTextField("Description (optional)", description, { description = it }, singleLine = false, minLines = 2)
+        if (task == null) {
+            Choice("Kind", listOf("one_off" to "Once", "recurring" to "Repeating"), kind) { kind = it }
+        }
+        if (kind == "recurring") {
+            Choice("Repeats", listOf("daily" to "Every day", "weekly" to "On certain days", "interval" to "Every few days"), type) { type = it }
+            if (type == "weekly") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    dayNames.forEachIndexed { i, label ->
+                        val on = i + 1 in days
+                        Box(
+                            Modifier.weight(1f).height(42.dp)
+                                .background(if (on) Tokens.signal else Tokens.bg, Shape)
+                                .border(1.dp, if (on) Tokens.signal else Tokens.lineStrong, Shape)
+                                .clickable { days = if (on) days - (i + 1) else days + (i + 1) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(label.take(2), style = Type.bodySmall.copy(color = if (on) Tokens.onSignal else Tokens.text2)) }
+                    }
+                }
+            }
+            if (type == "interval") LTextField("Every how many days", every, { every = it }, keyboardType = KeyboardType.Number)
+        } else {
+            DateField("Deadline (optional)", deadline) { deadline = it }
+        }
+        WriteError(error, if (task != null) ({ save(clamp = true) }) else null)
+        SheetActions(if (task == null) "Add task" else "Save", { save() }, onDismiss, enabled = !busy && name.isNotBlank())
+    }
+}

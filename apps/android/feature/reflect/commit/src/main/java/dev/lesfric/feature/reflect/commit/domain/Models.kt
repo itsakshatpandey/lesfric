@@ -20,7 +20,12 @@ data class Goal(
     val deadlineInheritedFrom: Ref? = null,
     val isOverdue: Boolean,
     val path: List<Ref> = emptyList(),
+    val lastActivityAt: String? = null,
+    val effectiveAutoPause: AutoPause? = null,
 )
+
+@Serializable
+data class AutoPause(val enabled: Boolean, val afterDays: Int? = null, val inheritedFrom: Ref? = null)
 
 @Serializable
 data class Recurrence(val type: String, val daysOfWeek: List<Int>? = null, val everyNDays: Int? = null)

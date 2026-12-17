@@ -1,6 +1,7 @@
 package dev.lesfric.feature.reflect.commit.ui
 
-import androidx.compose.material3.Text
+import dev.lesfric.feature.reflect.commit.data.NoTimeStats
+import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.navigation.compose.NavHost
@@ -17,7 +18,7 @@ import kotlinx.serialization.Serializable
 
 /** The Commit screens: goals → a goal's tree → a goal from that tree. */
 @Composable
-fun CommitScreens(repo: CommitRepository, timezone: String, onSignOut: () -> Unit) {
+fun CommitScreens(repo: CommitRepository, timezone: String, onSignOut: () -> Unit, timeStats: TimeStatsSource = NoTimeStats) {
     val nav = rememberNavController()
     val today = remember(timezone) { Dates.today(timezone) }
     NavHost(nav, startDestination = GoalsRoute) {
@@ -27,6 +28,13 @@ fun CommitScreens(repo: CommitRepository, timezone: String, onSignOut: () -> Uni
         composable<TreeRoute> {
             TreeScreen(repo, it.toRoute<TreeRoute>().id, onBack = { nav.popBackStack() }, onOpenGoal = { id -> nav.navigate(GoalRoute(id)) })
         }
-        composable<GoalRoute> { Text("Goal ${it.toRoute<GoalRoute>().id}") }
+        composable<GoalRoute> {
+            GoalScreen(
+                repo, timeStats, it.toRoute<GoalRoute>().id, today,
+                onBack = { nav.popBackStack() },
+                onOpenGoal = { id -> nav.navigate(GoalRoute(id)) },
+                onOpenTree = { id -> nav.navigate(TreeRoute(id)) },
+            )
+        }
     }
 }
