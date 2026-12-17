@@ -55,10 +55,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
+import dev.lesfric.core.ui.Segmented
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.Label
+import dev.lesfric.core.ui.LocalPeopleSlots
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
@@ -137,7 +139,10 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
             }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Segmented(listOf("tracker", "statistics", "categories"), section, { section = it })
-                if (section == "tracker") Segmented(listOf("day", "week", "list"), view, { view = it })
+                if (section == "tracker") {
+                    Segmented(listOf("day", "week", "list"), view, { view = it })
+                    LocalPeopleSlots.current?.TrackerAction(if (view == "list") today else date)
+                }
             }
             error?.let { ErrorNote(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
             if (section == "statistics") {
@@ -382,7 +387,7 @@ private fun ListView(
                         val start = clock(minutesOf(Instant.ofEpochMilli(entry.startMs()), zone))
                         val end = entry.end?.let { clock(minutesOf(Instant.parse(it), zone)) } ?: "now"
                         Text(
-                            listOfNotNull("$start – $end", entry.task?.goalName, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
+                            listOfNotNull("$start – $end", entry.task?.goalName?.ifEmpty { null }, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
                             style = Type.label.copy(color = if (entry.overlaps) Tokens.warn else Tokens.text2),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )

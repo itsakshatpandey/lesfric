@@ -67,6 +67,12 @@ export function createHttpAuthApi(baseUrl: string): AuthApi {
         signedOut();
       }
     },
+    updateMe: async (patch) => {
+      const user = await authed.patch<User>('/users/me', patch);
+      // The access token carries the timezone, so it has to be replaced to take effect.
+      return (await refresh())?.user ?? user;
+    },
+    changePassword: (input) => authed.put('/users/me/password', input),
     onSignedOut: (listener) => {
       listeners.add(listener);
       return () => {

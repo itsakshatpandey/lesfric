@@ -38,7 +38,8 @@ export type Recurrence =
 export interface Task {
   id: string;
   userId: string;
-  goalId: string;
+  /** Null for a task that isn't under any goal. */
+  goalId: string | null;
   name: string;
   description: string | null;
   kind: TaskKind;

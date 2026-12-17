@@ -16,6 +16,7 @@ import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import { todayIn } from '../../../../shared/time/dates.js';
 import type { CategoryPort } from '../ports/category.port.js';
+import type { GoalLinksPort } from '../ports/goal-links.port.js';
 import type { TimeTrackingPort } from '../ports/time-tracking.port.js';
 import { buildTree } from '../domain/tree.js';
 import { deadlineToKeepOnReparent, exceeds, findConflicts } from '../domain/deadlines.js';
@@ -24,6 +25,7 @@ import type { Goal } from '../domain/types.js';
 import type { GoalTreeNode, GoalView, TaskView } from '../domain/views.js';
 import type { GoalPatch, GoalRepository } from '../repositories/goal.repository.js';
 import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
+import type { ScheduleRepository } from '../repositories/schedule.repository.js';
 import type { TaskRepository } from '../repositories/task.repository.js';
 import type { DeadlineService } from './deadline.service.js';
 import type { ViewResolver } from './view-resolver.js';
@@ -41,6 +43,8 @@ export class GoalService {
     private readonly clock: Clock,
     private readonly categories: CategoryPort,
     private readonly timeTracking: TimeTrackingPort,
+    private readonly goalLinks: GoalLinksPort,
+    private readonly schedule: ScheduleRepository,
   ) {}
 
   async list(ctx: RequestContext, filter: GoalListQuery): Promise<GoalView[]> {
@@ -268,6 +272,7 @@ export class GoalService {
         },
         tx,
       );
+      await this.goalLinks.detachGoals(ctx.userId, [id], tx);
       await this.goals.deleteMany(ctx.userId, [id], tx);
       return created;
     });
@@ -311,13 +316,15 @@ export class GoalService {
           doomed.map((t) => ({
             id: t.id,
             name: t.name,
-            categoryId: categoryOf.get(t.goalId) ?? null,
+            categoryId: (t.goalId && categoryOf.get(t.goalId)) || null,
           })),
           tx,
         );
       }
       await this.completions.deleteByTaskIds(ctx.userId, taskIds, tx);
+      await this.schedule.deleteByTaskIds(ctx.userId, taskIds, tx);
       await this.tasks.deleteMany(ctx.userId, taskIds, tx);
+      await this.goalLinks.detachGoals(ctx.userId, goalIds, tx);
       await this.goals.deleteMany(ctx.userId, goalIds, tx);
       return { goalIds, taskIds };
     });

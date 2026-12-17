@@ -3,4 +3,8 @@ export * from './identity.js';
 export * from './commit/goals.js';
 export * from './commit/tasks.js';
 export * from './commit/completions.js';
+export * from './commit/schedule.js';
 export * from './chronicle.js';
+export * from './people-links.js';
+export * from './connect.js';
+export * from './capture.js';

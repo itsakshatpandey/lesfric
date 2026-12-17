@@ -7,7 +7,8 @@ export interface TaskInfo {
   name: string;
   kind: TaskKind;
   status: TaskStatus;
-  goalId: string;
+  /** Null, with an empty `goalName`, for a task that isn't under any goal. */
+  goalId: string | null;
   goalName: string;
   /** The category of the task's goal. */
   categoryId: string | null;
@@ -52,4 +53,6 @@ export interface CommitApi {
   /** Throws `NotFoundError` if the goal doesn't exist. */
   goalScope(ctx: RequestContext, goalId: string): Promise<GoalScope>;
   clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void>;
+  /** Throws `NotFoundError` unless every id is one of the user's goals. */
+  assertGoalsExist(userId: string, goalIds: readonly string[]): Promise<void>;
 }

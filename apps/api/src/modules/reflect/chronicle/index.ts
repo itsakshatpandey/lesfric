@@ -22,6 +22,12 @@ import { MongoEntryRepository } from './repositories/mongo/mongo-entry.repositor
 import { createChronicleRouter } from './routes.js';
 import { CategoryService } from './services/category.service.js';
 import { EntryService } from './services/entry.service.js';
+import { ChroniclePublicApi } from './services/public-api.service.js';
+import type { ChronicleApi } from './chronicle.api.js';
+import type { CategoryUsagePort, PeoplePort } from './ports.js';
+
+export type { ChronicleApi, EntryInfo, CategoryInfo } from './chronicle.api.js';
+export type { CategoryUsagePort, PeoplePort } from './ports.js';
 
 /**
  * Chronicle's persistence, plus the ports it implements for Commit. It is built before
@@ -71,17 +77,38 @@ export async function createChronicleStore(conn: Connection): Promise<ChronicleS
 export interface ChronicleDeps {
   store: ChronicleStore;
   commit: CommitApi;
+  people: PeoplePort;
+  categoryUsage: CategoryUsagePort;
   uow: UnitOfWork;
   ids: IdGenerator;
   clock: Clock;
 }
 
-export function createChronicleModule({ store, commit, uow, ids, clock }: ChronicleDeps): {
+export function createChronicleModule(deps: ChronicleDeps): {
   router: Router;
+  api: ChronicleApi;
 } {
-  const categories = new CategoryService(store.categories, store.entries, commit, uow, ids, clock);
-  const entries = new EntryService(store.entries, store.categories, commit, uow, ids, clock);
+  const { store, commit, people, categoryUsage, uow, ids, clock } = deps;
+  const categories = new CategoryService(
+    store.categories,
+    store.entries,
+    commit,
+    categoryUsage,
+    uow,
+    ids,
+    clock,
+  );
+  const entries = new EntryService(
+    store.entries,
+    store.categories,
+    commit,
+    people,
+    uow,
+    ids,
+    clock,
+  );
   return {
+    api: new ChroniclePublicApi(store.entries, store.categories, commit, ids, clock),
     router: createChronicleRouter({
       categories: new CategoryController(categories),
       entries: new EntryController(entries),

@@ -43,6 +43,8 @@ import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import dev.lesfric.feature.reflect.commit.domain.Goal
 import dev.lesfric.feature.reflect.commit.domain.GoalTree
+import dev.lesfric.feature.reflect.commit.domain.hours
+import dev.lesfric.feature.reflect.commit.domain.plural
 import dev.lesfric.feature.reflect.commit.domain.summarise
 import kotlinx.coroutines.launch
 
@@ -112,7 +114,7 @@ internal fun GoalScreen(
                 LButton("Edit", { sheet = GoalSheet.Edit }, Modifier.weight(1f))
             }
             WriteError(error)
-            Progress(tree.data)
+            Progress(repo, timeStats, tree.data)
             Readout(goal, tree.data, today)
             Box(Modifier.height(6.dp))
             tree.data?.let { TaskList(repo, id, it.tasks, today) }
@@ -146,18 +148,17 @@ internal fun GoalScreen(
 }
 
 @Composable
-private fun Progress(tree: GoalTree?) {
+private fun Progress(repo: CommitRepository, timeStats: TimeStatsSource, tree: GoalTree?) {
     val sum = tree?.let(::summarise) ?: return
-    Row(
+    val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
+    val minutes = totals?.let { by -> sum.taskIds.sumOf { by[it] ?: 0 } }
+    Column(
         Modifier.fillMaxWidth().card(Tokens.signal).padding(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Ring(if (sum.countable > 0) sum.done.toFloat() / sum.countable else 0f, size = 116.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${sum.done}/${sum.countable}", style = Type.title.copy(color = Tokens.onSignal))
-            Text("tasks done, sub-goals included", style = Type.bodySmall.copy(color = Tokens.onSignal.copy(alpha = 0.6f)))
-        }
+        Text(minutes?.let(::hours) ?: "–", style = Type.title.copy(color = Tokens.onSignal))
+        Text("given to this goal, sub-goals included", style = Type.bodySmall.copy(color = Tokens.onSignal.copy(alpha = 0.6f)))
+        Text("${plural(sum.completed, "task")} completed", style = Type.bodySmall.copy(color = Tokens.onSignal))
     }
 }
 

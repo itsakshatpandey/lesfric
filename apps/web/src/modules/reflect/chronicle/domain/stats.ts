@@ -9,7 +9,7 @@ interface Entry {
   title: string | null;
   description: string | null;
   categoryId: string | null;
-  task: { id: string; name: string; goalId: string; goalName: string } | null;
+  task: { id: string; name: string; goalId: string | null; goalName: string } | null;
 }
 
 interface Category {
@@ -173,7 +173,7 @@ function keyFor(entry: Entry, by: Grouping, categories: Category[]) {
         : { key: '', name: 'No category', color: NO_CATEGORY as string };
     }
     case 'goal':
-      return entry.task
+      return entry.task?.goalId
         ? { key: entry.task.goalId, name: entry.task.goalName, color: null }
         : { key: '', name: 'No goal', color: null };
     case 'task':

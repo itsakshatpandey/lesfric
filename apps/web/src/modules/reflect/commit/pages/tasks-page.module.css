@@ -1,0 +1,21 @@
+.page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 28px 28px 90px;
+}
+.title {
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+.lead {
+  max-width: 520px;
+  margin: 10px 0 28px;
+  color: var(--text-2);
+}
+@media (max-width: 560px) {
+  .page {
+    padding: 18px 16px 80px;
+  }
+}

@@ -1,0 +1,87 @@
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 26px 28px 90px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+}
+.head p {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.head h1 {
+  font-size: clamp(36px, 4.6vw, 54px);
+  line-height: 1.04;
+  font-weight: 600;
+  letter-spacing: -0.032em;
+}
+.nav {
+  display: flex;
+  gap: 8px;
+}
+.nav a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--surface);
+  border-radius: 50%;
+  box-shadow: var(--shadow);
+  transition: transform 340ms var(--spring);
+}
+.nav a:hover {
+  transform: translateY(-2px);
+}
+.letter {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 30px 32px;
+  background: var(--surface);
+  border-radius: 32px;
+  box-shadow: var(--shadow);
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.letter h2 {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.letter ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: -6px;
+  padding-left: 20px;
+}
+.letter li span {
+  color: var(--text-2);
+}
+@media (max-width: 560px) {
+  .page {
+    padding: 18px 14px 80px;
+  }
+  .letter {
+    padding: 22px 20px;
+    font-size: 16px;
+    border-radius: 26px;
+  }
+}

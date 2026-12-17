@@ -1,0 +1,46 @@
+.track {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: 48px;
+  padding: 4px;
+  background: var(--surface);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow);
+}
+.slider {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  background: var(--ink);
+  border-radius: var(--pill);
+  transition: transform 420ms var(--spring);
+}
+.track button {
+  position: relative;
+  min-width: 82px;
+  padding: 0 14px;
+  background: none;
+  border: 0;
+  border-radius: var(--pill);
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-transform: capitalize;
+  cursor: pointer;
+  transition: color 240ms;
+}
+.track button:hover {
+  color: var(--text);
+}
+.track button[aria-pressed='true'] {
+  color: var(--on-ink);
+}
+@media (max-width: 420px) {
+  .track button {
+    min-width: 0;
+    padding: 0 6px;
+  }
+}

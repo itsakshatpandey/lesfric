@@ -99,12 +99,12 @@ export class PublicApiService implements CommitApi {
     const tasks = await this.tasks.findByIds(ctx.userId, [...new Set(taskIds)], tx);
     const goals = await this.goals.findByIds(
       ctx.userId,
-      [...new Set(tasks.map((t) => t.goalId))],
+      [...new Set(tasks.flatMap((t) => t.goalId ?? []))],
       tx,
     );
     const byId = new Map(goals.map((g) => [g.id, g]));
     for (const task of tasks) {
-      const goal = byId.get(task.goalId);
+      const goal = task.goalId ? byId.get(task.goalId) : undefined;
       out.set(task.id, {
         id: task.id,
         name: task.name,
@@ -116,6 +116,11 @@ export class PublicApiService implements CommitApi {
       });
     }
     return out;
+  }
+
+  async assertGoalsExist(userId: string, goalIds: readonly string[]): Promise<void> {
+    const found = await this.goals.findByIds(userId, [...goalIds]);
+    if (found.length !== goalIds.length) throw new NotFoundError('Goal');
   }
 
   async goalScope(ctx: RequestContext, goalId: string): Promise<GoalScope> {
@@ -142,7 +147,7 @@ export class PublicApiService implements CommitApi {
     const direct: GoalScope['tasks'] = [];
     for (const task of tasks) {
       if (task.goalId === goalId) direct.push({ id: task.id, name: task.name });
-      else byId.get(branchOf(task.goalId))?.taskIds.push(task.id);
+      else if (task.goalId) byId.get(branchOf(task.goalId))?.taskIds.push(task.id);
     }
     return { children, tasks: direct };
   }

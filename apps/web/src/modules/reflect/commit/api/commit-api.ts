@@ -1,4 +1,8 @@
 import type {
+  CalendarResponse,
+  CreateScheduledTaskRequest,
+  PatchScheduledTaskRequest,
+  ScheduledTaskResponse,
   CompletionListResponse,
   CompletionResponse,
   CreateGoalRequest,
@@ -12,6 +16,9 @@ import type {
 } from '@lesfric/contracts';
 
 export type Goal = GoalResponse;
+export type Calendar = CalendarResponse;
+export type ScheduledTask = ScheduledTaskResponse;
+export type { CreateScheduledTaskRequest, PatchScheduledTaskRequest };
 export type GoalTree = GoalTreeNodeResponse;
 export type Task = TaskResponse;
 export type TaskStatus = Task['status'];
@@ -40,11 +47,23 @@ export interface CommitApi {
   deleteGoal(id: string, strategy: DeleteStrategy): Promise<void>;
   convertGoalToTask(id: string): Promise<Task>;
 
-  listTasks(goalId: string): Promise<Task[]>;
-  createTask(goalId: string, input: CreateTaskRequest): Promise<Task>;
+  /** A goal's own tasks, or with null the tasks that aren't under any goal. */
+  listTasks(goalId: string | null): Promise<Task[]>;
+  createTask(goalId: string | null, input: CreateTaskRequest): Promise<Task>;
   updateTask(id: string, patch: PatchTaskRequest, options?: WriteOptions): Promise<Task>;
   deleteTask(id: string): Promise<void>;
   convertTaskToGoal(id: string): Promise<Goal>;
+
+  /** Every task, under any goal or none. */
+  listAllTasks(): Promise<Task[]>;
+  /** Every task that isn't completed or cancelled. */
+  listOpenTasks(): Promise<Task[]>;
+  /** Tasks completed on a local date, including recurring tasks done that day. */
+  listCompletedOn(date: string): Promise<Task[]>;
+  calendar(from: string, to: string): Promise<Calendar>;
+  schedule(input: CreateScheduledTaskRequest): Promise<ScheduledTask>;
+  reschedule(id: string, patch: PatchScheduledTaskRequest): Promise<ScheduledTask>;
+  unschedule(id: string): Promise<void>;
 
   listCompletions(taskId: string, from: string, to: string): Promise<CompletionListResponse>;
   complete(taskId: string, date: string): Promise<CompletionResponse>;

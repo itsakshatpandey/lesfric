@@ -1,0 +1,89 @@
+.landscape {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.orb {
+  animation: orb 1400ms var(--spring) both;
+}
+.cloud {
+  animation: drift 26s ease-in-out infinite alternate;
+}
+.cloudSlow {
+  animation: drift 38s ease-in-out infinite alternate-reverse;
+}
+.star {
+  animation: twinkle 4.2s ease-in-out var(--d, 0s) infinite;
+}
+.window {
+  animation: twinkle 6s ease-in-out infinite;
+}
+.flag {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  animation: sway 3.6s ease-in-out infinite alternate;
+}
+.boat {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bob 5s ease-in-out infinite alternate;
+}
+.wave {
+  animation: wave 9s linear infinite;
+}
+.waveSlow {
+  animation: waveSlow 14s linear infinite;
+}
+.shimmer {
+  animation: twinkle 5s ease-in-out infinite;
+}
+@keyframes orb {
+  from {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateX(-50px);
+  }
+  to {
+    transform: translateX(110px);
+  }
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes sway {
+  to {
+    transform: rotate(4deg);
+  }
+}
+@keyframes bob {
+  from {
+    transform: translateY(-2px) rotate(-3deg);
+  }
+  to {
+    transform: translateY(5px) rotate(3deg);
+  }
+}
+@keyframes wave {
+  to {
+    transform: translateX(150px);
+  }
+}
+@keyframes waveSlow {
+  to {
+    transform: translateX(200px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landscape * {
+    animation: none !important;
+  }
+}

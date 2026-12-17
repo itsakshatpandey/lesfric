@@ -12,6 +12,8 @@ export interface AuthContextValue {
   login: AuthApi['login'];
   register: AuthApi['register'];
   logout: AuthApi['logout'];
+  updateMe: AuthApi['updateMe'];
+  changePassword: AuthApi['changePassword'];
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

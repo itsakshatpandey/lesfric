@@ -5,6 +5,8 @@ import type { NewTask, Task, TaskKind, TaskStatus } from '../domain/types.js';
 export interface TaskFilter {
   status?: TaskStatus | undefined;
   kind?: TaskKind | undefined;
+  /** Only tasks that aren't under any goal. */
+  unparented?: boolean | undefined;
 }
 
 export type TaskPatch = Partial<
@@ -17,10 +19,10 @@ export interface TaskRepository {
   listByGoals(userId: string, goalIds: string[], filter?: TaskFilter, tx?: Tx): Promise<Task[]>;
   listAll(userId: string, filter?: TaskFilter): Promise<Task[]>;
   countByGoal(userId: string, goalId: string, tx?: Tx): Promise<number>;
-  maxPriority(userId: string, goalId: string, tx?: Tx): Promise<number | null>;
+  maxPriority(userId: string, goalId: string | null, tx?: Tx): Promise<number | null>;
   create(task: NewTask, tx?: Tx): Promise<Task>;
   update(userId: string, id: string, patch: TaskPatch, tx?: Tx): Promise<Task | null>;
-  reassign(userId: string, taskIds: string[], goalId: string, tx?: Tx): Promise<void>;
+  reassign(userId: string, taskIds: string[], goalId: string | null, tx?: Tx): Promise<void>;
   setDeadlines(
     userId: string,
     updates: { id: string; deadline: DateString }[],

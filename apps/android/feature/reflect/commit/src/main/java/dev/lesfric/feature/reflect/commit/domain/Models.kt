@@ -34,7 +34,7 @@ data class Recurrence(val type: String, val daysOfWeek: List<Int>? = null, val e
 @Serializable
 data class Task(
     val id: String,
-    val goalId: String,
+    val goalId: String?,
     val name: String,
     val description: String? = null,
     val kind: String,
@@ -76,29 +76,35 @@ data class TreeSummary(
     /** Goals below the root, not counting the root. */
     val subgoals: Int,
     /** All tasks in the root and below. */
-    val tasks: Int,
-    /** One-off tasks that count towards progress (cancelled ones don't). */
-    val countable: Int,
-    val done: Int,
-)
+    val taskIds: List<String>,
+    /** One-off tasks that are completed, plus every time a recurring task was done. */
+    val completed: Int,
+) {
+    val tasks get() = taskIds.size
+}
 
 fun summarise(root: GoalTree): TreeSummary {
     var goals = -1
-    var tasks = 0
-    var countable = 0
-    var done = 0
+    val taskIds = mutableListOf<String>()
+    var completed = 0
     fun visit(node: GoalTree) {
         goals++
         for (task in node.tasks) {
-            tasks++
-            if (task.kind != "one_off" || task.status == "cancelled") continue
-            countable++
-            if (task.status == "completed") done++
+            taskIds += task.id
+            if (task.kind == "recurring") completed += task.completionCount
+            else if (task.status == "completed") completed++
         }
         node.children.forEach(::visit)
     }
     visit(root)
-    return TreeSummary(goals, tasks, countable, done)
+    return TreeSummary(goals, taskIds, completed)
+}
+
+/** "45m", "12h 05m" */
+fun hours(minutes: Int): String {
+    if (minutes < 60) return "${minutes}m"
+    val m = minutes % 60
+    return "${minutes / 60}h" + if (m > 0) " ${m.toString().padStart(2, '0')}m" else ""
 }
 
 fun plural(n: Int, one: String) = "$n ${if (n == 1) one else one + "s"}"

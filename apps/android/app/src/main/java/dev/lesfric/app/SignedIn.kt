@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.lesfric.core.ui.LocalPeopleSlots
 import dev.lesfric.core.ui.Pill
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
@@ -51,7 +53,13 @@ import dev.lesfric.core.ui.bouncy
 import dev.lesfric.core.ui.card
 import dev.lesfric.feature.identity.data.User
 import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
+import dev.lesfric.feature.reflect.capture.ui.CaptureScreen
+import dev.lesfric.feature.reflect.capture.ui.Impressions
+import dev.lesfric.feature.reflect.capture.ui.usualFeeling
+import dev.lesfric.feature.reflect.connect.ui.ConnectScreen
+import dev.lesfric.feature.reflect.connect.ui.peopleSlots
 import dev.lesfric.feature.reflect.chronicle.ui.ChronicleScreen
+import dev.lesfric.feature.reflect.chronicle.ui.EntryEditor
 import dev.lesfric.feature.reflect.chronicle.ui.StartTaskTimer
 import dev.lesfric.feature.reflect.chronicle.ui.TimerBar
 import dev.lesfric.feature.reflect.commit.data.TimePoint
@@ -70,9 +78,12 @@ private class ChronicleStats(private val repo: ChronicleRepository) : TimeStatsS
         repo.goalStats(goalId, range).series.map { TimePoint(it.label, it.minutes) }
     override suspend fun breakdown(goalId: String, range: String) =
         repo.goalStats(goalId, range).breakdown.map { TimeSlice(it.name, it.minutes) }
+    override suspend fun taskTotals() = repo.taskTotals().associate { it.taskId to it.minutes }
 }
 
-private enum class Section(val title: String) { Commit("Commit"), Chronicle("Chronicle") }
+private enum class Section(val title: String) {
+    Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture")
+}
 
 @Composable
 fun SignedIn(container: AppContainer, user: User) {
@@ -83,8 +94,12 @@ fun SignedIn(container: AppContainer, user: User) {
     val stats = remember(chronicle) { ChronicleStats(chronicle) }
 
     KeepTimerInSync(container)
-    BackHandler(enabled = section == Section.Chronicle) { section = Section.Commit }
+    BackHandler(enabled = section != Section.Commit) { section = Section.Commit }
+    val connect = container.connect
+    val capture = container.capture
+    val people = remember(connect, user.timezone) { peopleSlots(connect, user.timezone) }
 
+    CompositionLocalProvider(LocalPeopleSlots provides people) {
     Column(Modifier.fillMaxSize()) {
         // The bar below takes care of the navigation inset, so the screens must not add it again.
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
@@ -98,6 +113,13 @@ fun SignedIn(container: AppContainer, user: User) {
                         taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
                     )
                     Section.Chronicle -> ChronicleScreen(chronicle, user.timezone)
+                    Section.Connect -> ConnectScreen(
+                        connect, user.timezone,
+                        entryEditor = { id, date, close -> EntryEditor(chronicle, user.timezone, id, date, close) },
+                        impressions = { id, name -> Impressions(capture, user.timezone, id, name) },
+                        usualFeeling = { id -> usualFeeling(capture, id) },
+                    )
+                    Section.Capture -> CaptureScreen(capture)
                 }
             }
         }
@@ -110,6 +132,7 @@ fun SignedIn(container: AppContainer, user: User) {
             TimerBar(chronicle, user.timezone)
             if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) Switch(section) { section = it }
         }
+    }
     }
 }
 
@@ -127,7 +150,7 @@ private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
                     .semantics { contentDescription = "Open ${section.title}" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(section.title, style = Type.body.copy(color = ink, fontWeight = Type.heading.fontWeight))
+                Text(section.title, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 1)
             }
         }
     }

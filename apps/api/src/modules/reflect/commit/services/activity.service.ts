@@ -17,6 +17,7 @@ export class ActivityService {
   async recordForTask(ctx: RequestContext, taskId: string, at: Date, tx: Tx): Promise<void> {
     const task = await this.tasks.findById(ctx.userId, taskId, tx);
     if (!task) throw new NotFoundError('Task', taskId);
+    if (!task.goalId) return;
     const ancestors = await this.goals.getAncestors(ctx.userId, task.goalId, tx);
     const ids = [task.goalId, ...ancestors.map((g) => g.id)];
     const reactivated = await this.goals.touchActivity(ctx.userId, ids, at, tx);

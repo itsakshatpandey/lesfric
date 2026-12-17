@@ -1,0 +1,66 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.orb {
+  animation: rise-orb 1400ms var(--spring) both;
+}
+.cloud {
+  animation: drift 26s ease-in-out infinite alternate;
+}
+.cloudSlow {
+  animation: drift 38s ease-in-out infinite alternate-reverse;
+}
+.star {
+  animation: twinkle 4.2s ease-in-out var(--d) infinite;
+}
+@keyframes rise-orb {
+  from {
+    transform: translateY(70px);
+    opacity: 0;
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateX(-50px);
+  }
+  to {
+    transform: translateX(120px);
+  }
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+.sunrise {
+  animation: rise-orb 1800ms var(--spring) both;
+}
+.rays {
+  animation: twinkle 5s ease-in-out infinite;
+}
+.birds {
+  animation: fly 16s ease-in-out infinite alternate;
+}
+@keyframes fly {
+  to {
+    transform: translate(70px, -12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sunrise,
+  .rays,
+  .birds {
+    animation: none;
+  }
+  .orb,
+  .cloud,
+  .cloudSlow,
+  .star {
+    animation: none;
+  }
+}

@@ -16,7 +16,15 @@ export function createTimeEntryModel(conn: Connection): TimeEntryModel {
       end: { type: Date, default: null },
       taskId: { type: String, default: null },
       categoryId: { type: String, default: null },
-      personIds: { type: [String], default: null },
+      personIds: { type: [String], default: [] },
+      medium: {
+        type: String,
+        enum: ['in_person', 'call', 'video_call', 'text', 'other', null],
+        default: null,
+      },
+      initiatedBy: { type: String, enum: ['me', 'them', 'both', null], default: null },
+      topic: { type: String, default: null },
+      reason: { type: String, default: null },
       source: { type: String, enum: ['manual', 'timer', 'toggl', 'auto'], required: true },
       externalId: { type: String, default: null },
       reviewState: { type: String, enum: ['accepted', 'proposed', 'rejected'], required: true },
@@ -26,6 +34,7 @@ export function createTimeEntryModel(conn: Connection): TimeEntryModel {
   schema.index({ userId: 1, start: -1 });
   schema.index({ userId: 1, taskId: 1, start: 1 });
   schema.index({ userId: 1, categoryId: 1 });
+  schema.index({ userId: 1, personIds: 1 });
   // At most one running timer per user.
   schema.index(
     { userId: 1 },

@@ -1,5 +1,6 @@
 import { Check, GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useState, type CSSProperties } from 'react';
+import { Link } from 'react-router';
 import { addDays, dueIn, shortDate } from '../../../../shared/lib/dates';
 import { useHotkey } from '../../../../shared/lib/use-hotkey';
 import { Burst } from '../../../../shared/ui/Burst';
@@ -12,6 +13,7 @@ import type { Task } from '../api/commit-api';
 import { plural } from '../domain/summary';
 import { describeRecurrence, statusMoves } from '../domain/task-status';
 import {
+  useAllTasks,
   useCompletions,
   useConvertTaskToGoal,
   useDeleteTask,
@@ -25,6 +27,7 @@ import { TaskFormDialog } from './TaskFormDialog';
 import s from './tasks.module.css';
 
 type Open = { kind: 'create' } | { kind: 'edit'; task: Task } | { kind: 'delete'; task: Task };
+type OpenTask = Exclude<Open, { kind: 'create' }>;
 
 const HISTORY_DAYS = 28;
 
@@ -60,7 +63,7 @@ function Row({
 }: {
   task: Task;
   index: number;
-  open: (o: Open) => void;
+  open: (o: OpenTask) => void;
   onFinish: (id: string) => void;
 }) {
   const today = useToday();
@@ -98,7 +101,7 @@ function Row({
       },
     },
     {
-      label: 'Turn into a sub-goal',
+      label: task.goalId ? 'Turn into a sub-goal' : 'Turn into a goal',
       icon: <GitFork size={14} />,
       onSelect: () => {
         convert.mutate(task.id);
@@ -168,9 +171,130 @@ function Row({
 const filters = ['open', 'done', 'all'] as const;
 type Filter = (typeof filters)[number];
 
-export function TaskList({ goalId }: { goalId: string }) {
-  const tasks = useTasks(goalId);
+function isShown(task: Task, filter: Filter, kept: ReadonlySet<string>) {
+  if (filter === 'all' || kept.has(task.id)) return true;
+  const finished = task.status === 'completed' || task.status === 'cancelled';
+  return filter === 'done' ? finished : !finished;
+}
+
+function DeleteTaskDialog({ task, onClose }: { task: Task; onClose: () => void }) {
   const remove = useDeleteTask();
+  return (
+    <Dialog title={`Delete “${task.name}”`} onClose={onClose}>
+      <p>
+        {task.completionCount > 0
+          ? `This also deletes its ${plural(task.completionCount, 'completion')}. `
+          : ''}
+        This can't be undone.
+      </p>
+      <ErrorNote error={remove.error} />
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button
+          variant="danger"
+          disabled={remove.isPending}
+          onClick={() => {
+            remove.mutate(task.id, { onSuccess: onClose });
+          }}
+        >
+          Delete
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/** Every task of every goal in one list, grouped by goal, with the same controls. */
+export function AllTasks() {
+  const tasks = useAllTasks();
+  const [filter, setFilter] = useState<Filter>('open');
+  const [open, setOpen] = useState<Open | null>(null);
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const finish = useCallback((id: string) => {
+    setKept((prev) => new Set(prev).add(id));
+  }, []);
+  const close = () => {
+    setOpen(null);
+  };
+
+  const all = tasks.data ?? [];
+  const groups = new Map<string, { goalId: string | null; name: string; tasks: Task[] }>();
+  for (const task of all) {
+    if (!isShown(task, filter, kept)) continue;
+    const key = task.goalId ?? '';
+    const group = groups.get(key) ?? {
+      goalId: task.goalId,
+      name: task.goalId ? task.goalName : 'No goal',
+      tasks: [],
+    };
+    group.tasks.push(task);
+    groups.set(key, group);
+  }
+  const sorted = [...groups.values()].sort((a, b) =>
+    !a.goalId ? 1 : !b.goalId ? -1 : a.name.localeCompare(b.name),
+  );
+
+  return (
+    <section className={s.all} aria-label="All tasks">
+      <div className={s.head}>
+        <h2 className={s.allTitle}>All tasks</h2>
+        <Pills
+          label="Show tasks"
+          small
+          options={filters}
+          value={filter}
+          onChange={(f) => {
+            setKept(new Set());
+            setFilter(f);
+          }}
+        />
+        <Button
+          variant="primary"
+          className={s.add}
+          onClick={() => {
+            setOpen({ kind: 'create' });
+          }}
+        >
+          <Plus size={17} />
+          Task
+        </Button>
+      </div>
+      <ErrorNote error={tasks.error} />
+      {tasks.data && sorted.length === 0 && (
+        <p className={s.empty}>
+          {all.length === 0
+            ? 'No tasks yet.'
+            : filter === 'open'
+              ? 'Nothing left open.'
+              : 'Nothing finished yet.'}
+        </p>
+      )}
+      <div className={s.groups}>
+        {sorted.map((group) => (
+          <div key={group.goalId ?? 'none'} data-testid="task-group">
+            <h3 className={s.group}>
+              <Link to={group.goalId ? `/goals/${group.goalId}` : '/commit/tasks'}>
+                {group.name}
+              </Link>
+              <span>{group.tasks.length}</span>
+            </h3>
+            <ul className={s.list}>
+              {group.tasks.map((task, i) => (
+                <Row key={task.id} task={task} index={i} open={setOpen} onFinish={finish} />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      {open?.kind === 'create' && <TaskFormDialog goalId={null} onClose={close} />}
+      {open?.kind === 'edit' && <TaskFormDialog task={open.task} onClose={close} />}
+      {open?.kind === 'delete' && <DeleteTaskDialog task={open.task} onClose={close} />}
+    </section>
+  );
+}
+
+export function TaskList({ goalId }: { goalId: string | null }) {
+  const tasks = useTasks(goalId);
   const [filter, setFilter] = useState<Filter>('open');
   const [open, setOpen] = useState<Open | null>(null);
   // Tasks ticked off while showing open ones stay in view until the filter changes.
@@ -183,16 +307,11 @@ export function TaskList({ goalId }: { goalId: string }) {
   }, []);
   useHotkey('n', add);
   const close = () => {
-    remove.reset();
     setOpen(null);
   };
 
   const all = tasks.data ?? [];
-  const shown = all.filter((t) => {
-    if (filter === 'all' || kept.has(t.id)) return true;
-    const finished = t.status === 'completed' || t.status === 'cancelled';
-    return filter === 'done' ? finished : !finished;
-  });
+  const shown = all.filter((t) => isShown(t, filter, kept));
 
   return (
     <section>
@@ -217,7 +336,9 @@ export function TaskList({ goalId }: { goalId: string }) {
       {tasks.data && shown.length === 0 ? (
         <p className={s.empty}>
           {all.length === 0
-            ? 'No tasks on this goal yet. Add the next concrete thing to do.'
+            ? goalId
+              ? 'No tasks on this goal yet. Add the next concrete thing to do.'
+              : 'No loose tasks. Things that don’t belong to any goal go here.'
             : filter === 'open'
               ? 'Nothing left open here.'
               : 'Nothing finished here yet.'}
@@ -231,29 +352,7 @@ export function TaskList({ goalId }: { goalId: string }) {
       )}
       {open?.kind === 'create' && <TaskFormDialog goalId={goalId} onClose={close} />}
       {open?.kind === 'edit' && <TaskFormDialog task={open.task} onClose={close} />}
-      {open?.kind === 'delete' && (
-        <Dialog title={`Delete “${open.task.name}”`} onClose={close}>
-          <p>
-            {open.task.completionCount > 0
-              ? `This also deletes its ${plural(open.task.completionCount, 'completion')}. `
-              : ''}
-            This can't be undone.
-          </p>
-          <ErrorNote error={remove.error} />
-          <DialogActions>
-            <Button onClick={close}>Cancel</Button>
-            <Button
-              variant="danger"
-              disabled={remove.isPending}
-              onClick={() => {
-                remove.mutate(open.task.id, { onSuccess: close });
-              }}
-            >
-              Delete
-            </Button>
-          </DialogActions>
-        </Dialog>
-      )}
+      {open?.kind === 'delete' && <DeleteTaskDialog task={open.task} onClose={close} />}
     </section>
   );
 }

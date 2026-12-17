@@ -131,6 +131,14 @@ const chronicle: Route[] = [
   },
   {
     method: 'get',
+    path: `${H}/task-totals`,
+    tag,
+    summary: 'Total time tracked against each task',
+    status: 200,
+    response: c.TaskTotalsResponseSchema,
+  },
+  {
+    method: 'get',
     path: `${H}/goals/{id}/stats`,
     tag,
     summary: 'Time spent on a goal and its sub-goals',
@@ -140,8 +148,105 @@ const chronicle: Route[] = [
   },
 ];
 
+const K = '/reflect/capture';
+const cap = (
+  method: Method,
+  path: string,
+  summary: string,
+  status: number,
+  rest: Partial<Route> = {},
+): Route => ({ method, path: `${K}${path}`, tag: 'Capture', summary, status, ...rest });
+
+const feeling = c.FeelingResponseSchema;
+const thought = c.ThoughtResponseSchema;
+const feelingType = c.FeelingTypeResponseSchema;
+const capture: Route[] = [
+  cap('get', '/feeling-types', 'List feeling categories', 200, { response: z.array(feelingType) }),
+  cap('post', '/feeling-types', 'Create a feeling category', 201, {
+    body: c.CreateFeelingTypeRequestSchema,
+    response: feelingType,
+  }),
+  cap('patch', '/feeling-types/{id}', 'Edit a feeling category', 200, {
+    body: c.PatchFeelingTypeRequestSchema,
+    response: feelingType,
+  }),
+  cap('delete', '/feeling-types/{id}', 'Delete an unused feeling category', 204),
+  cap('get', '/feelings', 'List feelings, by date range, person or event', 200, {
+    query: c.CaptureListQuerySchema,
+    response: z.array(feeling),
+  }),
+  cap('post', '/feelings', 'Log a feeling', 201, {
+    body: c.CreateFeelingRequestSchema,
+    response: feeling,
+  }),
+  cap('patch', '/feelings/{id}', 'Edit a feeling', 200, {
+    body: c.PatchFeelingRequestSchema,
+    response: feeling,
+  }),
+  cap('delete', '/feelings/{id}', 'Delete a feeling', 204),
+  cap('get', '/thoughts', 'List thoughts, by date range, person or event', 200, {
+    query: c.CaptureListQuerySchema,
+    response: z.array(thought),
+  }),
+  cap('post', '/thoughts', 'Write a thought', 201, {
+    body: c.CreateThoughtRequestSchema,
+    response: thought,
+  }),
+  cap('patch', '/thoughts/{id}', 'Edit a thought', 200, {
+    body: c.PatchThoughtRequestSchema,
+    response: thought,
+  }),
+  cap('delete', '/thoughts/{id}', 'Delete a thought', 204),
+  cap('get', '/events', 'List events', 200, {
+    query: c.EventListQuerySchema,
+    response: z.array(c.EventResponseSchema),
+  }),
+  cap('get', '/events/{id}', 'Get an event', 200, { response: c.EventResponseSchema }),
+  cap('post', '/events', 'Add an event', 201, {
+    body: c.CreateEventRequestSchema,
+    response: c.EventResponseSchema,
+  }),
+  cap('patch', '/events/{id}', 'Edit an event', 200, {
+    body: c.PatchEventRequestSchema,
+    response: c.EventResponseSchema,
+  }),
+  cap('delete', '/events/{id}', 'Delete an event; its thoughts and feelings stay', 204),
+  cap('get', '/journals', 'List journal pages', 200, {
+    query: c.JournalListQuerySchema,
+    response: z.array(c.JournalResponseSchema),
+  }),
+  cap('put', '/journals/{categoryId}/{date}', 'Write a category’s page for a day', 200, {
+    body: c.WriteDayTextRequestSchema,
+    response: c.JournalResponseSchema,
+  }),
+  cap('delete', '/journals/{categoryId}/{date}', 'Delete a journal page', 204),
+  cap('get', '/plans', 'List plans', 200, {
+    query: c.PlanListQuerySchema,
+    response: z.array(c.PlanResponseSchema),
+  }),
+  cap('put', '/plans/{date}', 'Write the plan for a day', 200, {
+    body: c.WriteDayTextRequestSchema,
+    response: c.PlanResponseSchema,
+  }),
+  cap('delete', '/plans/{date}', 'Delete the plan for a day', 204),
+  cap('get', '/progress', 'List progress notes', 200, {
+    query: c.ProgressListQuerySchema,
+    response: z.array(c.ProgressResponseSchema),
+  }),
+  cap('post', '/progress', 'Add a progress note', 201, {
+    body: c.CreateProgressRequestSchema,
+    response: c.ProgressResponseSchema,
+  }),
+  cap('patch', '/progress/{id}', 'Edit a progress note', 200, {
+    body: c.PatchProgressRequestSchema,
+    response: c.ProgressResponseSchema,
+  }),
+  cap('delete', '/progress/{id}', 'Delete a progress note', 204),
+];
+
 const routes: Route[] = [
   ...chronicle,
+  ...capture,
   {
     method: 'get',
     path: '/health',
@@ -348,6 +453,49 @@ const routes: Route[] = [
     query: conflict,
     status: 200,
     response: z.array(task),
+  },
+  {
+    method: 'post',
+    path: T,
+    tag: 'Tasks',
+    summary: 'Create a task, with or without a goal',
+    body: c.CreateAnyTaskRequestSchema,
+    status: 201,
+    response: task,
+  },
+  {
+    method: 'get',
+    path: '/reflect/commit/schedule',
+    tag: 'Schedule',
+    summary: 'Scheduled tasks, deadlines and repeats in a range of local dates',
+    query: c.ScheduleQuerySchema,
+    status: 200,
+    response: c.CalendarResponseSchema,
+  },
+  {
+    method: 'post',
+    path: '/reflect/commit/schedule',
+    tag: 'Schedule',
+    summary: 'Put a task on a day, at a time or all day',
+    body: c.CreateScheduledTaskRequestSchema,
+    status: 201,
+    response: c.ScheduledTaskResponseSchema,
+  },
+  {
+    method: 'patch',
+    path: '/reflect/commit/schedule/{id}',
+    tag: 'Schedule',
+    summary: 'Move a scheduled task',
+    body: c.PatchScheduledTaskRequestSchema,
+    status: 200,
+    response: c.ScheduledTaskResponseSchema,
+  },
+  {
+    method: 'delete',
+    path: '/reflect/commit/schedule/{id}',
+    tag: 'Schedule',
+    summary: 'Take a task off the calendar',
+    status: 204,
   },
   {
     method: 'get',

@@ -1,4 +1,4 @@
-package dev.lesfric.feature.reflect.chronicle.ui
+package dev.lesfric.core.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -26,14 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.lesfric.core.ui.Pill
-import dev.lesfric.core.ui.Tokens
-import dev.lesfric.core.ui.Type
-import dev.lesfric.core.ui.card
 
 /** A few exclusive views in one track, with the black pill sliding between them. */
 @Composable
-internal fun Segmented(options: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+fun Segmented(options: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth().height(48.dp).card(Tokens.surface, Pill).padding(4.dp)) {
         val width = maxWidth / options.size
         val x by animateDpAsState(width * options.indexOf(selected), spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), label = "segment")

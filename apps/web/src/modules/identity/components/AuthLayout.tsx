@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { Landscape } from '../../../shared/ui/Landscape';
 import s from './auth.module.css';
 
 const nodes: [number, number, string][] = [
@@ -87,6 +88,9 @@ export function AuthLayout({ title, children }: { title: string; children: React
         {children}
       </main>
       <aside className={s.art}>
+        <div className={s.land}>
+          <Landscape place="mountains" />
+        </div>
         <TreeDrawing />
       </aside>
     </div>

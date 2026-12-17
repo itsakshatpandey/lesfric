@@ -1,0 +1,30 @@
+.goal {
+  margin-top: -4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+.times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.problem {
+  font-size: 13px;
+  color: var(--danger);
+}
+.extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

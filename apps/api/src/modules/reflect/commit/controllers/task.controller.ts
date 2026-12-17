@@ -1,5 +1,6 @@
 import {
   BulkReassignRequestSchema,
+  CreateAnyTaskRequestSchema,
   CreateTaskRequestSchema,
   DeadlineConflictQuerySchema,
   GoalTasksParamsSchema,
@@ -34,6 +35,12 @@ export class TaskController {
       parseParams(GoalTasksParamsSchema, req).goalId,
       parseBody(CreateTaskRequestSchema, req),
     );
+    res.status(201).location(`/api/v1/reflect/commit/tasks/${view.id}`).json(toTaskResponse(view));
+  };
+
+  createAny = async (req: Request, res: Response) => {
+    const { goalId, ...input } = parseBody(CreateAnyTaskRequestSchema, req);
+    const view = await this.tasks.create(requireCtx(req), goalId ?? null, input);
     res.status(201).location(`/api/v1/reflect/commit/tasks/${view.id}`).json(toTaskResponse(view));
   };
 

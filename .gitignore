@@ -24,6 +24,8 @@ pnpm-debug.log*
 
 # Local data and backups
 data/
+# ...but Android keeps source code in packages called data
+!apps/android/**/src/**/data/
 backups/
 *.archive
 *.gz

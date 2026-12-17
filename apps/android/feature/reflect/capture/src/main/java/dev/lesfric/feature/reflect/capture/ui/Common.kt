@@ -1,0 +1,110 @@
+package dev.lesfric.feature.reflect.capture.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import dev.lesfric.core.network.displayMessage
+import dev.lesfric.feature.reflect.capture.data.CaptureRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.floor
+
+internal class Loaded<T>(val data: T?, val error: String?)
+
+/** Loads with [fetch], and again after every write. Old data stays on screen meanwhile. */
+@Composable
+internal fun <T> load(repo: CaptureRepository, key: Any?, fetch: suspend () -> T): Loaded<T> {
+    val revision by repo.revision.collectAsState()
+    var data by remember(key) { mutableStateOf<T?>(null) }
+    var error by remember(key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(key, revision) {
+        try {
+            data = fetch()
+            error = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.displayMessage()
+        }
+    }
+    return Loaded(data, error)
+}
+
+/** One write at a time, with its error kept for the form to show. */
+internal class Action(private val scope: CoroutineScope) {
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+
+    fun run(then: () -> Unit = {}, block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                block()
+                then()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.displayMessage()
+            } finally {
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberAction(): Action {
+    val scope = rememberCoroutineScope()
+    return remember { Action(scope) }
+}
+
+internal fun colorOf(hex: String): Color = Color(android.graphics.Color.parseColor(hex))
+
+@Composable
+internal fun Dot(hex: String, size: Dp) {
+    Box(Modifier.size(size).background(colorOf(hex), CircleShape))
+}
+
+internal val swatches = listOf(
+    "#7f9f74", "#5f9e9a", "#6f8fb5", "#9283b5", "#bf7a8a", "#d9787c",
+    "#c9855f", "#c3a15c", "#a38b73", "#7c8591", "#4f6d7a", "#2b2b2b",
+)
+
+internal val tones = listOf(-2 to "Bad", -1 to "Meh", 0 to "Neutral", 1 to "Good", 2 to "Great")
+
+/** The nearest word for an average tone. */
+internal fun toneLabel(average: Double): String {
+    val rounded = floor(average + 0.5).toInt()
+    return tones.firstOrNull { it.first == rounded }?.second ?: "Neutral"
+}
+
+internal class Starter(val name: String, val color: String, val tone: Int)
+
+/** Offered while the user has no feelings of their own yet. */
+internal val starterFeelings = listOf(
+    Starter("Joy", "#c3a15c", 2),
+    Starter("Nice", "#7f9f74", 1),
+    Starter("At ease", "#5f9e9a", 1),
+    Starter("Grateful", "#9283b5", 2),
+    Starter("Neutral", "#7c8591", 0),
+    Starter("Awkward", "#bf7a8a", -1),
+    Starter("Drained", "#6f8fb5", -1),
+    Starter("Irritated", "#c9855f", -2),
+    Starter("Hurt", "#d9787c", -2),
+)

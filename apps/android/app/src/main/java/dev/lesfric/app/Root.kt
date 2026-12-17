@@ -35,6 +35,7 @@ fun Root(container: AppContainer) {
     val session by container.auth.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { container.auth.restore() }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(session) {
         if (session == SessionState.SignedOut) {
             container.chronicle.clearTimer()
@@ -44,8 +45,14 @@ fun Root(container: AppContainer) {
     Box(Modifier.fillMaxSize().background(Tokens.bg)) {
         when (val s = session) {
             SessionState.Loading -> Unit
-            is SessionState.Failed -> Failed(s.message) { container.auth.restore() }
-            SessionState.SignedOut -> AuthFlow(container)
+            is SessionState.Failed -> {
+                Failed(s.message) { container.auth.restore() }
+                ServerSetting(Modifier.align(Alignment.BottomCenter)) { scope.launch { container.auth.restore() } }
+            }
+            SessionState.SignedOut -> {
+                AuthFlow(container)
+                ServerSetting(Modifier.align(Alignment.BottomCenter)) {}
+            }
             is SessionState.SignedIn -> SignedIn(container, s.user)
         }
     }

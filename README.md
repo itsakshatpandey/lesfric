@@ -33,6 +33,10 @@ cd apps/android
 JAVA_HOME=~/android-studio/jbr ./gradlew installDebug -PapiUrl=http://localhost:4000/api/v1
 ```
 
+Without the cable, put the phone on the same wifi as the computer, tap **Server** at the bottom
+of the sign-in screen and enter the computer's address (`ip -4 addr` shows it), e.g.
+`192.168.1.20:4000`. Debug builds only, as it is plain HTTP.
+
 On an emulator, skip `adb reverse` and leave out `-PapiUrl`. Gradle needs JDK 17 or 21 (the one
 bundled with Android Studio works), and the Android SDK path in `apps/android/local.properties`.
 

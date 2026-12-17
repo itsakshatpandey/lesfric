@@ -121,7 +121,7 @@ internal fun breakdown(
         val first = members.first()
         val name = when (by) {
             "category" -> categories.firstOrNull { it.id == key }?.name ?: "No category"
-            "goal" -> first.task?.goalName ?: "No goal"
+            "goal" -> first.task?.goalName?.ifEmpty { null } ?: "No goal"
             "task" -> first.task?.name ?: "No task"
             else -> first.label()
         }

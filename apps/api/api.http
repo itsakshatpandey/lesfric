@@ -251,3 +251,85 @@ Authorization: Bearer {{accessToken}}
 ### Run the auto-pause job now
 POST {{commit}}/_dev/run-auto-pause
 Authorization: Bearer {{accessToken}}
+
+# ─── Capture ────────────────────────────────────────────────────────────────
+@capture = {{baseUrl}}/reflect/capture
+
+### Create a feeling category
+# @name feelingType
+POST {{capture}}/feeling-types
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "name": "Anxious", "color": "#bf7a8a", "tone": -1 }
+
+### Add an event
+# @name event
+POST {{capture}}/events
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "description": "Got the interview call" }
+
+### Log a feeling about it
+POST {{capture}}/feelings
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "feelingTypeId": "{{feelingType.response.body.id}}",
+  "note": "I have not revised system design at all",
+  "moment": "end",
+  "eventIds": ["{{event.response.body.id}}"]
+}
+
+### Everything felt about the event
+GET {{capture}}/feelings?eventId={{event.response.body.id}}
+Authorization: Bearer {{accessToken}}
+
+### Thoughts in a date range
+GET {{capture}}/thoughts?from=2026-12-01&to=2026-12-31
+Authorization: Bearer {{accessToken}}
+
+### Write the plan for a day
+PUT {{capture}}/plans/2026-12-18
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "text": "Caching in the morning, gym at 7" }
+
+### Write a category's journal page for a day (paste a category id)
+PUT {{capture}}/journals/PASTE_CATEGORY_ID/2026-12-17
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "text": "Ran **5k** this morning." }
+
+### Add a progress note
+POST {{capture}}/progress
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "text": "DP finally clicked", "goalIds": [] }
+
+### Create a task without a goal
+POST {{baseUrl}}/reflect/commit/tasks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Pay rent" }
+
+### Put a task on the calendar (minutes after local midnight; omit both for all day)
+POST {{baseUrl}}/reflect/commit/schedule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "taskId": "{{taskId}}", "date": "2026-12-21", "start": 540, "end": 600 }
+
+### The calendar for a week
+GET {{baseUrl}}/reflect/commit/schedule?from=2026-12-21&to=2026-12-27
+Authorization: Bearer {{token}}
+
+### Time tracked per task
+GET {{baseUrl}}/reflect/chronicle/task-totals
+Authorization: Bearer {{token}}

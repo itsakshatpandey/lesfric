@@ -1,0 +1,99 @@
+.muted {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.panel h3 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.impressions {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.impression {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: 0;
+  border-radius: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--fast);
+}
+.impression:hover {
+  background: var(--raised);
+}
+.impression small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.impression small b {
+  color: var(--text);
+  font-weight: 600;
+}
+.impression small i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color);
+}
+.impression p {
+  font-size: 13.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.days h4 {
+  padding: 0 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.days .impressions {
+  max-height: none;
+  overflow: visible;
+}
+.scroll {
+  max-height: 460px;
+  overflow-y: auto;
+}

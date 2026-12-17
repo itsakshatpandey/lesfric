@@ -1,0 +1,65 @@
+.wrap {
+  padding: 16px 28px 0;
+}
+.banner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  max-width: 1484px;
+  height: 172px;
+  margin: 0 auto;
+  padding: 0 34px;
+  overflow: hidden;
+  border-radius: 38px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.banner[data-place='lake'],
+.banner[data-place='stars'],
+.banner[data-place='village'] {
+  color: #fff;
+}
+.words {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: words 700ms var(--ease) both;
+}
+.words b {
+  font-size: clamp(32px, 4.2vw, 54px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.words span {
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.72;
+}
+@keyframes words {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (max-width: 760px) {
+  .wrap {
+    padding: 10px 14px 0;
+  }
+  .banner {
+    height: 124px;
+    padding: 0 20px;
+    border-radius: 28px;
+  }
+  .words span {
+    font-size: 12.5px;
+    max-width: 55%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .words {
+    animation: none;
+  }
+}

@@ -46,7 +46,7 @@ export class ViewResolver {
 
   async tasks(ctx: RequestContext, tasks: Task[]): Promise<TaskView[]> {
     if (tasks.length === 0) return [];
-    const goalIds = [...new Set(tasks.map((t) => t.goalId))];
+    const goalIds = [...new Set(tasks.flatMap((t) => t.goalId ?? []))];
     const ancestors = await this.goalRepo.getAncestorsForMany(ctx.userId, goalIds);
     const goals = new Map<string, Goal>();
     for (const id of goalIds) {
@@ -60,13 +60,13 @@ export class ViewResolver {
       today,
     );
     return tasks.map((task) => {
-      const goal = goals.get(task.goalId);
+      const goal = task.goalId ? goals.get(task.goalId) : undefined;
       const recurring = task.kind === 'recurring';
       let eff = effectiveDeadline(null, []);
       if (!recurring) {
         eff = effectiveDeadline(
           task.deadline,
-          goal ? [goal, ...(ancestors.get(task.goalId) ?? [])] : [],
+          goal ? [goal, ...(ancestors.get(goal.id) ?? [])] : [],
         );
       }
       return {

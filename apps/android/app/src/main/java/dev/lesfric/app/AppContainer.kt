@@ -6,10 +6,19 @@ import dev.lesfric.feature.identity.data.AuthRepository
 import dev.lesfric.feature.identity.data.DataStoreTokenStore
 import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
+import dev.lesfric.feature.reflect.capture.data.CaptureRepository
+import dev.lesfric.feature.reflect.connect.data.ConnectRepository
 
 /** Composition root: the only place where concrete implementations are chosen and wired. */
 class AppContainer(context: Context, val baseUrl: String) {
     val auth = AuthRepository(baseUrl, DataStoreTokenStore(context.applicationContext))
     val commit = CommitRepository(createRetrofit(baseUrl, auth))
-    val chronicle = ChronicleRepository(createRetrofit(baseUrl, auth), onWrite = commit::invalidate)
+    val chronicle: ChronicleRepository = ChronicleRepository(createRetrofit(baseUrl, auth), onWrite = {
+        commit.invalidate()
+        connect.invalidate()
+    })
+    // An interaction can create a time entry, and people show up on entries.
+    val connect: ConnectRepository = ConnectRepository(createRetrofit(baseUrl, auth), onWrite = { chronicle.invalidate() })
+    // Feelings and thoughts feed Connect's statistics.
+    val capture = CaptureRepository(createRetrofit(baseUrl, auth), onWrite = connect::invalidate)
 }

@@ -6,6 +6,7 @@ import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import type { CommitApi } from '../../commit/index.js';
 import type { Category } from '../domain/types.js';
+import type { CategoryUsagePort } from '../ports.js';
 import type { CategoryRepository } from '../repositories/category.repository.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
 
@@ -14,6 +15,7 @@ export class CategoryService {
     private readonly categories: CategoryRepository,
     private readonly entries: EntryRepository,
     private readonly commit: CommitApi,
+    private readonly usage: CategoryUsagePort,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -45,6 +47,7 @@ export class CategoryService {
   /** Goals and entries that had the category are left without one. */
   async delete(ctx: RequestContext, id: string): Promise<void> {
     await this.uow.run(async (tx) => {
+      await this.usage.assertUnused(ctx.userId, id, tx);
       if (!(await this.categories.delete(ctx.userId, id, tx)))
         throw new NotFoundError('Category', id);
       await this.entries.clearCategory(ctx.userId, id, tx);

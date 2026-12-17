@@ -1,0 +1,167 @@
+import { Router } from 'express';
+import type { Connection } from '../../../shared/db/mongo.js';
+import type { Tx, UnitOfWork } from '../../../shared/db/unit-of-work.js';
+import { ConflictError } from '../../../shared/errors/app-error.js';
+import type { IdGenerator } from '../../../shared/ids/id-generator.js';
+import type { Clock } from '../../../shared/time/clock.js';
+import type { CaptureApi } from './capture.api.js';
+import { createCaptureRouter } from './controllers/capture.controller.js';
+import { createRecordsRouter } from './controllers/records.controller.js';
+import { createCaptureModels } from './models/capture.models.js';
+import type { CategoriesPort, GoalsPort, PeoplePort } from './ports.js';
+import type {
+  FeelingRepository,
+  FeelingTypeRepository,
+  ThoughtRepository,
+} from './repositories/capture.repository.js';
+import {
+  MongoFeelingRepository,
+  MongoFeelingTypeRepository,
+  MongoThoughtRepository,
+} from './repositories/mongo/mongo-capture.repositories.js';
+import {
+  MongoEventRepository,
+  MongoJournalRepository,
+  MongoPlanRepository,
+  MongoProgressRepository,
+} from './repositories/mongo/mongo-records.repositories.js';
+import type {
+  EventRepository,
+  JournalRepository,
+  PlanRepository,
+  ProgressRepository,
+} from './repositories/records.repository.js';
+import { CaptureService } from './services/capture.service.js';
+import { RecordsService } from './services/records.service.js';
+
+export type { CaptureApi, FeelingInfo } from './capture.api.js';
+export type { CategoriesPort, GoalsPort, PeoplePort } from './ports.js';
+
+/**
+ * Capture's persistence, plus what it does for Commit and Chronicle when a goal or a category
+ * is deleted. It is built before them, and Capture's services after them.
+ */
+export interface CaptureStore {
+  types: FeelingTypeRepository;
+  feelings: FeelingRepository;
+  thoughts: ThoughtRepository;
+  events: EventRepository;
+  journals: JournalRepository;
+  plans: PlanRepository;
+  progress: ProgressRepository;
+  ports: {
+    goalLinks: {
+      detachGoals(userId: string, goalIds: readonly string[], tx: Tx): Promise<void>;
+    };
+    categoryUsage: {
+      assertUnused(userId: string, categoryId: string, tx: Tx): Promise<void>;
+    };
+  };
+}
+
+export async function createCaptureStore(conn: Connection): Promise<CaptureStore> {
+  const models = createCaptureModels(conn);
+  // Also creates the collections, which has to happen before the first transaction uses them.
+  await Promise.all([
+    models.feelingTypes.init(),
+    models.feelings.init(),
+    models.thoughts.init(),
+    models.events.init(),
+    models.journals.init(),
+    models.plans.init(),
+    models.progress.init(),
+  ]);
+  const journals = new MongoJournalRepository(models.journals);
+  const progress = new MongoProgressRepository(models.progress);
+  return {
+    types: new MongoFeelingTypeRepository(models.feelingTypes),
+    feelings: new MongoFeelingRepository(models.feelings),
+    thoughts: new MongoThoughtRepository(models.thoughts),
+    events: new MongoEventRepository(models.events),
+    journals,
+    plans: new MongoPlanRepository(models.plans),
+    progress,
+    ports: {
+      goalLinks: {
+        detachGoals: (userId, goalIds, tx) => progress.detachGoals(userId, goalIds, tx),
+      },
+      categoryUsage: {
+        async assertUnused(userId, categoryId, tx) {
+          if (await journals.existsInCategory(userId, categoryId, tx)) {
+            throw new ConflictError(
+              'CATEGORY_HAS_JOURNAL',
+              'This category has journal pages. Archive it instead, or delete those pages first.',
+            );
+          }
+        },
+      },
+    },
+  };
+}
+
+export interface CaptureDeps {
+  store: CaptureStore;
+  people: PeoplePort;
+  goals: GoalsPort;
+  categories: CategoriesPort;
+  uow: UnitOfWork;
+  ids: IdGenerator;
+  clock: Clock;
+}
+
+export function createCaptureModule({
+  store,
+  people,
+  goals,
+  categories,
+  uow,
+  ids,
+  clock,
+}: CaptureDeps): { router: Router; api: CaptureApi } {
+  const { types, feelings, thoughts, events } = store;
+  const router = Router();
+  router.use(
+    createCaptureRouter(new CaptureService(types, feelings, thoughts, events, people, ids, clock)),
+  );
+  router.use(
+    createRecordsRouter(
+      new RecordsService(
+        events,
+        store.journals,
+        store.plans,
+        store.progress,
+        feelings,
+        thoughts,
+        categories,
+        goals,
+        uow,
+        ids,
+        clock,
+      ),
+    ),
+  );
+
+  return {
+    router,
+    api: {
+      async listFeelings(userId) {
+        const [all, known] = await Promise.all([feelings.list(userId, {}), types.list(userId)]);
+        const tones = new Map(known.map((t) => [t.id, t.tone]));
+        return all.map((f) => ({
+          at: f.at,
+          tone: tones.get(f.feelingTypeId) ?? 0,
+          personIds: f.personIds,
+        }));
+      },
+      async listThoughts(userId) {
+        const all = await thoughts.list(userId, {});
+        return all.map(({ at, personIds }) => ({ at, personIds }));
+      },
+      async detachPerson(userId, personId, tx) {
+        // One after another: operations in a transaction share a session.
+        await feelings.detachPerson(userId, personId, tx);
+        await thoughts.detachPerson(userId, personId, tx);
+      },
+    },
+  };
+}

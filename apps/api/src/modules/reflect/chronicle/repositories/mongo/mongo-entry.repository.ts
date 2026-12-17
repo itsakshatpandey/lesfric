@@ -17,7 +17,12 @@ function toEntry(doc: TimeEntryDoc): TimeEntry {
     end: doc.end,
     taskId: doc.taskId,
     categoryId: doc.categoryId,
-    personIds: doc.personIds ? [...doc.personIds] : null,
+    // Entries from before Connect have `null` or nothing in these.
+    personIds: [...((doc.personIds as string[] | null | undefined) ?? [])],
+    medium: doc.medium ?? null,
+    initiatedBy: doc.initiatedBy ?? null,
+    topic: doc.topic ?? null,
+    reason: doc.reason ?? null,
     source: doc.source,
     externalId: doc.externalId,
     reviewState: doc.reviewState,
@@ -87,6 +92,32 @@ export class MongoEntryRepository implements EntryRepository {
     return docs.map(toEntry);
   }
 
+  async listAccepted(
+    userId: string,
+    { from, to, withPerson }: { from?: Date; to?: Date; withPerson?: string | true },
+  ) {
+    const docs = await this.model
+      .find({
+        userId,
+        reviewState: 'accepted',
+        ...(from && overlapping(from, to ?? null)),
+        ...(withPerson === true
+          ? { 'personIds.0': { $exists: true } }
+          : withPerson && { personIds: withPerson }),
+      })
+      .sort({ start: -1, _id: -1 })
+      .lean<TimeEntryDoc[]>();
+    return docs.map(toEntry);
+  }
+
+  async detachPerson(userId: string, personId: string, tx: Tx): Promise<void> {
+    await this.model.updateMany(
+      { userId, personIds: personId },
+      { $pull: { personIds: personId } },
+      { session: sessionOf(tx) },
+    );
+  }
+
   async create(entry: NewTimeEntry, tx?: Tx): Promise<TimeEntry> {
     const { id, ...fields } = entry;
     try {
@@ -114,6 +145,19 @@ export class MongoEntryRepository implements EntryRepository {
     return res.deletedCount === 1;
   }
 
+  async msPerTask(userId: string, now: Date): Promise<Map<string, number>> {
+    const rows = await this.model.aggregate<{ _id: string; ms: number }>([
+      { $match: { userId, taskId: { $type: 'string' }, reviewState: 'accepted' } },
+      {
+        $group: {
+          _id: '$taskId',
+          ms: { $sum: { $subtract: [{ $ifNull: ['$end', now] }, '$start'] } },
+        },
+      },
+    ]);
+    return new Map(rows.map((r) => [r._id, r.ms]));
+  }
+
   async detachTask(
     userId: string,
     task: { id: string; name: string; categoryId: string | null },
@@ -127,7 +171,8 @@ export class MongoEntryRepository implements EntryRepository {
     );
     await this.model.updateMany(
       { userId, taskId: task.id },
-      { $set: { taskId: null, categoryId: task.categoryId } },
+      // A task without a category leaves the entries with whatever category they had.
+      { $set: { taskId: null, ...(task.categoryId && { categoryId: task.categoryId }) } },
       { session },
     );
   }

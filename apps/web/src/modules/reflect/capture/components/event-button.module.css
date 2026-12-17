@@ -1,0 +1,41 @@
+.group {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  height: 40px;
+  padding: 0 15px;
+  background: var(--raised);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--pill);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--fast),
+    color var(--fast),
+    transform 320ms var(--spring);
+}
+.button:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.button:active {
+  transform: scale(0.92);
+}
+@media (max-width: 1500px) {
+  .button {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .button span {
+    display: none;
+  }
+}

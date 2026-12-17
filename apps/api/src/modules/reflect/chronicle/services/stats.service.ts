@@ -1,4 +1,4 @@
-import type { GoalStatsResponse, StatsQuery } from '@lesfric/contracts';
+import type { GoalStatsResponse, StatsQuery, TaskTotalsResponse } from '@lesfric/contracts';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import { startOfDayInZone, todayIn, type DateString } from '../../../../shared/time/dates.js';
@@ -22,6 +22,12 @@ export class StatsService {
     private readonly commit: CommitApi,
     private readonly clock: Clock,
   ) {}
+
+  /** All the time ever tracked on each task, which is what goal progress is measured in. */
+  async taskTotals(ctx: RequestContext): Promise<TaskTotalsResponse> {
+    const totals = await this.entries.msPerTask(ctx.userId, this.clock.now());
+    return [...totals].map(([taskId, ms]) => ({ taskId, minutes: minutes(ms) }));
+  }
 
   /** Time spent on every task in the goal's subtree, over time and by where it went. */
   async forGoal(

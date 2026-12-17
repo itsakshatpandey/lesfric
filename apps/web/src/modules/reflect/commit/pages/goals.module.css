@@ -44,13 +44,8 @@
 }
 
 /* ---------- overview ---------- */
-.overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  gap: 18px;
-  margin-top: 30px;
-}
 .progress {
+  margin-top: 30px;
   padding: 26px 30px 28px;
   background: var(--ink);
   color: var(--on-ink);
@@ -68,9 +63,25 @@
   gap: 34px;
   margin-top: 18px;
 }
+.time {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+}
+.time b {
+  font-size: clamp(42px, 5vw, 60px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.time span {
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.55);
+}
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   flex: 1;
 }
@@ -105,69 +116,6 @@
   font-size: 13px;
   color: rgb(255 255 255 / 0.55);
 }
-.next {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 24px 26px;
-  background: var(--surface);
-  color: var(--text);
-  border-radius: 32px;
-  box-shadow: var(--shadow);
-  transition:
-    transform 380ms var(--spring),
-    box-shadow 240ms ease-out;
-}
-a.next:hover {
-  transform: translateY(-4px) rotate(-0.6deg);
-  box-shadow: var(--shadow-lift);
-}
-.nextHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.round {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  margin-left: auto;
-  background: var(--ink);
-  color: var(--on-ink);
-  border-radius: 50%;
-  transition: transform 380ms var(--spring);
-}
-a.next:hover .round {
-  transform: rotate(45deg);
-}
-.days {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-top: auto;
-  font-size: 15px;
-  font-weight: 600;
-}
-.days b {
-  font-size: 64px;
-  line-height: 1;
-  letter-spacing: -0.05em;
-}
-.nextName {
-  font-size: 15px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nextDate {
-  font-size: 13px;
-  color: var(--text-2);
-}
-
 /* ---------- list ---------- */
 .listHead {
   display: flex;
@@ -307,9 +255,6 @@ a.next:hover .round {
   margin-top: 10px;
 }
 @media (max-width: 900px) {
-  .overview {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .progressBody {
     gap: 22px;
   }
@@ -326,10 +271,6 @@ a.next:hover .round {
   }
   .progress {
     padding: 22px 20px 24px;
-    border-radius: 28px;
-  }
-  .next {
-    padding: 20px;
     border-radius: 28px;
   }
   .progressBody {

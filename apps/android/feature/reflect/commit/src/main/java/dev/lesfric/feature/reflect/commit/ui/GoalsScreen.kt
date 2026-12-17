@@ -46,6 +46,9 @@ import dev.lesfric.core.ui.Variant
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.commit.domain.Goal
 import dev.lesfric.feature.reflect.commit.domain.plural
+import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
+import dev.lesfric.feature.reflect.commit.domain.TreeSummary
+import dev.lesfric.feature.reflect.commit.domain.hours
 import dev.lesfric.feature.reflect.commit.domain.summarise
 
 private sealed interface GoalsSheet {
@@ -54,7 +57,7 @@ private sealed interface GoalsSheet {
 }
 
 @Composable
-internal fun GoalsScreen(repo: CommitRepository, today: String, onOpen: (String) -> Unit, onSignOut: () -> Unit) {
+internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, today: String, onOpen: (String) -> Unit, onSignOut: () -> Unit) {
     val goals = load(repo, Unit) { repo.rootGoals() }
     var filter by remember { mutableStateOf("all") }
     var sheet by remember { mutableStateOf<GoalsSheet?>(null) }
@@ -71,7 +74,10 @@ internal fun GoalsScreen(repo: CommitRepository, today: String, onOpen: (String)
             Text("Commit", style = Type.title, modifier = Modifier.weight(1f))
             LButton("+  New goal", { sheet = GoalsSheet.Form(null, null) }, variant = Variant.Primary)
         }
-        if (all.isNotEmpty()) Overview(repo, all)
+        val sums = load(repo, all.map { it.id }) { all.map { summarise(repo.tree(it.id)) } }.data.orEmpty()
+        val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
+        val allMinutes = totals?.let { by -> sums.sumOf { sum -> sum.taskIds.sumOf { by[it] ?: 0 } } } ?: 0
+        if (all.isNotEmpty()) Overview(repo, all, sums, totals)
         Tabs(filters, filter, { filter = it }, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp))
         goals.error?.let {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -92,7 +98,7 @@ internal fun GoalsScreen(repo: CommitRepository, today: String, onOpen: (String)
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(shown, key = { it.id }) { goal ->
-                GoalRow(repo, goal, today, { onOpen(goal.id) }, { sheet = it })
+                GoalRow(repo, goal, today, totals, allMinutes, { onOpen(goal.id) }, { sheet = it })
             }
         }
     }
@@ -104,21 +110,18 @@ internal fun GoalsScreen(repo: CommitRepository, today: String, onOpen: (String)
 }
 
 @Composable
-private fun Overview(repo: CommitRepository, goals: List<Goal>) {
-    val trees = load(repo, goals.map { it.id }) { goals.map { summarise(repo.tree(it.id)) } }.data.orEmpty()
-    val done = trees.sumOf { it.done }
-    val countable = trees.sumOf { it.countable }
-    Row(
+private fun Overview(repo: CommitRepository, goals: List<Goal>, sums: List<TreeSummary>, totals: Map<String, Int>?) {
+    val minutes = totals?.let { by -> sums.sumOf { sum -> sum.taskIds.sumOf { by[it] ?: 0 } } }
+    Column(
         Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().card(Tokens.signal).padding(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Ring(if (countable > 0) done.toFloat() / countable else 0f, size = 116.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OverviewStat(goals.count { it.status == "active" || it.status == "paused" }, "goals in play")
-            OverviewStat(done, "tasks done")
-            OverviewStat(countable - done, "tasks to go")
+        Column {
+            Text(minutes?.let(::hours) ?: "–", style = Type.title.copy(color = Tokens.onSignal))
+            Text("given to your goals", style = Type.bodySmall.copy(color = Tokens.onSignal.copy(alpha = 0.6f)))
         }
+        OverviewStat(goals.count { it.status == "active" || it.status == "paused" }, "goals in play")
+        OverviewStat(sums.sumOf { it.completed }, "tasks completed")
     }
 }
 
@@ -131,12 +134,21 @@ private fun OverviewStat(value: Int, label: String) {
 }
 
 @Composable
-private fun GoalRow(repo: CommitRepository, goal: Goal, today: String, onOpen: () -> Unit, show: (GoalsSheet) -> Unit) {
+private fun GoalRow(
+    repo: CommitRepository,
+    goal: Goal,
+    today: String,
+    totals: Map<String, Int>?,
+    allMinutes: Int,
+    onOpen: () -> Unit,
+    show: (GoalsSheet) -> Unit,
+) {
     val tree = load(repo, goal.id) { repo.tree(goal.id) }
     val sum = tree.data?.let(::summarise)
+    val minutes = if (sum != null && totals != null) sum.taskIds.sumOf { totals[it] ?: 0 } else null
     val source = remember { MutableInteractionSource() }
     val ratio by animateFloatAsState(
-        if (sum != null && sum.countable > 0) sum.done.toFloat() / sum.countable else 0f,
+        if (minutes != null && allMinutes > 0) minutes.toFloat() / allMinutes else 0f,
         tween(900, easing = FastOutSlowInEasing), label = "bar",
     )
     Row(
@@ -150,7 +162,7 @@ private fun GoalRow(repo: CommitRepository, goal: Goal, today: String, onOpen: (
                 if (ratio > 0f) Box(Modifier.fillMaxWidth(ratio).height(8.dp).background(Tokens.signal, Pill))
             }
             if (sum != null) {
-                Text("${plural(sum.subgoals, "sub-goal")}  ·  ${sum.done} / ${sum.countable} tasks done", style = Type.mono.copy(fontSize = Type.label.fontSize))
+                Text("${plural(sum.subgoals, "sub-goal")}  ·  ${minutes?.let(::hours) ?: "–"}  ·  ${sum.completed} completed", style = Type.mono.copy(fontSize = Type.label.fontSize))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatusLabel(goal.status)
