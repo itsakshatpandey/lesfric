@@ -115,6 +115,21 @@ export function History({ entries, categories, today, now, ...actions }: Props) 
                     </div>
                   </div>
                   <b className="mono">{duration(length(entry))}</b>
+                  {entry.end === null ? (
+                    <span />
+                  ) : (
+                    <button
+                      type="button"
+                      className={s.again}
+                      aria-label={`Continue ${entryLabel(entry)}`}
+                      title="Continue"
+                      onClick={() => {
+                        actions.onContinue(entry);
+                      }}
+                    >
+                      <Play size={15} fill="currentColor" />
+                    </button>
+                  )}
                   <Menu label={`Actions for ${entryLabel(entry)}`} items={items} />
                 </li>
               );

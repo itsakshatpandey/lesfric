@@ -14,10 +14,12 @@ export type TaskChoice =
 interface Props {
   value: TaskChoice;
   onChange: (value: TaskChoice) => void;
+  /** A chip without a label and without task creation, for the timer bar. */
+  compact?: boolean;
 }
 
 /** Picks the task for a time entry. Only tasks that aren't completed are offered. */
-export function TaskPicker({ value, onChange }: Props) {
+export function TaskPicker({ value, onChange, compact }: Props) {
   const id = useId();
   const tasks = useOpenTasks();
   const goals = useGoalOptions();
@@ -33,8 +35,9 @@ export function TaskPicker({ value, onChange }: Props) {
     const below = window.innerHeight - box.bottom - 14;
     const up = below < 280 && box.top > below;
     const height = Math.min(340, up ? box.top - 14 : below);
-    el.style.width = `${String(box.width)}px`;
-    el.style.left = `${String(box.left)}px`;
+    const width = Math.min(Math.max(box.width, 280), window.innerWidth - 16);
+    el.style.width = `${String(width)}px`;
+    el.style.left = `${String(Math.min(box.left, window.innerWidth - width - 8))}px`;
     el.style.maxHeight = `${String(height)}px`;
     el.style.top = up ? 'auto' : `${String(box.bottom + 6)}px`;
     el.style.bottom = up ? `${String(window.innerHeight - box.top + 6)}px` : 'auto';
@@ -55,7 +58,7 @@ export function TaskPicker({ value, onChange }: Props) {
 
   return (
     <>
-      <div className={ui.field}>
+      <div className={compact ? s.compact : ui.field}>
         <span id={`${id}-label`}>Task</span>
         <button
           ref={trigger}
@@ -142,7 +145,7 @@ export function TaskPicker({ value, onChange }: Props) {
               <p className={s.none}>No open task matches.</p>
             )}
           </div>
-          {firstGoal && (
+          {firstGoal && !compact && (
             <button
               type="button"
               className={s.create}

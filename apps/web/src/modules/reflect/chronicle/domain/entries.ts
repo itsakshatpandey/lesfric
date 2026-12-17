@@ -1,3 +1,5 @@
+import { addDays, zonedInstant } from '../../../../shared/lib/dates';
+
 /** '45m', '2h', '3h 05m' */
 export function duration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 60_000));
@@ -69,4 +71,24 @@ export function inColumns<T extends Placed>(blocks: T[]): (T & { col: number; co
   }
   close();
   return out;
+}
+
+/** How many milliseconds of the entry fall on the given local date. */
+export function timeWithin(
+  entry: { start: string; end: string | null },
+  date: string,
+  timezone: string,
+  now: number,
+): number {
+  const from = Math.max(Date.parse(entry.start), zonedInstant(date, 0, timezone).getTime());
+  const to = Math.min(
+    entry.end ? Date.parse(entry.end) : now,
+    zonedInstant(addDays(date, 1), 0, timezone).getTime(),
+  );
+  return Math.max(0, to - from);
+}
+
+/** The Monday of the week the date is in. */
+export function weekStart(date: string): string {
+  return addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 }

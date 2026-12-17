@@ -1,0 +1,147 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 70px;
+  padding: 9px 10px 9px 24px;
+  background: var(--surface);
+  border-radius: 36px;
+  box-shadow: var(--shadow);
+  transition: box-shadow 260ms ease-out;
+}
+.bar:focus-within,
+.bar[data-running] {
+  box-shadow: var(--shadow-lift);
+}
+.title {
+  flex: 1;
+  min-width: 80px;
+  height: 46px;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.title::placeholder {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.chips > div,
+.category {
+  width: 172px;
+  min-width: 0;
+}
+/* The fields are labelled for screen readers only; in the bar they read as chips. */
+.category > div > span:first-child {
+  display: none;
+}
+.right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.time {
+  min-width: 88px;
+  text-align: right;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-3);
+  transition: color 260ms;
+}
+.bar[data-running] .time {
+  color: var(--text);
+}
+.go,
+.discard {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform 340ms var(--spring),
+    background var(--fast);
+}
+.go {
+  width: 52px;
+  height: 52px;
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--shadow-lift);
+}
+.bar[data-running] .go {
+  animation: ping 2.2s ease-out infinite;
+}
+.discard {
+  width: 40px;
+  height: 40px;
+  background: var(--raised);
+  color: var(--text-2);
+}
+.discard:hover {
+  color: var(--danger);
+}
+.go:hover:not(:disabled),
+.discard:hover:not(:disabled) {
+  transform: scale(1.1);
+}
+.go:active:not(:disabled),
+.discard:active:not(:disabled) {
+  transform: scale(0.86);
+}
+.go:disabled {
+  opacity: 0.6;
+}
+@keyframes ping {
+  0% {
+    box-shadow: 0 0 0 0 rgb(43 43 43 / 0.28);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px rgb(43 43 43 / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar[data-running] .go {
+    animation: none;
+  }
+}
+@media (max-width: 860px) {
+  .bar {
+    flex-wrap: wrap;
+    padding: 8px 10px 10px;
+    border-radius: 28px;
+  }
+  .title {
+    flex: 1 1 100%;
+    padding: 0 12px;
+  }
+  .chips {
+    flex: 1 1 100%;
+  }
+  .chips > div,
+  .category {
+    width: auto;
+    flex: 1 1 0;
+  }
+  .right {
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .time {
+    margin-right: auto;
+    padding-left: 12px;
+    text-align: left;
+  }
+}
