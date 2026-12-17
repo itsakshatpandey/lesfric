@@ -9,9 +9,14 @@ import { App } from './App';
 // Composition root: concrete implementations are chosen here and injected downwards.
 const auth = createHttpAuthApi('/api/v1');
 const http = createHttpClient('/api/v1', auth.tokens);
+const chronicleApi = chronicle.createHttpChronicleApi(http);
 const modules = {
-  commit: { api: commit.createHttpCommitApi(http), timeStats: commit.noTimeStats },
-  chronicle: { api: chronicle.createHttpChronicleApi(http) },
+  commit: {
+    api: commit.createHttpCommitApi(http),
+    timeStats: chronicle.createGoalStats(http),
+    categories: () => chronicleApi.listCategories(),
+  },
+  chronicle: { api: chronicleApi },
 };
 
 const root = document.getElementById('root');

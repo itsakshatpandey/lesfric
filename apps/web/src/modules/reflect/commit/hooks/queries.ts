@@ -1,4 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { addDays, todayIn } from '../../../../shared/lib/dates';
 import type {
   CreateGoalRequest,
@@ -12,7 +18,6 @@ import type { TimeRange } from '../api/time-stats';
 import { useCommitDeps } from './commit-context';
 
 const keys = {
-  all: ['commit'] as const,
   roots: ['commit', 'roots'] as const,
   goal: (id: string) => ['commit', 'goal', id] as const,
   tree: (id: string) => ['commit', 'tree', id] as const,
@@ -35,9 +40,13 @@ export function useAllGoals() {
   return useQuery({ queryKey: keys.allGoals, queryFn: () => api.listGoals() });
 }
 
-export function useGoal(id: string) {
+export function useGoal(id: string | null) {
   const { api } = useCommitDeps();
-  return useQuery({ queryKey: keys.goal(id), queryFn: () => api.getGoal(id) });
+  return useQuery({
+    queryKey: keys.goal(id ?? ''),
+    queryFn: () => api.getGoal(id ?? ''),
+    enabled: id !== null,
+  });
 }
 
 export function useTree(id: string | null) {
@@ -75,32 +84,31 @@ export function useCompletions(taskId: string, days: number) {
 
 export function useTimeStats(goalId: string, range: TimeRange) {
   const { timeStats } = useCommitDeps();
-  const series = useQuery({
-    queryKey: ['commit', 'time-series', goalId, range],
-    queryFn: () => timeStats.series(goalId, range),
+  const query = useQuery({
+    queryKey: ['commit', 'time-stats', goalId, range],
+    queryFn: () => timeStats.load(goalId, range),
     enabled: timeStats.available,
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
   });
-  const breakdown = useQuery({
-    queryKey: ['commit', 'time-breakdown', goalId, range],
-    queryFn: () => timeStats.breakdown(goalId, range),
-    enabled: timeStats.available,
-  });
-  return {
-    available: timeStats.available,
-    series: series.data ?? [],
-    breakdown: breakdown.data ?? [],
-  };
+  return { available: timeStats.available, data: query.data };
+}
+
+export function useCategories() {
+  const { categories } = useCommitDeps();
+  return useQuery({ queryKey: ['chronicle', 'categories'], queryFn: () => categories() });
 }
 
 /**
  * Goals, tasks and completions all feed each other's computed fields (effective deadlines,
- * counts, reactivation), so every write invalidates the whole module.
+ * counts, reactivation), and time entries show task names and goal categories, so every
+ * write invalidates everything.
  */
 function useWrite<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.all }),
+    onSuccess: () => client.invalidateQueries(),
   });
 }
 

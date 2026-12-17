@@ -97,6 +97,12 @@ function Readout({ goal }: { goal: Goal }) {
 
 const ranges: TimeRange[] = ['week', 'month', 'year'];
 
+function hours(minutes: number): string {
+  if (minutes < 60) return `${String(minutes)}m`;
+  const m = minutes % 60;
+  return `${String(Math.floor(minutes / 60))}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}`;
+}
+
 function TimePanels({ goalId }: { goalId: string }) {
   const [range, setRange] = useState<TimeRange>('month');
   const stats = useTimeStats(goalId, range);
@@ -109,18 +115,28 @@ function TimePanels({ goalId }: { goalId: string }) {
             <Pills label="Range" small options={ranges} value={range} onChange={setRange} />
           )}
         </div>
-        {stats.available ? (
-          <LineChart points={stats.series} />
+        {!stats.available ? (
+          <ChartEmpty>Time tracking isn’t available.</ChartEmpty>
+        ) : !stats.data ? (
+          <ChartEmpty>Loading…</ChartEmpty>
+        ) : stats.data.totalMinutes === 0 ? (
+          <ChartEmpty>No time logged on this goal in this period.</ChartEmpty>
         ) : (
-          <ChartEmpty>Time tracking comes with Chronicle. Your hours will chart here.</ChartEmpty>
+          <>
+            <p className={s.tracked} data-testid="goal-time-total">
+              <b className="mono">{hours(stats.data.totalMinutes)}</b>
+              <span>in the last {range}</span>
+            </p>
+            <LineChart points={stats.data.series} />
+          </>
         )}
       </section>
       <section className={`${s.panel} rise`} style={{ '--i': 4 } as CSSProperties}>
         <div className={s.panelHead}>
           <h3>Where it went</h3>
         </div>
-        {stats.available ? (
-          <DonutChart slices={stats.breakdown} />
+        {stats.data && stats.data.breakdown.length > 0 ? (
+          <DonutChart slices={stats.data.breakdown} />
         ) : (
           <ChartEmpty>The split between sub-goals and tasks will show up here.</ChartEmpty>
         )}

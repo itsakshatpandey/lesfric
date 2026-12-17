@@ -9,14 +9,21 @@ import { Shell } from './Shell';
 import s from './shell.module.css';
 
 type Modules = {
-  commit: Pick<commit.CommitDeps, 'api' | 'timeStats'>;
+  commit: Pick<commit.CommitDeps, 'api' | 'timeStats' | 'categories'>;
   chronicle: Pick<chronicle.ChronicleDeps, 'api'>;
 };
 
 function AppRoutes({ modules }: { modules: Modules }) {
   const { state } = useAuth();
   const timezone = state.status === 'signedIn' ? state.user.timezone : 'UTC';
-  const commitDeps = useMemo(() => ({ ...modules.commit, timezone }), [modules.commit, timezone]);
+  const commitDeps = useMemo(
+    () => ({
+      ...modules.commit,
+      timezone,
+      taskAction: (task: { id: string; name: string }) => <chronicle.StartTaskTimer task={task} />,
+    }),
+    [modules.commit, timezone],
+  );
   const chronicleDeps = useMemo(
     () => ({ ...modules.chronicle, timezone }),
     [modules.chronicle, timezone],
@@ -56,7 +63,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
       <chronicle.ChronicleContext value={chronicleDeps}>
         <commit.CommitContext value={commitDeps}>
           <Routes>
-            <Route element={<Shell />}>
+            <Route element={<Shell actions={<chronicle.TimerWidget />} />}>
               <Route path="/goals" element={<commit.GoalsPage />} />
               <Route path="/goals/:id" element={<commit.GoalPage />} />
               <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />

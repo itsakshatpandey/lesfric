@@ -1,4 +1,5 @@
 import { LogOut } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth, useUser } from '../modules/identity';
 import { Button } from '../shared/ui/Button';
@@ -20,7 +21,7 @@ function initials(name: string) {
     .join('');
 }
 
-export function Shell() {
+export function Shell({ actions }: { actions?: ReactNode }) {
   const user = useUser();
   const { logout } = useAuth();
   return (
@@ -50,6 +51,7 @@ export function Shell() {
           lesfric
           <i />
         </span>
+        {actions}
         <Button icon aria-label="Sign out" title="Sign out" onClick={logout}>
           <LogOut size={17} />
         </Button>

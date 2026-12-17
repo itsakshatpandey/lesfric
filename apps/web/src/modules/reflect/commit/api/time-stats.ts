@@ -6,22 +6,24 @@ export interface TimePoint {
 }
 
 export interface TimeSlice {
+  id: string;
   name: string;
   minutes: number;
 }
 
-/**
- * Where the time charts get their data. Chronicle will implement this once it exists;
- * until then `available` is false and the charts show an empty state.
- */
+export interface GoalTimeStats {
+  totalMinutes: number;
+  series: TimePoint[];
+  breakdown: TimeSlice[];
+}
+
+/** Where the time charts get their data. Chronicle provides the implementation. */
 export interface TimeStatsSource {
   readonly available: boolean;
-  series(goalId: string, range: TimeRange): Promise<TimePoint[]>;
-  breakdown(goalId: string, range: TimeRange): Promise<TimeSlice[]>;
+  load(goalId: string, range: TimeRange): Promise<GoalTimeStats>;
 }
 
 export const noTimeStats: TimeStatsSource = {
   available: false,
-  series: () => Promise.resolve([]),
-  breakdown: () => Promise.resolve([]),
+  load: () => Promise.resolve({ totalMinutes: 0, series: [], breakdown: [] }),
 };

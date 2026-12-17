@@ -11,7 +11,14 @@ interface Props<T extends string> {
 }
 
 /** Exclusive choices as pills. A black pill slides across to whichever one is picked. */
-export function Pills<T extends string>({ options, value, onChange, counts, small, label }: Props<T>) {
+export function Pills<T extends string>({
+  options,
+  value,
+  onChange,
+  counts,
+  small,
+  label,
+}: Props<T>) {
   const ref = useRef<HTMLDivElement>(null);
   const [slider, setSlider] = useState<{ left: number; width: number } | null>(null);
 
@@ -30,7 +37,13 @@ export function Pills<T extends string>({ options, value, onChange, counts, smal
   }, [value, counts]);
 
   return (
-    <div ref={ref} className={s.pills} role="group" aria-label={label} data-small={small || undefined}>
+    <div
+      ref={ref}
+      className={s.pills}
+      role="group"
+      aria-label={label}
+      data-small={small || undefined}
+    >
       {slider && <span className={s.slider} style={slider} />}
       {options.map((option) => (
         <button

@@ -7,7 +7,8 @@ const PANEL_H = 392;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Dates travel as YYYY-MM-DD, read and written in local time so they never shift a day. */
-const toIso = (d: Date) => `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const toIso = (d: Date) =>
+  `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fromIso = (v: string) => {
   const [y = 0, m = 1, d = 1] = v.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -18,7 +19,10 @@ const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 function gridFor(month: Date): Date[] {
   const offset = (month.getDay() + 6) % 7;
   const start = new Date(month.getFullYear(), month.getMonth(), 1 - offset);
-  return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  return Array.from(
+    { length: 42 },
+    (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i),
+  );
 }
 
 const weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -71,7 +75,11 @@ export function DateField({ label, value, onChange, required }: Props) {
       >
         <span id={`${id}-value`} className={selected ? undefined : s.placeholder}>
           {selected
-            ? selected.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+            ? selected.toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })
             : 'No date'}
         </span>
         <CalendarDays size={17} />
@@ -128,7 +136,12 @@ export function DateField({ label, value, onChange, required }: Props) {
                 data-out={d.getMonth() !== view.getMonth() || undefined}
                 data-today={iso === today || undefined}
                 aria-pressed={iso === value}
-                aria-label={d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                aria-label={d.toLocaleDateString('en-US', {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
                 onClick={() => {
                   choose(iso);
                 }}

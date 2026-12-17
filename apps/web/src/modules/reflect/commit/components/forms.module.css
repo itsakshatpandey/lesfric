@@ -126,3 +126,14 @@
   color: var(--on-ink);
   animation: pop 320ms var(--spring);
 }
+.inherited {
+  padding: 12px 16px;
+  background: var(--raised);
+  border-radius: var(--pill);
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.inherited b {
+  font-weight: 600;
+  color: var(--text);
+}
