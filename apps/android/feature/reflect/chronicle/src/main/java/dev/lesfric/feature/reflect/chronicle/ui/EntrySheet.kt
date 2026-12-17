@@ -105,6 +105,8 @@ internal fun EntrySheet(
     var startTime by remember { mutableStateOf(clock(minutesOf(initialStart, zone))) }
     var endDate by remember { mutableStateOf(dateOf(initialEnd, zone)) }
     var endTime by remember { mutableStateOf(clock(minutesOf(initialEnd, zone))) }
+    // Set by "Prev time". Kept whole, because a timer's end has seconds the field doesn't show.
+    var prevEnd by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -127,7 +129,7 @@ internal fun EntrySheet(
         return instantAt(date, minutes, zone)
     }
 
-    val startAt = instant(startDate, startTime, entry?.start)
+    val startAt = instant(startDate, startTime, entry?.start ?: prevEnd)
     val endAt = instant(endDate, endTime, entry?.end)
 
     fun run(block: suspend () -> Unit) {
@@ -213,6 +215,25 @@ internal fun EntrySheet(
         if (hasStart) {
             DateField("Starts", startDate) { if (it != null) startDate = it }
             LTextField("Start time", startTime, { startTime = it }, placeholder = "09:00")
+        }
+        if (mode is EntryMode.Create) {
+            val lastEnd = load(repo, startDate) { repo.entries(startDate, startDate) }.data.orEmpty()
+                .mapNotNull { e -> e.end?.let(Instant::parse) }
+                .filter { dateOf(it, zone) == startDate }
+                .maxOrNull()
+            if (lastEnd != null) {
+                LButton("Prev time · ${clock(minutesOf(lastEnd, zone))}", {
+                    prevEnd = lastEnd.toString()
+                    startTime = clock(minutesOf(lastEnd, zone))
+                    error = null
+                    // An end that is now before the start moves along with it.
+                    if (endAt == null || endAt <= lastEnd) {
+                        val to = minOf(lastEnd.plusSeconds(1800), Instant.now())
+                        endDate = dateOf(to, zone)
+                        endTime = clock(minutesOf(to, zone))
+                    }
+                })
+            }
         }
         if (hasEnd) {
             DateField("Ends", endDate) { if (it != null) endDate = it }

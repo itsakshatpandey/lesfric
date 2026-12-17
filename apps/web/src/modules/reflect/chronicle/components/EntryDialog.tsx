@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { History, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { ApiError } from '../../../../shared/http/client';
 import { zonedInstant, zonedParts } from '../../../../shared/lib/dates';
@@ -14,6 +14,7 @@ import {
   useCreateEntry,
   useDeleteEntry,
   useDiscardTimer,
+  useEntries,
   useStartTimer,
   useStopTimer,
   useUpdateEntry,
@@ -78,6 +79,34 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const [endDate, setEndDate] = useState(initialEnd.date);
   const [endTime, setEndTime] = useState(clock(initialEnd.minutes));
   const [timeError, setTimeError] = useState<string | null>(null);
+  // Set by "Prev time". Kept whole, because a timer's end has seconds the field doesn't show.
+  const [prevEnd, setPrevEnd] = useState<string | null>(null);
+  const sameDay = useEntries(startDate, startDate);
+  const lastEnd =
+    mode.kind === 'create'
+      ? (sameDay.data ?? [])
+          .flatMap((e) =>
+            e.end && zonedParts(new Date(e.end), timezone).date === startDate ? [e.end] : [],
+          )
+          .sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+      : undefined;
+
+  function applyPrevTime(end: string) {
+    const from = zonedParts(new Date(end), timezone);
+    setPrevEnd(end);
+    setStartTime(clock(from.minutes));
+    setTimeError(null);
+    // An end that is now before the start moves along with it.
+    const currentEnd = instant(endDate, endTime, null);
+    if (!currentEnd || currentEnd.getTime() <= Date.parse(end)) {
+      const to = zonedParts(
+        new Date(Math.min(Date.parse(end) + 30 * 60_000, Date.now())),
+        timezone,
+      );
+      setEndDate(to.date);
+      setEndTime(clock(to.minutes));
+    }
+  }
   // Stopping normally means "now". A timer left on for over a day has to be told when it ended.
   const stale =
     mode.kind === 'stop' && openedAt.getTime() - Date.parse(mode.entry.start) > 24 * 3600_000;
@@ -103,7 +132,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     return zonedInstant(date, minutes, timezone);
   }
 
-  const startAt = instant(startDate, startTime, entry?.start);
+  const startAt = instant(startDate, startTime, entry?.start ?? prevEnd);
   const endAt = instant(endDate, endTime, entry?.end);
   const length =
     startAt && endAt && hasEnd
@@ -221,6 +250,18 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
               }}
             />
           </div>
+        )}
+        {lastEnd && (
+          <button
+            type="button"
+            className={s.prev}
+            onClick={() => {
+              applyPrevTime(lastEnd);
+            }}
+          >
+            <History size={15} />
+            Prev time · {clock(zonedParts(new Date(lastEnd), timezone).minutes)}
+          </button>
         )}
         {hasEnd && (
           <div className={s.when}>
