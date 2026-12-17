@@ -27,6 +27,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import dev.lesfric.core.ui.card
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -61,15 +70,56 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
 
     Box(modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))) {
         if (entry == null) {
-            val source = remember { MutableInteractionSource() }
+            var draft by rememberSaveable { mutableStateOf("") }
+            val focus = LocalFocusManager.current
+            fun start() {
+                if (busy) return
+                busy = true
+                focus.clearFocus()
+                scope.launch {
+                    try {
+                        repo.startTimer(buildJsonObject { if (draft.isNotBlank()) put("title", draft.trim()) })
+                        draft = ""
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // The full form has room to say what went wrong.
+                        sheet = EntryMode.Start
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
             Row(
-                Modifier.align(Alignment.Center).bouncy(source).heightIn(min = 44.dp).background(Tokens.surface, Pill)
-                    .clickable(source, indication = null) { sheet = EntryMode.Start }.padding(start = 14.dp, end = 18.dp),
+                Modifier.fillMaxWidth().card(Tokens.surface, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp), tint = Tokens.text)
-                Text("Start timer", style = Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight))
+                BasicTextField(
+                    draft, { draft = it },
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "What are you working on?" },
+                    singleLine = true,
+                    textStyle = Type.body,
+                    cursorBrush = SolidColor(Tokens.signal),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { start() }),
+                    decorationBox = { field ->
+                        Box {
+                            if (draft.isEmpty()) Text("What are you working on?", style = Type.body.copy(color = Tokens.text3), maxLines = 1)
+                            field()
+                        }
+                    },
+                )
+                IconTap(Icons.AutoMirrored.Rounded.List, "Timer with a task or category", { sheet = EntryMode.Start }, filled = false)
+                val source = remember { MutableInteractionSource() }
+                Box(
+                    Modifier.size(48.dp).bouncy(source).background(Tokens.signal, CircleShape)
+                        .clickable(source, indication = null, enabled = !busy) { start() }
+                        .semantics { contentDescription = "Start timer" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(28.dp), tint = Tokens.onSignal)
+                }
             }
         } else {
             Row(

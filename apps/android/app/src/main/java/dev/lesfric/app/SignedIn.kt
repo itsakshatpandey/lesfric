@@ -22,7 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,15 +101,14 @@ fun SignedIn(container: AppContainer, user: User) {
                 }
             }
         }
-        // Out of the way while typing.
-        if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TimerBar(chronicle, user.timezone)
-                Switch(section) { section = it }
-            }
+        // The timer bar rides above the keyboard, since it has a text field. The switch steps aside.
+        Column(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TimerBar(chronicle, user.timezone)
+            if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) Switch(section) { section = it }
         }
     }
 }
