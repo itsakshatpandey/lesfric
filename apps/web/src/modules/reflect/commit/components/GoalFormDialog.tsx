@@ -1,5 +1,6 @@
 import { useState, type SyntheticEvent } from 'react';
 import { Button } from '../../../../shared/ui/Button';
+import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Goal, GoalStatus, PatchGoalRequest } from '../api/commit-api';
@@ -83,13 +84,10 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
           }}
         />
         <div className={s.row}>
-          <TextField
+          <DateField
             label="Deadline (optional)"
-            type="date"
             value={deadline}
-            onChange={(e) => {
-              setDeadline(e.target.value);
-            }}
+            onChange={setDeadline}
           />
           {goal && (
             <Select
