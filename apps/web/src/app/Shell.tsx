@@ -39,15 +39,16 @@ export function Shell() {
           <NavLink to="/goals" className={s.link ?? ''}>
             Commit
           </NavLink>
-          <span className={s.soon} title="Coming later">
+          <NavLink to="/chronicle" className={s.link ?? ''}>
             Chronicle
-          </span>
+          </NavLink>
           <span className={s.soon} title="Coming later">
             Capture
           </span>
         </nav>
         <span className={s.brand}>
-          lesfric<i />
+          lesfric
+          <i />
         </span>
         <Button icon aria-label="Sign out" title="Sign out" onClick={logout}>
           <LogOut size={17} />

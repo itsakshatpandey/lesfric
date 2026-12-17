@@ -42,3 +42,43 @@ export function ago(iso: string): string {
   if (days < 1) return 'today';
   return days === 1 ? 'yesterday' : `${String(days)} days ago`;
 }
+
+function offsetMs(instant: number, timezone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(instant);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value);
+  const wall = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second'),
+  );
+  return wall - Math.floor(instant / 1000) * 1000;
+}
+
+/** The instant at which a clock in `timezone` shows `minutes` past midnight on the date `d`. */
+export function zonedInstant(d: string, minutes: number, timezone: string): Date {
+  const wall = toUtc(d) + minutes * 60_000;
+  const guess = wall - offsetMs(wall, timezone);
+  return new Date(wall - offsetMs(guess, timezone));
+}
+
+/** The date and minutes past midnight that a clock in `timezone` shows at `instant`. */
+export function zonedParts(instant: Date, timezone: string): { date: string; minutes: number } {
+  const wall = new Date(instant.getTime() + offsetMs(instant.getTime(), timezone));
+  return {
+    date: wall.toISOString().slice(0, 10),
+    minutes: wall.getUTCHours() * 60 + wall.getUTCMinutes(),
+  };
+}

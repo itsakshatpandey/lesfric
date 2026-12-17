@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHttpAuthApi } from '../modules/identity';
-import { commit } from '../modules/reflect';
+import { chronicle, commit } from '../modules/reflect';
 import { createHttpClient } from '../shared/http/client';
 import '../shared/styles/global.css';
 import { App } from './App';
@@ -11,6 +11,7 @@ const auth = createHttpAuthApi('/api/v1');
 const http = createHttpClient('/api/v1', auth.tokens);
 const modules = {
   commit: { api: commit.createHttpCommitApi(http), timeStats: commit.noTimeStats },
+  chronicle: { api: chronicle.createHttpChronicleApi(http) },
 };
 
 const root = document.getElementById('root');

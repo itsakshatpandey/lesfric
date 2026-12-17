@@ -1,0 +1,310 @@
+import { useState, type SyntheticEvent } from 'react';
+import { ApiError } from '../../../../shared/http/client';
+import { zonedInstant, zonedParts } from '../../../../shared/lib/dates';
+import { Button } from '../../../../shared/ui/Button';
+import { DateField } from '../../../../shared/ui/DateField';
+import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
+import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
+import type { Entry } from '../api/chronicle-api';
+import { clock, duration, parseClock } from '../domain/entries';
+import { useChronicleDeps } from '../hooks/chronicle-context';
+import {
+  useCategories,
+  useCreateEntry,
+  useDiscardTimer,
+  useStartTimer,
+  useStopTimer,
+  useUpdateEntry,
+} from '../hooks/queries';
+import { TaskPicker, type TaskChoice } from './TaskPicker';
+import s from './entry-form.module.css';
+
+export type EntryDialogMode =
+  | { kind: 'create'; start: Date; end: Date; from?: Entry }
+  | { kind: 'edit'; entry: Entry }
+  | { kind: 'start' }
+  | { kind: 'stop'; entry: Entry };
+
+const titles = {
+  create: 'New time entry',
+  edit: 'Edit time entry',
+  start: 'Start a timer',
+  stop: 'Stop the timer',
+};
+
+const LONG_MS = 12 * 3600_000;
+
+function choiceFor(entry: Entry | undefined): TaskChoice {
+  return entry?.task
+    ? { kind: 'task', id: entry.task.id, name: entry.task.name, goalName: entry.task.goalName }
+    : { kind: 'none' };
+}
+
+/** One form for everything that writes a time entry: logging, editing, starting and stopping. */
+export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose: () => void }) {
+  const { timezone } = useChronicleDeps();
+  const categories = useCategories();
+  const create = useCreateEntry();
+  const update = useUpdateEntry();
+  const start = useStartTimer();
+  const stop = useStopTimer();
+  const discard = useDiscardTimer();
+
+  const entry = mode.kind === 'edit' || mode.kind === 'stop' ? mode.entry : undefined;
+  const source = entry ?? (mode.kind === 'create' ? mode.from : undefined);
+  const running = entry?.end === null;
+
+  const [openedAt] = useState(() => new Date());
+  const initialStart = zonedParts(
+    mode.kind === 'create' ? mode.start : entry ? new Date(entry.start) : openedAt,
+    timezone,
+  );
+  const initialEnd = zonedParts(
+    mode.kind === 'create' ? mode.end : entry?.end ? new Date(entry.end) : openedAt,
+    timezone,
+  );
+
+  const [title, setTitle] = useState(source?.title ?? '');
+  const [description, setDescription] = useState(source?.description ?? '');
+  const [task, setTask] = useState<TaskChoice>(() => choiceFor(source));
+  const [categoryId, setCategoryId] = useState(source?.task ? '' : (source?.categoryId ?? ''));
+  const [completeTask, setCompleteTask] = useState(false);
+  const [startDate, setStartDate] = useState(initialStart.date);
+  const [startTime, setStartTime] = useState(clock(initialStart.minutes));
+  const [endDate, setEndDate] = useState(initialEnd.date);
+  const [endTime, setEndTime] = useState(clock(initialEnd.minutes));
+  const [timeError, setTimeError] = useState<string | null>(null);
+  // Stopping normally means "now". A timer left on for over a day has to be told when it ended.
+  const stale =
+    mode.kind === 'stop' && openedAt.getTime() - Date.parse(mode.entry.start) > 24 * 3600_000;
+  const [endedEarlier, setEndedEarlier] = useState(stale);
+
+  const hasStart = mode.kind === 'create' || mode.kind === 'edit';
+  const hasEnd =
+    mode.kind === 'create' ||
+    (mode.kind === 'edit' && !running) ||
+    (mode.kind === 'stop' && endedEarlier);
+
+  /**
+   * The instant a date and time field stand for. A field that wasn't touched gives back the
+   * original instant, so saving an edit doesn't round away its seconds.
+   */
+  function instant(date: string, time: string, original: string | null | undefined): Date | null {
+    const minutes = parseClock(time);
+    if (minutes === null) return null;
+    if (original) {
+      const parts = zonedParts(new Date(original), timezone);
+      if (parts.date === date && parts.minutes === minutes) return new Date(original);
+    }
+    return zonedInstant(date, minutes, timezone);
+  }
+
+  const startAt = instant(startDate, startTime, entry?.start);
+  const endAt = instant(endDate, endTime, entry?.end);
+  const length =
+    startAt && endAt && hasEnd
+      ? endAt.getTime() - (hasStart ? startAt : new Date(entry?.start ?? 0)).getTime()
+      : null;
+
+  function links() {
+    return {
+      title: title.trim() || null,
+      description: description.trim() || null,
+      ...(task.kind === 'new'
+        ? { newTask: { name: task.name.trim(), goalId: task.goalId } }
+        : task.kind === 'task'
+          ? { taskId: task.id }
+          : { taskId: null, categoryId: categoryId || null }),
+    };
+  }
+
+  function submit(e: SyntheticEvent) {
+    e.preventDefault();
+    setTimeError(null);
+    if ((hasStart && !startAt) || (hasEnd && !endAt)) {
+      setTimeError('Write times like 9:30 or 18:05');
+      return;
+    }
+    const done = { onSuccess: onClose };
+    const complete = completeTask && task.kind !== 'none' ? { completeTask: true } : {};
+    switch (mode.kind) {
+      case 'start':
+        start.mutate(links(), done);
+        break;
+      case 'stop':
+        stop.mutate(
+          { ...links(), ...complete, ...(endedEarlier && endAt && { at: endAt.toISOString() }) },
+          done,
+        );
+        break;
+      case 'create':
+        if (!startAt || !endAt) return;
+        create.mutate(
+          { ...links(), ...complete, start: startAt.toISOString(), end: endAt.toISOString() },
+          done,
+        );
+        break;
+      case 'edit':
+        if (!startAt) return;
+        update.mutate(
+          {
+            id: mode.entry.id,
+            patch: {
+              ...links(),
+              ...complete,
+              start: startAt.toISOString(),
+              ...(!running && endAt && { end: endAt.toISOString() }),
+            },
+          },
+          done,
+        );
+        break;
+    }
+  }
+
+  const error = create.error ?? update.error ?? start.error ?? stop.error ?? discard.error;
+  const pending =
+    create.isPending || update.isPending || start.isPending || stop.isPending || discard.isPending;
+  const usable = (categories.data ?? []).filter((c) => !c.archived || c.id === categoryId);
+  const reason = error instanceof ApiError ? (error.details as { reason?: string }).reason : null;
+
+  return (
+    <Dialog title={titles[mode.kind]} onClose={onClose}>
+      <form className={s.form} onSubmit={submit}>
+        {stale && (
+          <p className={s.notice}>
+            This timer has been running for more than a day. When did the work actually end?
+          </p>
+        )}
+        <TextField
+          label={task.kind === 'none' ? 'What did you work on?' : 'Title (optional)'}
+          required={task.kind === 'none' && mode.kind !== 'start' && !running}
+          autoFocus
+          maxLength={300}
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+          }}
+        />
+        <TaskPicker value={task} onChange={setTask} />
+        {task.kind === 'none' && (
+          <Select
+            label="Category"
+            value={categoryId}
+            onChange={setCategoryId}
+            options={[
+              { value: '', label: 'No category' },
+              ...usable.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+        )}
+        {hasStart && (
+          <div className={s.when}>
+            <DateField label="Starts" required value={startDate} onChange={setStartDate} />
+            <TextField
+              label="At"
+              required
+              inputMode="numeric"
+              placeholder="09:00"
+              value={startTime}
+              onChange={(e) => {
+                setStartTime(e.target.value);
+              }}
+            />
+          </div>
+        )}
+        {hasEnd && (
+          <div className={s.when}>
+            <DateField label="Ends" required value={endDate} onChange={setEndDate} />
+            <TextField
+              label="At"
+              required
+              inputMode="numeric"
+              placeholder="10:30"
+              value={endTime}
+              onChange={(e) => {
+                setEndTime(e.target.value);
+              }}
+            />
+          </div>
+        )}
+        {timeError && (
+          <p className={s.problem} role="alert">
+            {timeError}
+          </p>
+        )}
+        {length !== null && length > 0 && (
+          <p className={s.length} data-long={length > LONG_MS || undefined}>
+            {duration(length)}
+            {length > LONG_MS && ' · that’s a long one, check the times'}
+          </p>
+        )}
+        {mode.kind === 'stop' && !endedEarlier && (
+          <button
+            type="button"
+            className={s.link}
+            onClick={() => {
+              setEndedEarlier(true);
+            }}
+          >
+            It actually ended earlier
+          </button>
+        )}
+        <TextArea
+          label="Notes (optional)"
+          maxLength={5000}
+          value={description}
+          onChange={(e) => {
+            setDescription(e.target.value);
+          }}
+        />
+        {task.kind !== 'none' && mode.kind !== 'start' && (mode.kind === 'stop' || !running) && (
+          <>
+            {entry?.task?.status === 'completed' &&
+            task.kind === 'task' &&
+            task.id === entry.task.id ? (
+              <p className={s.length}>This task is already completed.</p>
+            ) : (
+              <label className={s.check}>
+                <input
+                  type="checkbox"
+                  checked={completeTask}
+                  onChange={(e) => {
+                    setCompleteTask(e.target.checked);
+                  }}
+                />
+                Complete the task with this entry
+              </label>
+            )}
+          </>
+        )}
+        {reason !== 'TIMER_TOO_LONG' ? (
+          <ErrorNote error={error} />
+        ) : (
+          <p className={s.problem} role="alert">
+            The running timer is over 24 hours old. Stop it first and say when it ended.
+          </p>
+        )}
+        <DialogActions>
+          {mode.kind === 'stop' ? (
+            <Button
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                discard.mutate(undefined, { onSuccess: onClose });
+              }}
+            >
+              Discard
+            </Button>
+          ) : (
+            <Button onClick={onClose}>Cancel</Button>
+          )}
+          <Button type="submit" variant="primary" disabled={pending}>
+            {mode.kind === 'start' ? 'Start' : mode.kind === 'stop' ? 'Stop and save' : 'Save'}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}

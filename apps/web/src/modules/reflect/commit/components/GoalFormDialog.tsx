@@ -84,11 +84,7 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
           }}
         />
         <div className={s.row}>
-          <DateField
-            label="Deadline (optional)"
-            value={deadline}
-            onChange={setDeadline}
-          />
+          <DateField label="Deadline (optional)" value={deadline} onChange={setDeadline} />
           {goal && (
             <Select
               label="Status"

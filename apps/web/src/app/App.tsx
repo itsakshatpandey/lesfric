@@ -2,18 +2,25 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, LoginPage, RegisterPage, useAuth, type AuthApi } from '../modules/identity';
-import { commit } from '../modules/reflect';
+import { chronicle, commit } from '../modules/reflect';
 import { Button } from '../shared/ui/Button';
 import { ErrorNote } from '../shared/ui/ErrorNote';
 import { Shell } from './Shell';
 import s from './shell.module.css';
 
-type Modules = { commit: Pick<commit.CommitDeps, 'api' | 'timeStats'> };
+type Modules = {
+  commit: Pick<commit.CommitDeps, 'api' | 'timeStats'>;
+  chronicle: Pick<chronicle.ChronicleDeps, 'api'>;
+};
 
 function AppRoutes({ modules }: { modules: Modules }) {
   const { state } = useAuth();
   const timezone = state.status === 'signedIn' ? state.user.timezone : 'UTC';
   const commitDeps = useMemo(() => ({ ...modules.commit, timezone }), [modules.commit, timezone]);
+  const chronicleDeps = useMemo(
+    () => ({ ...modules.chronicle, timezone }),
+    [modules.chronicle, timezone],
+  );
   // A new cache per signed-in user, so nothing of one account is shown to the next.
   const [queries] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10_000 } } }),
@@ -46,16 +53,19 @@ function AppRoutes({ modules }: { modules: Modules }) {
   }
   return (
     <QueryClientProvider client={queries}>
-      <commit.CommitContext value={commitDeps}>
-        <Routes>
-          <Route element={<Shell />}>
-            <Route path="/goals" element={<commit.GoalsPage />} />
-            <Route path="/goals/:id" element={<commit.GoalPage />} />
-            <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
-            <Route path="*" element={<Navigate to="/goals" replace />} />
-          </Route>
-        </Routes>
-      </commit.CommitContext>
+      <chronicle.ChronicleContext value={chronicleDeps}>
+        <commit.CommitContext value={commitDeps}>
+          <Routes>
+            <Route element={<Shell />}>
+              <Route path="/goals" element={<commit.GoalsPage />} />
+              <Route path="/goals/:id" element={<commit.GoalPage />} />
+              <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
+              <Route path="/chronicle" element={<chronicle.ChroniclePage />} />
+              <Route path="*" element={<Navigate to="/goals" replace />} />
+            </Route>
+          </Routes>
+        </commit.CommitContext>
+      </chronicle.ChronicleContext>
     </QueryClientProvider>
   );
 }

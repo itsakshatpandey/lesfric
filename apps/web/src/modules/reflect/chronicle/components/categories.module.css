@@ -1,0 +1,70 @@
+.empty {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+}
+.list:empty {
+  display: none;
+}
+.list li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 6px 6px 16px;
+  background: var(--raised);
+  border-radius: var(--pill);
+  font-weight: 500;
+}
+.list li[data-archived] {
+  color: var(--text-3);
+}
+.list i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.list small {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 12px;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.swatches button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: var(--swatch);
+  color: #fff;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 300ms var(--spring);
+}
+.swatches button:hover {
+  transform: scale(1.12);
+}
+.swatches button:active {
+  transform: scale(0.88);
+}
+.swatches button[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
