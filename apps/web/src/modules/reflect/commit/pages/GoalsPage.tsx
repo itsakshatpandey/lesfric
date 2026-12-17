@@ -1,4 +1,4 @@
-import { GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { dueIn, shortDate } from '../../../../shared/lib/dates';
@@ -31,7 +31,7 @@ function Row({ goal, index, open }: { goal: Goal; index: number; open: (o: Open)
     <li className={s.row} data-testid="goal-row">
       <span className={s.index}>{String(index + 1).padStart(2, '0')}</span>
       <div className={s.name}>
-        <Link className={s.link} to={`/goals/${goal.id}`}>
+        <Link className={s.link} to={`/goals/${goal.id}/tree`}>
           {goal.name}
         </Link>
         <div className={s.bar}>
@@ -56,10 +56,6 @@ function Row({ goal, index, open }: { goal: Goal; index: number; open: (o: Open)
         <Status value={goal.status} />
       </span>
       <div className={s.actions}>
-        <Link className={s.treeLink} to={`/goals/${goal.id}/tree`}>
-          <GitFork size={14} />
-          Tree
-        </Link>
         <Menu
           label={`Actions for ${goal.name}`}
           items={[
