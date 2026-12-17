@@ -6,6 +6,14 @@
   height: 100%;
   pointer-events: none;
 }
+/* After dark, the drawings go to their night versions. */
+:global(:root[data-theme='dark']) .landscape {
+  filter: brightness(0.42);
+}
+:global(:root[data-theme='dark']) .landscape[data-place='lake'],
+:global(:root[data-theme='dark']) .landscape[data-place='stars'] {
+  filter: brightness(0.82);
+}
 .orb {
   animation: orb 1400ms var(--spring) both;
 }

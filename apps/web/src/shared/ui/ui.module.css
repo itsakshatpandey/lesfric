@@ -33,12 +33,14 @@
   cursor: default;
 }
 .primary {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--ink-fill);
+  border-color: transparent;
   color: var(--on-ink);
+  box-shadow: var(--ink-glow);
 }
 .primary:hover:not(:disabled) {
   background: var(--ink-2);
+  box-shadow: var(--ink-glow);
 }
 .danger {
   background: var(--danger);
@@ -51,7 +53,7 @@
   color: var(--text-2);
 }
 .ghost:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.7);
+  background: rgb(var(--glass) / 0.7);
   color: var(--text);
   box-shadow: none;
 }
@@ -102,7 +104,7 @@ textarea.input {
   height: auto;
   min-height: 96px;
   padding: 14px 20px;
-  border-radius: 24px;
+  border-radius: 18px;
   resize: vertical;
 }
 select.input {
@@ -145,10 +147,11 @@ select.input {
   max-height: calc(100vh - 40px);
   margin: auto;
   padding: 0;
-  background: #f7f8f9;
+  background: rgb(var(--glass) / 0.9);
+  backdrop-filter: blur(28px) saturate(1.5);
   color: var(--text);
-  border: 0;
-  border-radius: 32px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
   box-shadow: 0 30px 80px -20px rgb(20 20 25 / 0.4);
   overflow: auto;
 }
@@ -194,7 +197,7 @@ select.input {
 }
 @media (max-width: 480px) {
   .dialog {
-    border-radius: 26px;
+    border-radius: 19px;
   }
   .dialogHead {
     padding: 14px 14px 4px;
@@ -264,10 +267,11 @@ select.input {
   inset: auto;
   min-width: 200px;
   padding: 6px;
-  background: var(--surface);
+  background: rgb(var(--glass) / 0.93);
+  backdrop-filter: blur(20px) saturate(1.5);
   color: var(--text);
   border: 0;
-  border-radius: 20px;
+  border-radius: 15px;
   box-shadow: var(--shadow-lift);
 }
 .menu:popover-open {
@@ -322,7 +326,7 @@ select.input {
   gap: 9px;
   height: 46px;
   padding: 0 18px 0 6px;
-  background: rgb(255 255 255 / 0.75);
+  background: rgb(var(--glass) / 0.75);
   border: 0;
   border-radius: var(--pill);
   font-size: 14px;
@@ -339,7 +343,7 @@ select.input {
   padding: 0 18px;
 }
 .pill:hover {
-  background: #fff;
+  background: var(--solid);
 }
 .pill:active {
   transform: scale(0.95);
@@ -362,8 +366,8 @@ select.input {
   transition: background 260ms var(--ease);
 }
 .pill[aria-pressed='true'] .count {
-  background: #fff;
-  color: var(--on-signal);
+  background: var(--on-ink);
+  color: var(--ink);
 }
 .slider {
   position: absolute;
@@ -491,10 +495,11 @@ select.input {
   inset: auto;
   margin: 0;
   padding: 6px;
-  background: var(--surface);
+  background: rgb(var(--glass) / 0.93);
+  backdrop-filter: blur(20px) saturate(1.5);
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: 18px;
   box-shadow: var(--shadow-lift);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -546,10 +551,11 @@ select.input {
   width: min(328px, calc(100vw - 16px));
   margin: 0;
   padding: 16px;
-  background: var(--surface);
+  background: rgb(var(--glass) / 0.93);
+  backdrop-filter: blur(20px) saturate(1.5);
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 28px;
+  border-radius: 20px;
   box-shadow: var(--shadow-lift);
 }
 .calendar:popover-open {

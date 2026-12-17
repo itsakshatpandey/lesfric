@@ -4,7 +4,7 @@
   flex: none;
   width: 26px;
   height: 26px;
-  border: 2px solid rgb(0 0 0 / 0.15);
+  border: 2px solid rgb(var(--shade) / 0.15);
   border-radius: 9px;
   background: var(--surface);
   color: transparent;

@@ -33,7 +33,7 @@
 .panel {
   padding: 22px 20px 18px;
   background: var(--surface);
-  border-radius: 28px;
+  border-radius: 20px;
   box-shadow: var(--shadow);
   min-width: 0;
 }
@@ -133,7 +133,7 @@
 .rule {
   margin: 14px 0 0;
   border: 0;
-  border-top: 1px solid rgb(0 0 0 / 0.06);
+  border-top: 1px solid rgb(var(--shade) / 0.06);
 }
 .shares {
   gap: 14px;

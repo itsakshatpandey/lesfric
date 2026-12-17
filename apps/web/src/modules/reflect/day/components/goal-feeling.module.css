@@ -1,7 +1,7 @@
 .card {
   padding: 20px;
   background: var(--surface);
-  border-radius: 28px;
+  border-radius: 20px;
   box-shadow: var(--shadow);
 }
 .card h3 {

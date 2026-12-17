@@ -5,6 +5,7 @@ import { capture, chronicle, commit, connect, day } from '../modules/reflect';
 import { createHttpClient } from '../shared/http/client';
 import '../shared/styles/global.css';
 import { App } from './App';
+import { initTheme } from '../shared/lib/theme';
 
 // Composition root: concrete implementations are chosen here and injected downwards.
 const auth = createHttpAuthApi('/api/v1');
@@ -32,6 +33,7 @@ const modules = {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root is missing');
+initTheme();
 createRoot(root).render(
   <StrictMode>
     <App auth={auth} modules={modules} />

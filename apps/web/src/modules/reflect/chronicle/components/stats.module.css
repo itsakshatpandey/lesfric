@@ -52,7 +52,7 @@
   min-width: 0;
   padding: 16px 18px;
   background: var(--surface);
-  border-radius: 26px;
+  border-radius: 19px;
   box-shadow: var(--shadow);
   transition: transform 340ms var(--spring);
 }
@@ -186,7 +186,7 @@
   background: var(--raised);
   color: var(--text);
   border: 0;
-  border-radius: 20px;
+  border-radius: 15px;
   text-align: left;
   cursor: pointer;
 }
@@ -295,7 +295,7 @@
   }
   .figure {
     padding: 12px 14px;
-    border-radius: 22px;
+    border-radius: 16px;
   }
   .figure b {
     font-size: 21px;

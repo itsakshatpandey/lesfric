@@ -48,7 +48,7 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   padding: 8px 14px 8px 72px;
-  background: var(--surface);
+  background: var(--solid);
   border-bottom: 1px solid var(--line);
 }
 .dayHead {
@@ -165,7 +165,7 @@
   right: 4px;
   display: grid;
   place-items: center;
-  background: rgb(43 43 43 / 0.08);
+  background: rgb(var(--shade) / 0.08);
   border: 1.5px dashed var(--ink);
   border-radius: 14px;
   font-size: 12px;

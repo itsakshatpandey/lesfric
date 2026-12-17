@@ -231,7 +231,7 @@
   right: 4px;
   display: grid;
   place-items: center;
-  background: rgb(43 43 43 / 0.08);
+  background: rgb(var(--shade) / 0.08);
   border: 1.5px dashed var(--ink);
   border-radius: 14px;
   font-size: 12px;

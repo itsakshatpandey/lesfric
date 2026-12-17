@@ -6,6 +6,12 @@
   height: 100%;
   pointer-events: none;
 }
+:global(:root[data-theme='dark']) .scene {
+  filter: brightness(0.45);
+}
+:global(:root[data-theme='dark']) .scene[data-sky='night'] {
+  filter: brightness(0.82);
+}
 .orb {
   animation: rise-orb 1400ms var(--spring) both;
 }
