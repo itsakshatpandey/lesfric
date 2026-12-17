@@ -195,7 +195,7 @@ function GoalView({ id }: { id: string }) {
         <Link className={s.back} to={parent ? `/goals/${parent.id}` : '/goals'} aria-label="Up">
           <ArrowLeft size={18} />
         </Link>
-        <Link to="/goals">Goals</Link>
+        <Link to="/goals">Commit</Link>
         {goal.path?.map((step) => (
           <Fragment key={step.id}>
             <span>/</span>

@@ -73,6 +73,7 @@
 .actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .columns {
@@ -234,8 +235,29 @@
   .progress {
     flex-direction: column;
     align-items: flex-start;
+    gap: 22px;
+    padding: 22px 20px 24px;
+    border-radius: 28px;
   }
   .progressStats {
     width: 100%;
+    gap: 12px;
+  }
+  .progressStats div {
+    padding-left: 12px;
+  }
+  .progressStats b {
+    font-size: 24px;
+  }
+  .readout {
+    padding: 6px 16px;
+  }
+  .panel {
+    padding: 18px 16px;
+  }
+}
+@media (max-width: 360px) {
+  .progressStats span {
+    font-size: 11.5px;
   }
 }

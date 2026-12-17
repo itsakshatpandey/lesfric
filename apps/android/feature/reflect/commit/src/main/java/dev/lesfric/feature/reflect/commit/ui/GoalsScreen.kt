@@ -68,7 +68,7 @@ internal fun GoalsScreen(repo: CommitRepository, today: String, onOpen: (String)
             OverflowMenu("Account", listOf(Action("Sign out", run = onSignOut)))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Goals", style = Type.title, modifier = Modifier.weight(1f))
+            Text("Commit", style = Type.title, modifier = Modifier.weight(1f))
             LButton("+  New goal", { sheet = GoalsSheet.Form(null, null) }, variant = Variant.Primary)
         }
         if (all.isNotEmpty()) Overview(repo, all)

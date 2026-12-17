@@ -192,6 +192,17 @@ select.input {
   gap: 18px;
   padding: 14px 24px 24px;
 }
+@media (max-width: 480px) {
+  .dialog {
+    border-radius: 26px;
+  }
+  .dialogHead {
+    padding: 14px 14px 4px;
+  }
+  .dialogBody {
+    padding: 12px 18px 20px;
+  }
+}
 .actions {
   display: flex;
   justify-content: flex-end;
@@ -532,7 +543,7 @@ select.input {
 .calendar {
   position: fixed;
   inset: auto;
-  width: 328px;
+  width: min(328px, calc(100vw - 16px));
   margin: 0;
   padding: 16px;
   background: var(--surface);

@@ -55,7 +55,7 @@ interface Drag {
 
 type Gesture =
   | { kind: 'pan'; startX: number; startY: number; view: View }
-  | { kind: 'node'; startX: number; startY: number; node: LaidOutNode };
+  | { kind: 'node'; startX: number; startY: number; node: LaidOutNode; touch: boolean };
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 1.8;
@@ -69,6 +69,8 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const [hovered, setHovered] = useState<string | null>(null);
+  // Touch equivalent of hover: the last node tapped shows its toolbar.
+  const [selected, setSelected] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [panning, setPanning] = useState(false);
   const gesture = useRef<Gesture | null>(null);
@@ -151,10 +153,18 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
     if (target.closest('button')) return;
     const id = target.closest<HTMLElement>('[data-node]')?.dataset.node;
     const node = layout.nodes.find((n) => n.id === id);
-    if (node) gesture.current = { kind: 'node', startX: e.clientX, startY: e.clientY, node };
-    else if (!compact) {
+    if (node) {
+      gesture.current = {
+        kind: 'node',
+        startX: e.clientX,
+        startY: e.clientY,
+        node,
+        touch: e.pointerType !== 'mouse',
+      };
+    } else if (!compact) {
       gesture.current = { kind: 'pan', startX: e.clientX, startY: e.clientY, view };
       setPanning(true);
+      setSelected(null);
     } else return;
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -193,7 +203,9 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
       if (target) actions?.onMove(drag.node.goal, target.goal);
       setDrag(null);
     } else if (g?.kind === 'node') {
-      onOpen(g.node.goal);
+      // On touch, the first tap selects the node and the second opens it.
+      if (g.touch && selected !== g.node.id) setSelected(g.node.id);
+      else onOpen(g.node.goal);
     }
   }
 
@@ -275,6 +287,7 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
               data-name={goal.name}
               data-root={node.id === root.id || undefined}
               data-lit={lit.has(node.id) || undefined}
+              data-selected={selected === node.id || undefined}
               data-drag={dragState(node)}
               title={goal.name}
               style={{

@@ -135,7 +135,7 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
                 setIsRoot(e.target.checked);
               }}
             />
-            Also show on the Goals page
+            Also show on the Commit page
           </label>
         )}
         <WriteError
