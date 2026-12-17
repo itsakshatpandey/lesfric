@@ -1,0 +1,183 @@
+import { Check, ChevronDown, Plus, Search } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { Select, TextField } from '../../../../shared/ui/Field';
+import ui from '../../../../shared/ui/ui.module.css';
+import { useGoalOptions, useOpenTasks } from '../hooks/queries';
+import s from './entry-form.module.css';
+
+/** What the entry should be linked to: nothing, an existing task, or a task to create. */
+export type TaskChoice =
+  | { kind: 'none' }
+  | { kind: 'task'; id: string; name: string; goalName: string }
+  | { kind: 'new'; name: string; goalId: string };
+
+interface Props {
+  value: TaskChoice;
+  onChange: (value: TaskChoice) => void;
+}
+
+/** Picks the task for a time entry. Only tasks that aren't completed are offered. */
+export function TaskPicker({ value, onChange }: Props) {
+  const id = useId();
+  const tasks = useOpenTasks();
+  const goals = useGoalOptions();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+
+  function place() {
+    const box = trigger.current?.getBoundingClientRect();
+    const el = panel.current;
+    if (!box || !el) return;
+    const below = window.innerHeight - box.bottom - 14;
+    const up = below < 280 && box.top > below;
+    const height = Math.min(340, up ? box.top - 14 : below);
+    el.style.width = `${String(box.width)}px`;
+    el.style.left = `${String(box.left)}px`;
+    el.style.maxHeight = `${String(height)}px`;
+    el.style.top = up ? 'auto' : `${String(box.bottom + 6)}px`;
+    el.style.bottom = up ? `${String(window.innerHeight - box.top + 6)}px` : 'auto';
+  }
+
+  function choose(next: TaskChoice) {
+    onChange(next);
+    panel.current?.hidePopover();
+    trigger.current?.focus();
+  }
+
+  const needle = query.trim().toLowerCase();
+  const shown = (tasks.data ?? []).filter(
+    (t) =>
+      !needle || t.name.toLowerCase().includes(needle) || t.goalName.toLowerCase().includes(needle),
+  );
+  const firstGoal = goals.data?.[0];
+
+  return (
+    <>
+      <div className={ui.field}>
+        <span id={`${id}-label`}>Task</span>
+        <button
+          ref={trigger}
+          type="button"
+          className={`${ui.input ?? ''} ${ui.select ?? ''}`}
+          popoverTarget={id}
+          aria-haspopup="listbox"
+          aria-labelledby={`${id}-label ${id}-value`}
+        >
+          <span id={`${id}-value`} className={value.kind === 'none' ? ui.placeholder : s.clip}>
+            {value.kind === 'none' && 'No task'}
+            {value.kind === 'task' && value.name}
+            {value.kind === 'new' && 'New task'}
+          </span>
+          <ChevronDown size={17} />
+        </button>
+        <div
+          ref={panel}
+          id={id}
+          popover="auto"
+          className={s.picker}
+          onBeforeToggle={(e) => {
+            if (e.newState !== 'open') return;
+            setQuery('');
+            place();
+          }}
+          onToggle={(e) => {
+            if (e.newState === 'open') search.current?.focus();
+          }}
+        >
+          <label className={s.search}>
+            <Search size={16} />
+            <input
+              ref={search}
+              value={query}
+              placeholder="Search open tasks"
+              aria-label="Search open tasks"
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                // Enter picks the first match instead of submitting the entry form.
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const [first] = shown;
+                if (first) choose({ kind: 'task', ...first });
+              }}
+            />
+          </label>
+          <div className={s.choices} role="listbox" aria-label="Open tasks">
+            {!needle && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={value.kind === 'none'}
+                className={s.choice}
+                onClick={() => {
+                  choose({ kind: 'none' });
+                }}
+              >
+                <span>No task</span>
+                {value.kind === 'none' && <Check size={16} />}
+              </button>
+            )}
+            {shown.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="option"
+                aria-selected={value.kind === 'task' && value.id === t.id}
+                className={s.choice}
+                onClick={() => {
+                  choose({ kind: 'task', id: t.id, name: t.name, goalName: t.goalName });
+                }}
+              >
+                <span>
+                  {t.name}
+                  <small>{t.goalName}</small>
+                </span>
+                {value.kind === 'task' && value.id === t.id && <Check size={16} />}
+              </button>
+            ))}
+            {tasks.data && shown.length === 0 && needle && (
+              <p className={s.none}>No open task matches.</p>
+            )}
+          </div>
+          {firstGoal && (
+            <button
+              type="button"
+              className={s.create}
+              onClick={() => {
+                choose({ kind: 'new', name: query.trim(), goalId: firstGoal.id });
+              }}
+            >
+              <Plus size={16} />
+              {query.trim() ? `Create “${query.trim()}” as a new task` : 'Create a new task'}
+            </button>
+          )}
+        </div>
+      </div>
+      {value.kind === 'new' && (
+        <div className={s.newTask}>
+          <TextField
+            label="New task"
+            required
+            autoFocus
+            maxLength={200}
+            value={value.name}
+            onChange={(e) => {
+              onChange({ ...value, name: e.target.value });
+            }}
+          />
+          <Select
+            label="In goal"
+            value={value.goalId}
+            onChange={(goalId) => {
+              onChange({ ...value, goalId });
+            }}
+            options={(goals.data ?? []).map((g) => ({ value: g.id, label: g.name }))}
+          />
+        </div>
+      )}
+    </>
+  );
+}

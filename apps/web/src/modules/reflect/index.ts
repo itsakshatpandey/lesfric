@@ -1,2 +1,3 @@
 /** Reflect's public surface. Each submodule is re-exported from here as it gets a UI. */
 export * as commit from './commit';
+export * as chronicle from './chronicle';

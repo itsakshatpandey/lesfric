@@ -210,7 +210,10 @@ export function GoalsPage() {
   const counts = useMemo(
     () =>
       Object.fromEntries(
-        filters.map((f) => [f, f === 'all' ? all.length : all.filter((g) => g.status === f).length]),
+        filters.map((f) => [
+          f,
+          f === 'all' ? all.length : all.filter((g) => g.status === f).length,
+        ]),
       ),
     [all],
   );
@@ -234,7 +237,13 @@ export function GoalsPage() {
       {goals.data && all.length > 0 && <Overview goals={all} sums={sums} />}
       <div className={s.listHead}>
         <h2 className={s.subtitle}>Your goals</h2>
-        <Pills label="Filter goals" options={filters} value={filter} onChange={setFilter} counts={counts} />
+        <Pills
+          label="Filter goals"
+          options={filters}
+          value={filter}
+          onChange={setFilter}
+          counts={counts}
+        />
       </div>
       <ErrorNote error={goals.error} />
       {goals.data && shown.length === 0 ? (

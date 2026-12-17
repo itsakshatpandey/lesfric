@@ -111,12 +111,7 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
                   { value: 'interval', label: 'Every few days' },
                 ]}
               />
-              <DateField
-                label="Starting"
-                required
-                value={startsOn}
-                onChange={setStartsOn}
-              />
+              <DateField label="Starting" required value={startsOn} onChange={setStartsOn} />
             </div>
             {type === 'weekly' && (
               <div className={s.weekdays} role="group" aria-label="Weekdays">
@@ -151,11 +146,7 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
             )}
           </>
         ) : (
-          <DateField
-            label="Deadline (optional)"
-            value={deadline}
-            onChange={setDeadline}
-          />
+          <DateField label="Deadline (optional)" value={deadline} onChange={setDeadline} />
         )}
         {task && goals.data && (
           <Select
