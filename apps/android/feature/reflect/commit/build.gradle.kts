@@ -9,7 +9,8 @@ android { namespace = "dev.lesfric.feature.reflect.commit" }
 
 dependencies {
     implementation(project(":core:ui"))
-    implementation(project(":core:network"))
+    api(project(":core:network"))
+    implementation(libs.navigation.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
 }
