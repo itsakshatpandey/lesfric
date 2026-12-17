@@ -1,10 +1,14 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { CommitApi } from '../api/commit-api';
 import type { TimeStatsSource } from '../api/time-stats';
 
 export interface CommitDeps {
   api: CommitApi;
   timeStats: TimeStatsSource;
+  /** The categories a goal can be put in. They are owned by Chronicle. */
+  categories: () => Promise<{ id: string; name: string; archived: boolean }[]>;
+  /** An extra control for the row of a task that isn't finished, such as a timer button. */
+  taskAction?: (task: { id: string; name: string }) => ReactNode;
   /** The user's timezone, which decides what "today" is. */
   timezone: string;
 }

@@ -103,7 +103,7 @@ export function DonutChart({ slices }: { slices: TimeSlice[] }) {
   const sorted = [...slices].filter((x) => x.minutes > 0).sort((a, b) => b.minutes - a.minutes);
   const shown = sorted.slice(0, COLORS.length).map((x, i) => ({ ...x, color: COLORS[i] ?? OTHER }));
   const rest = sorted.slice(COLORS.length).reduce((sum, x) => sum + x.minutes, 0);
-  if (rest > 0) shown.push({ name: 'Other', minutes: rest, color: OTHER });
+  if (rest > 0) shown.push({ id: 'other', name: 'Other', minutes: rest, color: OTHER });
   const total = shown.reduce((sum, x) => sum + x.minutes, 0);
   if (total === 0) return <ChartEmpty>No time logged in this period.</ChartEmpty>;
 
@@ -113,12 +113,12 @@ export function DonutChart({ slices }: { slices: TimeSlice[] }) {
       <svg viewBox="0 0 116 116" role="img" aria-label="Share of time spent">
         {shown.map((slice, i) => (
           <path
-            key={slice.name}
+            key={slice.id}
             d={arc((starts[i] ?? 0) / total, ((starts[i] ?? 0) + slice.minutes) / total)}
             fill={slice.color}
-            opacity={active && active !== slice.name ? 0.35 : 1}
+            opacity={active && active !== slice.id ? 0.35 : 1}
             onPointerEnter={() => {
-              setActive(slice.name);
+              setActive(slice.id);
             }}
             onPointerLeave={() => {
               setActive(null);
@@ -126,16 +126,16 @@ export function DonutChart({ slices }: { slices: TimeSlice[] }) {
           />
         ))}
         <text className={s.total} x="58" y="63" textAnchor="middle">
-          {hours(shown.find((x) => x.name === active)?.minutes ?? total)}
+          {hours(shown.find((x) => x.id === active)?.minutes ?? total)}
         </text>
       </svg>
       <ul className={s.legend}>
         {shown.map((slice) => (
           <li
-            key={slice.name}
-            data-dim={(active && active !== slice.name) || undefined}
+            key={slice.id}
+            data-dim={(active && active !== slice.id) || undefined}
             onPointerEnter={() => {
-              setActive(slice.name);
+              setActive(slice.id);
             }}
             onPointerLeave={() => {
               setActive(null);

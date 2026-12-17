@@ -20,6 +20,7 @@ import {
   useToggleCompletion,
   useUpdateTask,
 } from '../hooks/queries';
+import { useCommitDeps } from '../hooks/commit-context';
 import { TaskFormDialog } from './TaskFormDialog';
 import s from './tasks.module.css';
 
@@ -63,6 +64,7 @@ function Row({
   onFinish: (id: string) => void;
 }) {
   const today = useToday();
+  const { taskAction } = useCommitDeps();
   const update = useUpdateTask();
   const toggle = useToggleCompletion();
   const convert = useConvertTaskToGoal();
@@ -155,7 +157,10 @@ function Row({
         {error && <ErrorNote error={error} />}
       </div>
       {recurring ? <History task={task} /> : <span />}
-      <Menu label={`Actions for ${task.name}`} items={items} />
+      <span className={s.rowActions}>
+        {task.status !== 'completed' && task.status !== 'cancelled' && taskAction?.(task)}
+        <Menu label={`Actions for ${task.name}`} items={items} />
+      </span>
     </li>
   );
 }

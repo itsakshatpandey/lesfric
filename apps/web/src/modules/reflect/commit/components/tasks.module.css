@@ -163,3 +163,8 @@
     grid-template-columns: 38px minmax(0, 1fr) auto;
   }
 }
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

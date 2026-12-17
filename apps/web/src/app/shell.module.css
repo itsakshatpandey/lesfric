@@ -108,6 +108,12 @@
   gap: 14px;
   height: 100%;
 }
+@media (max-width: 1040px) {
+  .brand,
+  .soon {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
   .soon,
   .brand {

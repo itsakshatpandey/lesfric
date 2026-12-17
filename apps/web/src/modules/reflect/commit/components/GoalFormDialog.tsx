@@ -4,7 +4,7 @@ import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Goal, GoalStatus, PatchGoalRequest } from '../api/commit-api';
-import { useCreateGoal, useUpdateGoal } from '../hooks/queries';
+import { useCategories, useCreateGoal, useGoal, useUpdateGoal } from '../hooks/queries';
 import { WriteError } from './DeadlineConflict';
 import s from './forms.module.css';
 
@@ -25,6 +25,11 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
   const [mode, setMode] = useState(goal?.autoPauseMode ?? 'inherit');
   const [days, setDays] = useState(String(goal?.autoPauseAfterDays ?? 10));
   const nested = goal ? goal.parentGoalId !== null : parent !== null;
+  const categories = useCategories();
+  const parentId = goal ? goal.parentGoalId : (parent?.id ?? null);
+  const parentGoal = useGoal(parentId);
+  const inheritedId = parentGoal.data?.categoryId ?? null;
+  const [categoryId, setCategoryId] = useState(goal?.categoryId ?? '');
   const [isRoot, setIsRoot] = useState(goal?.isRoot ?? false);
 
   function fields() {
@@ -43,11 +48,16 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
       const patch: PatchGoalRequest = {
         ...fields(),
         ...(status !== goal.status && { status }),
+        ...((categoryId || null) !== goal.categoryId && { categoryId: categoryId || null }),
       };
       update.mutate({ id: goal.id, patch, clamp }, { onSuccess: onClose });
     } else {
       create.mutate(
-        { ...fields(), ...(parent && { parentGoalId: parent.id }) },
+        {
+          ...fields(),
+          ...(parent && { parentGoalId: parent.id }),
+          ...(categoryId && !inheritedId && { categoryId }),
+        },
         { onSuccess: onClose },
       );
     }
@@ -122,6 +132,24 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
             />
           )}
         </div>
+        {inheritedId ? (
+          <p className={s.inherited}>
+            Category: <b>{categories.data?.find((c) => c.id === inheritedId)?.name ?? '…'}</b>, from{' '}
+            {parentGoal.data?.name}
+          </p>
+        ) : (
+          <Select
+            label="Category (shared with its sub-goals)"
+            value={categoryId}
+            onChange={setCategoryId}
+            options={[
+              { value: '', label: 'No category' },
+              ...(categories.data ?? [])
+                .filter((c) => !c.archived || c.id === categoryId)
+                .map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+        )}
         {nested && (
           <label className={s.check}>
             <input

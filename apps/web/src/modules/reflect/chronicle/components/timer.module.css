@@ -1,0 +1,121 @@
+.idle,
+.running {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 44px;
+  background: var(--surface);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow);
+}
+.idle {
+  gap: 9px;
+  padding: 0 18px;
+  border: 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 340ms var(--spring);
+}
+.idle:hover {
+  transform: translateY(-2px);
+}
+.idle:active {
+  transform: scale(0.94);
+}
+.running {
+  gap: 6px;
+  padding: 0 5px 0 6px;
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--shadow-lift);
+  animation: rise 420ms var(--ease) both;
+}
+.what {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px 0 10px;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.what b {
+  font-size: 15px;
+  font-weight: 600;
+  min-width: 58px;
+  text-align: left;
+}
+.what span {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  opacity: 0.7;
+}
+.stop {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  background: #fff;
+  color: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 300ms var(--spring);
+}
+.stop:hover {
+  transform: scale(1.12);
+}
+.stop:active {
+  transform: scale(0.85);
+}
+.play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: var(--raised);
+  color: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    background var(--fast),
+    color var(--fast),
+    transform 300ms var(--spring);
+}
+.play:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--on-ink);
+  transform: scale(1.1);
+}
+.play:active:not(:disabled) {
+  transform: scale(0.85);
+}
+.play[data-active] {
+  background: var(--ink);
+  color: var(--on-ink);
+  cursor: default;
+}
+@media (max-width: 520px) {
+  .idle {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .idle span,
+  .what span {
+    display: none;
+  }
+  .what {
+    padding: 0 2px 0 6px;
+    gap: 0;
+  }
+}
