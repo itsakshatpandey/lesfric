@@ -145,3 +145,28 @@ export const EntryListQuerySchema = z
 export type EntryListQuery = z.infer<typeof EntryListQuerySchema>;
 
 export const EntryIdParamsSchema = z.object({ id: IdSchema });
+
+// Overlaps
+
+export const ResolveOverlapsResponseSchema = z.object({
+  /** Pass to `POST /overlap-undos/:id` within an hour. `null` if nothing overlapped. */
+  undoId: IdSchema.nullable(),
+  trimmed: z.number(),
+  split: z.number(),
+  deleted: z.number(),
+});
+export type ResolveOverlapsResponse = z.infer<typeof ResolveOverlapsResponseSchema>;
+
+// Statistics
+
+export const StatsQuerySchema = z.strictObject({
+  range: z.enum(['week', 'month', 'year']).default('month'),
+});
+export type StatsQuery = z.infer<typeof StatsQuerySchema>;
+
+export const GoalStatsResponseSchema = z.object({
+  totalMinutes: z.number(),
+  series: z.array(z.object({ label: z.string(), minutes: z.number() })),
+  breakdown: z.array(z.object({ id: IdSchema, name: z.string(), minutes: z.number() })),
+});
+export type GoalStatsResponse = z.infer<typeof GoalStatsResponseSchema>;

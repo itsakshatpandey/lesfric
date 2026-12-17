@@ -8,7 +8,13 @@ import type { CategoryPort, CommitApi, TimeTrackingPort } from '../commit/index.
 import { CategoryController } from './controllers/category.controller.js';
 import { EntryController } from './controllers/entry.controller.js';
 import { createCategoryModel } from './models/category.model.js';
+import { InsightController } from './controllers/insight.controller.js';
+import { createOverlapUndoModel } from './models/overlap-undo.model.js';
 import { createTimeEntryModel } from './models/time-entry.model.js';
+import { MongoOverlapUndoRepository } from './repositories/mongo/mongo-overlap-undo.repository.js';
+import type { OverlapUndoRepository } from './repositories/overlap-undo.repository.js';
+import { OverlapService } from './services/overlap.service.js';
+import { StatsService } from './services/stats.service.js';
 import type { CategoryRepository } from './repositories/category.repository.js';
 import type { EntryRepository } from './repositories/entry.repository.js';
 import { MongoCategoryRepository } from './repositories/mongo/mongo-category.repository.js';
@@ -24,6 +30,7 @@ import { EntryService } from './services/entry.service.js';
 export interface ChronicleStore {
   categories: CategoryRepository;
   entries: EntryRepository;
+  undos: OverlapUndoRepository;
   ports: { categories: CategoryPort; timeTracking: TimeTrackingPort };
 }
 
@@ -31,13 +38,16 @@ export async function createChronicleStore(conn: Connection): Promise<ChronicleS
   const categoryModel = createCategoryModel(conn);
   const entryModel = createTimeEntryModel(conn);
   // Also creates the collections, which has to happen before the first transaction uses them.
-  await Promise.all([categoryModel.init(), entryModel.init()]);
+  const undoModel = createOverlapUndoModel(conn);
+  await Promise.all([categoryModel.init(), entryModel.init(), undoModel.init()]);
+  const undos = new MongoOverlapUndoRepository(undoModel);
 
   const categories = new MongoCategoryRepository(categoryModel);
   const entries = new MongoEntryRepository(entryModel);
   return {
     categories,
     entries,
+    undos,
     ports: {
       categories: {
         async assertUsable(userId, categoryId, tx) {
@@ -75,6 +85,10 @@ export function createChronicleModule({ store, commit, uow, ids, clock }: Chroni
     router: createChronicleRouter({
       categories: new CategoryController(categories),
       entries: new EntryController(entries),
+      insights: new InsightController(
+        new OverlapService(store.entries, store.undos, commit, uow, ids, clock),
+        new StatsService(store.entries, commit, clock),
+      ),
     }),
   };
 }
