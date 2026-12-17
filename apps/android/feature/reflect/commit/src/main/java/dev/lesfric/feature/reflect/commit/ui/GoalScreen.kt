@@ -1,6 +1,10 @@
 package dev.lesfric.feature.reflect.commit.ui
 
-import androidx.compose.foundation.border
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.draw.clip
+import dev.lesfric.core.ui.Ring
+import dev.lesfric.core.ui.card
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +38,6 @@ import dev.lesfric.core.ui.StatusLabel
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
-import dev.lesfric.core.ui.hairline
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import dev.lesfric.feature.reflect.commit.domain.Goal
@@ -63,8 +66,8 @@ internal fun GoalScreen(
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         val goal = goalLoad.data
-        Row(Modifier.fillMaxWidth().hairline().padding(start = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap("←", "Back", onBack)
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTap(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Text(
                 (listOf("goals") + goal?.path.orEmpty().map { it.name }).joinToString("  /  "),
                 style = Type.label.copy(color = Tokens.text2),
@@ -108,6 +111,7 @@ internal fun GoalScreen(
                 LButton("Edit", { sheet = GoalSheet.Edit }, Modifier.weight(1f))
             }
             WriteError(error)
+            Progress(tree.data)
             Readout(goal, tree.data, today)
             Box(Modifier.height(6.dp))
             tree.data?.let { TaskList(repo, id, it.tasks, today) }
@@ -119,7 +123,7 @@ internal fun GoalScreen(
             tree.data?.let { root ->
                 // Re-keyed on resize, so it fits itself to the new height.
                 key(expanded) {
-                    Box(Modifier.fillMaxWidth().height(if (expanded) 420.dp else 210.dp).border(1.dp, Tokens.line, Shape)) {
+                    Box(Modifier.fillMaxWidth().height(if (expanded) 420.dp else 210.dp).card().clip(Shape)) {
                         TreeCanvas(root, emptySet(), onOpen = { if (it.id != id) onOpenGoal(it.id) }, onActions = null, onMove = null)
                     }
                 }
@@ -141,20 +145,35 @@ internal fun GoalScreen(
 }
 
 @Composable
+private fun Progress(tree: GoalTree?) {
+    val sum = tree?.let(::summarise) ?: return
+    Row(
+        Modifier.fillMaxWidth().card(Tokens.signal).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Ring(if (sum.countable > 0) sum.done.toFloat() / sum.countable else 0f, size = 116.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("${sum.done}/${sum.countable}", style = Type.title.copy(color = Tokens.onSignal))
+            Text("tasks done, sub-goals included", style = Type.bodySmall.copy(color = Tokens.onSignal.copy(alpha = 0.6f)))
+        }
+    }
+}
+
+@Composable
 private fun Readout(goal: Goal, tree: GoalTree?, today: String) {
     val sum = tree?.let(::summarise)
     val due = goal.effectiveDeadline
     val pause = goal.effectiveAutoPause
     val rows = listOfNotNull(
         "Deadline" to (due?.let { "${Dates.short(it, today)} · ${Dates.dueIn(it, today)}" + (goal.deadlineInheritedFrom?.let { from -> " · from ${from.name}" } ?: "") } ?: "none"),
-        sum?.let { "Tasks done" to "${it.done} / ${it.countable}" },
-        sum?.let { "Sub-goals" to "${it.subgoals}" },
+                sum?.let { "Sub-goals" to "${it.subgoals}" },
         goal.lastActivityAt?.let { "Last activity" to Dates.ago(it) },
         pause?.let { "Auto-pause" to if (it.enabled) "after ${it.afterDays} idle days" else "off" },
     )
-    Column {
+    Column(Modifier.fillMaxWidth().card().padding(horizontal = 20.dp, vertical = 6.dp)) {
         for ((label, value) in rows) {
-            Row(Modifier.fillMaxWidth().hairline().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label(label, Modifier.weight(0.42f))
                 Text(value, style = Type.mono.copy(color = Tokens.text), modifier = Modifier.weight(0.58f))
             }

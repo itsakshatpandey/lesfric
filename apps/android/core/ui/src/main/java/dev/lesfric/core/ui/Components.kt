@@ -1,5 +1,28 @@
 package dev.lesfric.core.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +65,40 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 val Shape = RoundedCornerShape(Tokens.radius)
+val Pill = RoundedCornerShape(percent = 50)
+
+/** A white rounded card with a soft shadow: the basic container everywhere. */
+fun Modifier.card(color: Color = Tokens.surface, shape: androidx.compose.ui.graphics.Shape = Shape): Modifier =
+    shadow(10.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x22000000)).background(color, shape)
+
+/** Shrinks a little while pressed and springs back on release. */
+@Composable
+fun Modifier.bouncy(source: InteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium), label = "press")
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/** A progress ring that fills up from empty, with the percentage counting alongside. */
+@Composable
+fun Ring(value: Float, modifier: Modifier = Modifier, size: Dp = 132.dp) {
+    var target by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(value) { target = value }
+    val shown by animateFloatAsState(target, tween(1100, easing = FastOutSlowInEasing), label = "ring")
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val w = 12.dp.toPx()
+            val at = Offset(w / 2, w / 2)
+            val box = Size(this.size.width - w, this.size.height - w)
+            drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, at, box, style = Stroke(w))
+            if (shown > 0f) drawArc(Color.White, -90f, 360f * shown, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
+        }
+        Text("${(shown * 100).roundToInt()}%", style = Type.title.copy(color = Color.White, fontSize = 26.sp))
+    }
+}
 
 enum class Variant { Default, Primary, Danger, Ghost }
 
@@ -54,37 +111,39 @@ fun LButton(
     enabled: Boolean = true,
     leading: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val (container, content, border) = when (variant) {
-        Variant.Primary -> Triple(Tokens.signal, Tokens.onSignal, Tokens.signal)
-        Variant.Danger -> Triple(Color.Transparent, Tokens.danger, Tokens.lineStrong)
-        Variant.Ghost -> Triple(Color.Transparent, Tokens.text2, Color.Transparent)
-        Variant.Default -> Triple(Color.Transparent, Tokens.text, Tokens.lineStrong)
+    val (container, content) = when (variant) {
+        Variant.Primary -> Tokens.signal to Tokens.onSignal
+        Variant.Danger -> Tokens.danger to Color.White
+        Variant.Ghost -> Color.Transparent to Tokens.text2
+        Variant.Default -> Tokens.surface to Tokens.text
     }
+    val source = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 44.dp),
-        shape = Shape,
-        border = BorderStroke(1.dp, border),
-        contentPadding = PaddingValues(horizontal = 14.dp),
+        interactionSource = source,
+        modifier = modifier.bouncy(source).defaultMinSize(minHeight = 48.dp),
+        shape = Pill,
+        border = if (variant == Variant.Default) BorderStroke(1.dp, Tokens.line) else null,
+        contentPadding = PaddingValues(horizontal = 18.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = container,
             contentColor = content,
             disabledContainerColor = container.copy(alpha = container.alpha * 0.4f),
-            disabledContentColor = content.copy(alpha = 0.4f),
+            disabledContentColor = content.copy(alpha = 0.55f),
         ),
     ) {
         if (leading != null) {
             leading()
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = Type.body.copy(fontWeight = if (variant == Variant.Primary) Type.heading.fontWeight else Type.name.fontWeight, color = content))
+        Text(text, style = Type.body.copy(fontWeight = Type.heading.fontWeight, color = content))
     }
 }
 
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier, color: Color = Tokens.text3) {
-    Text(text.uppercase(), style = Type.label.copy(color = color), modifier = modifier)
+    Text(text, style = Type.label.copy(color = color), modifier = modifier)
 }
 
 @Composable
@@ -100,7 +159,7 @@ fun LTextField(
     placeholder: String? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label(label)
+        Label(label, color = Tokens.text)
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -108,16 +167,16 @@ fun LTextField(
             singleLine = singleLine,
             minLines = minLines,
             textStyle = Type.body,
-            shape = Shape,
+            shape = if (singleLine) Pill else Shape,
             placeholder = placeholder?.let { { Text(it, style = Type.body.copy(color = Tokens.text3)) } },
             visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Tokens.signal,
-                unfocusedBorderColor = Tokens.lineStrong,
+                unfocusedBorderColor = Tokens.line,
                 cursorColor = Tokens.signal,
-                focusedContainerColor = Tokens.bg,
-                unfocusedContainerColor = Tokens.bg,
+                focusedContainerColor = Tokens.surface,
+                unfocusedContainerColor = Tokens.surface,
             ),
         )
     }
@@ -126,9 +185,13 @@ fun LTextField(
 /** A small coloured dot plus the status in mono, e.g. "● paused". */
 @Composable
 fun StatusLabel(status: String, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    Row(
+        modifier.background(Tokens.raised, Pill).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
         StatusDot(status)
-        Text(status.replace('_', ' '), style = Type.mono.copy(fontSize = Type.label.fontSize))
+        Text(status.replace('_', ' '), style = Type.label.copy(fontSize = 11.5.sp, color = Tokens.text))
     }
 }
 
@@ -177,17 +240,24 @@ fun Modifier.dotGrid(spacing: Float, offset: Offset = Offset.Zero, color: Color 
 
 @Composable
 fun Tabs(options: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, counts: Map<String, Int> = emptyMap()) {
-    Row(modifier.fillMaxWidth().hairline().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         options.forEach { option ->
             val on = option == selected
-            Column(
-                Modifier.width(IntrinsicSize.Max).clickable { onSelect(option) }.semantics { contentDescription = "Show $option" },
+            val fill by animateColorAsState(if (on) Tokens.signal else Tokens.surface, tween(260), label = "pill")
+            val ink by animateColorAsState(if (on) Tokens.onSignal else Tokens.text, tween(260), label = "pillText")
+            val source = remember { MutableInteractionSource() }
+            Row(
+                Modifier.bouncy(source).background(fill, Pill)
+                    .clickable(source, indication = null) { onSelect(option) }
+                    .semantics { contentDescription = "Show $option" }
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(option.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = if (on) Tokens.text else Tokens.text2))
-                    counts[option]?.let { Text(" $it", style = Type.label) }
-                }
-                Box(Modifier.height(1.dp).fillMaxWidth().background(if (on) Tokens.signal else Color.Transparent))
+                Text(option.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight))
+                counts[option]?.let { Text("  $it", style = Type.label.copy(color = ink.copy(alpha = 0.6f))) }
             }
         }
     }

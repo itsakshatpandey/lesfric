@@ -1,5 +1,17 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.lesfric.core.ui.bouncy
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,11 +106,14 @@ internal fun WriteError(error: Throwable?, onClamp: (() -> Unit)? = null) {
 }
 
 @Composable
-internal fun IconTap(glyph: String, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun IconTap(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = true) {
+    val source = remember { MutableInteractionSource() }
     Box(
-        modifier.size(44.dp).clickable(onClick = onClick).semantics { contentDescription = description },
+        modifier.size(48.dp).bouncy(source).padding(3.dp)
+            .background(if (filled) Tokens.raised else Color.Transparent, CircleShape)
+            .clickable(source, indication = null, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Text(glyph, style = Type.heading.copy(color = Tokens.text2)) }
+    ) { Icon(icon, null, Modifier.size(22.dp), tint = Tokens.text) }
 }
 
 internal class Action(val label: String, val danger: Boolean = false, val run: () -> Unit)
@@ -107,7 +122,7 @@ internal class Action(val label: String, val danger: Boolean = false, val run: (
 internal fun OverflowMenu(description: String, actions: List<Action>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconTap("⋯", description, { open = true })
+        IconTap(Icons.Rounded.MoreVert, description, { open = true })
         DropdownMenu(open, { open = false }, shape = Shape, containerColor = Tokens.raised) {
             actions.forEach { action ->
                 DropdownMenuItem(
@@ -135,7 +150,7 @@ internal fun Choice(label: String, options: List<Pair<String, String>>, selected
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(options.first { it.first == selected }.second, style = Type.body, modifier = Modifier.weight(1f))
-                Text("▾", style = Type.body.copy(color = Tokens.text3))
+                Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Tokens.text2)
             }
             DropdownMenu(open, { open = false }, shape = Shape, containerColor = Tokens.raised) {
                 options.forEach { (value, text) ->
@@ -161,7 +176,7 @@ internal fun DateField(label: String, value: String?, onChange: (String?) -> Uni
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(value ?: "No date", style = Type.mono.copy(color = if (value == null) Tokens.text3 else Tokens.text), modifier = Modifier.weight(1f))
-            if (value != null) IconTap("×", "Clear date", { onChange(null) })
+            if (value != null) IconTap(Icons.Rounded.Close, "Clear date", { onChange(null) }, filled = false)
         }
     }
     if (open) {

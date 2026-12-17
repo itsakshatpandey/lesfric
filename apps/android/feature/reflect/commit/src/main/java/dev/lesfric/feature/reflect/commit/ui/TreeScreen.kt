@@ -1,8 +1,17 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import dev.lesfric.core.ui.card
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,7 +70,6 @@ import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.dotGrid
-import dev.lesfric.core.ui.hairline
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.commit.domain.GoalTree
 import dev.lesfric.feature.reflect.commit.domain.Point
@@ -112,8 +120,8 @@ internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, 
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().hairline().padding(start = 6.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap("←", "Back", onBack)
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTap(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Label("Tree", Modifier.padding(start = 4.dp, end = 12.dp))
             Text(tree.data?.name.orEmpty(), style = Type.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -356,25 +364,32 @@ private fun NodeCard(
     onActions: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    val border = when {
-        targeted || isRoot -> Tokens.signal
-        else -> Tokens.lineStrong
-    }
+    val border = if (targeted) Tokens.signal else Color.Transparent
+    val ink = if (isRoot) Tokens.onSignal else Tokens.text
+    val pop by animateFloatAsState(if (targeted) 1.08f else 1f, spring(dampingRatio = 0.4f), label = "target")
     Row(
         modifier
-            .graphicsLayer { alpha = if (dragging) 0.35f else 1f }
-            .background(if (targeted) Tokens.raised else Tokens.surface, Shape)
-            .border(if (targeted) 2.dp else 1.dp, border, Shape)
+            .graphicsLayer {
+                alpha = if (dragging) 0.35f else 1f
+                scaleX = pop
+                scaleY = pop
+            }
+            .card(if (isRoot) Tokens.signal else if (targeted) Tokens.line else Tokens.surface)
+            .border(2.dp, border, Shape)
             .semantics { contentDescription = "Goal ${node.name}" },
     ) {
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 11.dp, top = 9.dp, bottom = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(node.name, style = Type.bodySmall.copy(color = Tokens.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(node.name, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusDot(node.status, 6.dp)
+                if (isRoot) Box(Modifier.size(6.dp).background(ink, CircleShape)) else StatusDot(node.status, 6.dp)
                 val detail = if (hidden > 0) "+$hidden hidden" else plural(node.tasks.size, "task")
-                Text(detail, style = Type.label.copy(color = Tokens.text2), maxLines = 1)
+                Text(detail, style = Type.label.copy(fontSize = 11.5.sp, color = if (isRoot) ink.copy(alpha = 0.6f) else Tokens.text2), maxLines = 1)
             }
         }
-        if (onActions != null) IconTap("⋯", "Actions for ${node.name}", onActions)
+        if (onActions != null) {
+            Box(Modifier.padding(top = 4.dp, end = 4.dp).background(Tokens.raised, CircleShape)) {
+                IconTap(Icons.Rounded.MoreVert, "Actions for ${node.name}", onActions, Modifier.size(38.dp), filled = false)
+            }
+        }
     }
 }

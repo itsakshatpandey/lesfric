@@ -1,6 +1,18 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.lesfric.core.ui.card
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +49,6 @@ import dev.lesfric.core.ui.StatusLabel
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
-import dev.lesfric.core.ui.hairline
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.commit.domain.Task
 import kotlinx.coroutines.launch
@@ -96,12 +107,14 @@ internal fun TaskList(repo: CommitRepository, goalId: String, tasks: List<Task>,
     }
     WriteError(error)
     if (tasks.isEmpty()) Text("No tasks on this goal yet.", style = Type.bodySmall)
-    Column {
-        for (task in tasks) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (task in tasks) key(task.id) {
             val recurring = task.kind == "recurring"
             val done = if (recurring) task.isDoneToday == true else task.status == "completed"
             val canToggle = task.status != "cancelled" && (!recurring || done || (task.status == "started" && task.isScheduledToday == true))
-            Row(Modifier.fillMaxWidth().hairline().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tick by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow), label = "tick")
+            val fill by animateColorAsState(if (done) Tokens.signal else Tokens.raised, tween(200), label = "fill")
+            Row(Modifier.fillMaxWidth().card().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(44.dp)
                         .clickable(enabled = canToggle) {
@@ -114,11 +127,22 @@ internal fun TaskList(repo: CommitRepository, goalId: String, tasks: List<Task>,
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Box(
-                        Modifier.size(22.dp)
-                            .background(if (done) Tokens.signal else Tokens.bg, Shape)
-                            .border(1.dp, if (done) Tokens.signal else if (canToggle) Tokens.text3 else Tokens.line, Shape),
+                        Modifier.size(32.dp)
+                            .background(fill, CircleShape)
+                            .border(2.dp, if (done) Tokens.signal else if (canToggle) Tokens.lineStrong else Tokens.line, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { if (done) Text("✓", style = Type.bodySmall.copy(color = Tokens.onSignal)) }
+                    ) {
+                        if (done) {
+                            Icon(
+                                Icons.Rounded.Check, null,
+                                Modifier.size(20.dp).graphicsLayer {
+                                    scaleX = tick
+                                    scaleY = tick
+                                },
+                                tint = Tokens.onSignal,
+                            )
+                        }
+                    }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
