@@ -95,28 +95,25 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
             <Select
               label="Status"
               value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as GoalStatus);
-              }}
-            >
-              {statuses.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </Select>
+              onChange={setStatus}
+              options={statuses.map((v) => ({
+                value: v,
+                label: v.charAt(0).toUpperCase() + v.slice(1),
+              }))}
+            />
           )}
         </div>
         <div className={s.row}>
           <Select
             label="Auto-pause"
             value={mode}
-            onChange={(e) => {
-              setMode(e.target.value as Goal['autoPauseMode']);
-            }}
-          >
-            <option value="inherit">{nested ? 'Same as parent' : 'Not set'}</option>
-            <option value="on">When idle for…</option>
-            <option value="off">Never</option>
-          </Select>
+            onChange={setMode}
+            options={[
+              { value: 'inherit', label: nested ? 'Same as parent' : 'Not set' },
+              { value: 'on', label: 'When idle for…' },
+              { value: 'off', label: 'Never' },
+            ]}
+          />
           {mode === 'on' && (
             <TextField
               label="Days without activity"
