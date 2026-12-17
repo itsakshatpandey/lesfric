@@ -1,0 +1,142 @@
+import { sessionOf } from '../../../../../shared/db/mongo-unit-of-work.js';
+import { isDuplicateKeyError } from '../../../../../shared/db/schema-helpers.js';
+import type { Tx } from '../../../../../shared/db/unit-of-work.js';
+import { ConflictError } from '../../../../../shared/errors/app-error.js';
+import { MAX_ENTRY_MS } from '../../domain/rules.js';
+import type { NewTimeEntry, TimeEntry } from '../../domain/types.js';
+import type { TimeEntryDoc, TimeEntryModel } from '../../models/time-entry.model.js';
+import type { EntryPatch, EntryRepository } from '../entry.repository.js';
+
+function toEntry(doc: TimeEntryDoc): TimeEntry {
+  return {
+    id: doc._id,
+    userId: doc.userId,
+    title: doc.title,
+    description: doc.description,
+    start: doc.start,
+    end: doc.end,
+    taskId: doc.taskId,
+    categoryId: doc.categoryId,
+    personIds: doc.personIds ? [...doc.personIds] : null,
+    source: doc.source,
+    externalId: doc.externalId,
+    reviewState: doc.reviewState,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+/**
+ * Matches entries covering any part of [from, to). A finished entry is at most 24 h long,
+ * which bounds how far back its start can be and keeps the query on the `start` index.
+ */
+function overlapping(from: Date, to: Date | null) {
+  const before = to ? { $lt: to } : {};
+  return {
+    $or: [
+      {
+        start: { $gt: new Date(from.getTime() - MAX_ENTRY_MS - 1), ...before },
+        end: { $gt: from },
+      },
+      { end: null, ...(to && { start: { $lt: to } }) },
+    ],
+  };
+}
+
+export class MongoEntryRepository implements EntryRepository {
+  constructor(private readonly model: TimeEntryModel) {}
+
+  async findById(userId: string, id: string, tx?: Tx): Promise<TimeEntry | null> {
+    const doc = await this.model
+      .findOne({ _id: id, userId })
+      .session(sessionOf(tx) ?? null)
+      .lean<TimeEntryDoc>();
+    return doc ? toEntry(doc) : null;
+  }
+
+  async findByIds(userId: string, ids: string[], tx?: Tx): Promise<TimeEntry[]> {
+    const docs = await this.model
+      .find({ userId, _id: { $in: ids } })
+      .session(sessionOf(tx) ?? null)
+      .lean<TimeEntryDoc[]>();
+    return docs.map(toEntry);
+  }
+
+  async findRunning(userId: string, tx?: Tx): Promise<TimeEntry | null> {
+    const doc = await this.model
+      .findOne({ userId, end: null })
+      .session(sessionOf(tx) ?? null)
+      .lean<TimeEntryDoc>();
+    return doc ? toEntry(doc) : null;
+  }
+
+  async listOverlapping(userId: string, from: Date, to: Date | null, tx?: Tx) {
+    const docs = await this.model
+      .find({ userId, ...overlapping(from, to) })
+      .sort({ start: -1, _id: -1 })
+      .session(sessionOf(tx) ?? null)
+      .lean<TimeEntryDoc[]>();
+    return docs.map(toEntry);
+  }
+
+  async listForTasks(userId: string, taskIds: string[], from: Date, to: Date) {
+    if (taskIds.length === 0) return [];
+    const docs = await this.model
+      .find({ userId, taskId: { $in: taskIds }, reviewState: 'accepted', ...overlapping(from, to) })
+      .lean<TimeEntryDoc[]>();
+    return docs.map(toEntry);
+  }
+
+  async create(entry: NewTimeEntry, tx?: Tx): Promise<TimeEntry> {
+    const { id, ...fields } = entry;
+    try {
+      const [doc] = await this.model.create([{ _id: id, ...fields }], { session: sessionOf(tx) });
+      if (!doc) throw new Error('Time entry was not created');
+      return toEntry(doc.toObject());
+    } catch (err) {
+      if (isDuplicateKeyError(err) && entry.end === null) {
+        throw new ConflictError('TIMER_RUNNING', 'A timer is already running');
+      }
+      throw err;
+    }
+  }
+
+  async update(userId: string, id: string, patch: EntryPatch, tx?: Tx): Promise<TimeEntry | null> {
+    const doc = await this.model
+      .findOneAndUpdate({ _id: id, userId }, { $set: patch }, { returnDocument: 'after' })
+      .session(sessionOf(tx) ?? null)
+      .lean<TimeEntryDoc>();
+    return doc ? toEntry(doc) : null;
+  }
+
+  async delete(userId: string, id: string, tx?: Tx): Promise<boolean> {
+    const res = await this.model.deleteOne({ _id: id, userId }, { session: sessionOf(tx) });
+    return res.deletedCount === 1;
+  }
+
+  async detachTask(
+    userId: string,
+    task: { id: string; name: string; categoryId: string | null },
+    tx: Tx,
+  ): Promise<void> {
+    const session = sessionOf(tx);
+    await this.model.updateMany(
+      { userId, taskId: task.id, title: null },
+      { $set: { title: task.name } },
+      { session },
+    );
+    await this.model.updateMany(
+      { userId, taskId: task.id },
+      { $set: { taskId: null, categoryId: task.categoryId } },
+      { session },
+    );
+  }
+
+  async clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {
+    await this.model.updateMany(
+      { userId, categoryId },
+      { $set: { categoryId: null } },
+      { session: sessionOf(tx) },
+    );
+  }
+}

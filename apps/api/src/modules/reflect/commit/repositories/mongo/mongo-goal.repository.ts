@@ -41,6 +41,30 @@ export class MongoGoalRepository implements GoalRepository {
     return doc ? toGoal(doc) : null;
   }
 
+  async findByIds(userId: string, ids: string[], tx?: Tx): Promise<Goal[]> {
+    const docs = await this.model
+      .find({ userId, _id: { $in: ids } })
+      .session(sessionOf(tx) ?? null)
+      .lean<GoalDoc[]>();
+    return docs.map(toGoal);
+  }
+
+  async setSubtreeCategory(userId: string, rootId: string, categoryId: string | null, tx: Tx) {
+    await this.model.updateMany(
+      { userId, $or: [{ _id: rootId }, { ancestors: rootId }] },
+      { $set: { categoryId } },
+      { session: sessionOf(tx) },
+    );
+  }
+
+  async clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {
+    await this.model.updateMany(
+      { userId, categoryId },
+      { $set: { categoryId: null } },
+      { session: sessionOf(tx) },
+    );
+  }
+
   async list(userId: string, filter: GoalFilter): Promise<Goal[]> {
     const docs = await this.model
       .find({

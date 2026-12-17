@@ -1,0 +1,36 @@
+import type { CategoryResponse, EntryResponse } from '@lesfric/contracts';
+import type { Category } from '../domain/types.js';
+import type { EntryView } from '../services/entry.service.js';
+
+export function toCategoryResponse(category: Category): CategoryResponse {
+  return {
+    id: category.id,
+    name: category.name,
+    color: category.color,
+    archived: category.archivedAt !== null,
+    createdAt: category.createdAt.toISOString(),
+    updatedAt: category.updatedAt.toISOString(),
+  };
+}
+
+export function toEntryResponse(view: EntryView): EntryResponse {
+  return {
+    id: view.id,
+    title: view.title,
+    description: view.description,
+    start: view.start.toISOString(),
+    end: view.end?.toISOString() ?? null,
+    task: view.task && {
+      id: view.task.id,
+      name: view.task.name,
+      goalId: view.task.goalId,
+      goalName: view.task.goalName,
+      status: view.task.status,
+    },
+    categoryId: view.categoryId,
+    source: view.source,
+    overlaps: view.overlaps,
+    createdAt: view.createdAt.toISOString(),
+    updatedAt: view.updatedAt.toISOString(),
+  };
+}

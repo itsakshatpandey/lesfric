@@ -31,6 +31,16 @@ export type GoalPatch = Partial<
  */
 export interface GoalRepository {
   findById(userId: string, id: string, tx?: Tx): Promise<Goal | null>;
+  findByIds(userId: string, ids: string[], tx?: Tx): Promise<Goal[]>;
+  /** Sets the category of a goal and of everything below it. */
+  setSubtreeCategory(
+    userId: string,
+    rootId: string,
+    categoryId: string | null,
+    tx: Tx,
+  ): Promise<void>;
+  /** Removes a category from every goal that has it. */
+  clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void>;
   list(userId: string, filter: GoalFilter): Promise<Goal[]>;
   listAll(userId: string): Promise<Goal[]>;
   findChildren(userId: string, parentId: string, tx?: Tx): Promise<Goal[]>;

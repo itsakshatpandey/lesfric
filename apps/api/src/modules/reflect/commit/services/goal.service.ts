@@ -15,6 +15,8 @@ import type { RequestContext } from '../../../../shared/http/request-context.js'
 import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import { todayIn } from '../../../../shared/time/dates.js';
+import type { CategoryPort } from '../ports/category.port.js';
+import type { TimeTrackingPort } from '../ports/time-tracking.port.js';
 import { buildTree } from '../domain/tree.js';
 import { deadlineToKeepOnReparent, exceeds, findConflicts } from '../domain/deadlines.js';
 import { goalStatusToTaskStatus } from '../domain/status.js';
@@ -37,6 +39,8 @@ export class GoalService {
     private readonly events: EventBus,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly categories: CategoryPort,
+    private readonly timeTracking: TimeTrackingPort,
   ) {}
 
   async list(ctx: RequestContext, filter: GoalListQuery): Promise<GoalView[]> {
@@ -85,6 +89,12 @@ export class GoalService {
         parent,
         tx,
       );
+      let categoryId = parent?.categoryId ?? null;
+      if (input.categoryId !== undefined && input.categoryId !== categoryId) {
+        if (categoryId !== null) throw categoryInherited();
+        categoryId = input.categoryId;
+        if (categoryId !== null) await this.categories.assertUsable(ctx.userId, categoryId, tx);
+      }
       const now = this.clock.now();
       return this.goals.create(
         {
@@ -95,7 +105,7 @@ export class GoalService {
           priority:
             input.priority ?? ((await this.goals.maxPriority(ctx.userId, parentId, tx)) ?? -1) + 1,
           isRoot: parentId === null ? true : (input.isRoot ?? false),
-          categoryId: null,
+          categoryId,
           deadline,
           status: input.status ?? 'active',
           statusChangedAt: now,
@@ -165,6 +175,20 @@ export class GoalService {
       }
 
       if (moved) await this.goals.moveSubtree(ctx.userId, id, parentId, tx);
+
+      const inherited = parent?.categoryId ?? null;
+      let categoryId = goal.categoryId;
+      if (moved && inherited !== null && inherited !== categoryId) {
+        categoryId = inherited;
+        await this.goals.setSubtreeCategory(ctx.userId, id, categoryId, tx);
+      }
+      if (input.categoryId !== undefined && input.categoryId !== categoryId) {
+        if (inherited !== null) throw categoryInherited();
+        if (input.categoryId !== null) {
+          await this.categories.assertUsable(ctx.userId, input.categoryId, tx);
+        }
+        await this.goals.setSubtreeCategory(ctx.userId, id, input.categoryId, tx);
+      }
 
       const patch: GoalPatch = {};
       if (input.name !== undefined) patch.name = input.name;
@@ -277,7 +301,21 @@ export class GoalService {
           await this.goals.moveSubtree(ctx.userId, child.id, newParentId, tx);
         }
       }
-      const taskIds = await this.tasks.findIdsByGoals(ctx.userId, goalIds, tx);
+      const doomed = await this.tasks.listByGoals(ctx.userId, goalIds, {}, tx);
+      const taskIds = doomed.map((t) => t.id);
+      if (doomed.length > 0) {
+        const owners = await this.goals.findByIds(ctx.userId, goalIds, tx);
+        const categoryOf = new Map(owners.map((g) => [g.id, g.categoryId]));
+        await this.timeTracking.detachTasks(
+          ctx.userId,
+          doomed.map((t) => ({
+            id: t.id,
+            name: t.name,
+            categoryId: categoryOf.get(t.goalId) ?? null,
+          })),
+          tx,
+        );
+      }
       await this.completions.deleteByTaskIds(ctx.userId, taskIds, tx);
       await this.tasks.deleteMany(ctx.userId, taskIds, tx);
       await this.goals.deleteMany(ctx.userId, goalIds, tx);
@@ -296,6 +334,9 @@ export class GoalService {
     return goal;
   }
 }
+
+const categoryInherited = () =>
+  new ConflictError('CATEGORY_INHERITED', 'This goal has the category of its parent goal');
 
 const rootRequired = () =>
   new ValidationError('A goal without a parent is always shown on the dashboard', {

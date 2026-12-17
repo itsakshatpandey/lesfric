@@ -21,12 +21,13 @@ import type { Clock } from '../../../../shared/time/clock.js';
 import { todayIn } from '../../../../shared/time/dates.js';
 import { findConflicts } from '../domain/deadlines.js';
 import { isScheduledOn } from '../domain/recurrence.js';
-import { checkTaskTransition, initialTaskStatus } from '../domain/status.js';
+import { checkTaskTransition, initialTaskStatus, isTaskFinished } from '../domain/status.js';
 import type { Goal, Task, TaskKind } from '../domain/types.js';
 import type { GoalView, TaskView } from '../domain/views.js';
 import type { GoalRepository } from '../repositories/goal.repository.js';
 import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
 import type { TaskPatch, TaskRepository } from '../repositories/task.repository.js';
+import type { TimeTrackingPort } from '../ports/time-tracking.port.js';
 import type { ActivityService } from './activity.service.js';
 import type { DeadlineService } from './deadline.service.js';
 import type { ViewResolver } from './view-resolver.js';
@@ -52,6 +53,7 @@ export class TaskService {
     private readonly events: EventBus,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly timeTracking: TimeTrackingPort,
   ) {}
 
   async listForGoal(ctx: RequestContext, goalId: string, query: GoalTasksQuery) {
@@ -67,6 +69,7 @@ export class TaskService {
 
   async search(ctx: RequestContext, query: TaskSearchQuery): Promise<TaskView[]> {
     let tasks = await this.tasks.listAll(ctx.userId, { kind: query.kind, status: query.status });
+    if (query.open) tasks = tasks.filter((t) => !isTaskFinished(t.status));
     const on = query.scheduledOn;
     if (on) {
       tasks = tasks.filter(
@@ -256,7 +259,13 @@ export class TaskService {
 
   async delete(ctx: RequestContext, id: string): Promise<void> {
     await this.uow.run(async (tx) => {
-      await this.load(ctx, id, tx);
+      const task = await this.load(ctx, id, tx);
+      const goal = await this.loadGoal(ctx, task.goalId, tx);
+      await this.timeTracking.detachTasks(
+        ctx.userId,
+        [{ id, name: task.name, categoryId: goal.categoryId }],
+        tx,
+      );
       await this.completions.deleteByTaskIds(ctx.userId, [id], tx);
       await this.tasks.deleteMany(ctx.userId, [id], tx);
     });
@@ -268,6 +277,7 @@ export class TaskService {
     const goal = await this.uow.run(async (tx) => {
       const task = await this.load(ctx, id, tx);
       const now = this.clock.now();
+      const parent = await this.loadGoal(ctx, task.goalId, tx);
       const created = await this.goals.create(
         {
           id: this.ids.next(),
@@ -276,7 +286,7 @@ export class TaskService {
           description: task.description,
           priority: ((await this.goals.maxPriority(ctx.userId, task.goalId, tx)) ?? -1) + 1,
           isRoot: false,
-          categoryId: null,
+          categoryId: parent.categoryId,
           deadline: task.deadline,
           status: 'active',
           statusChangedAt: now,

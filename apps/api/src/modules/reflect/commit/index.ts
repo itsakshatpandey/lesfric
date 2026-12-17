@@ -7,7 +7,10 @@ import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import type { Job } from '../../../shared/scheduler/scheduler.js';
 import type { Logger } from '../../../shared/logger.js';
 import type { Clock } from '../../../shared/time/clock.js';
-import type { CommitApi } from './commit.api.js';
+import type { CommitApi, GoalScope, TaskInfo } from './commit.api.js';
+import type { CategoryPort } from './ports/category.port.js';
+import type { DetachedTask, TimeTrackingPort } from './ports/time-tracking.port.js';
+import { PublicApiService } from './services/public-api.service.js';
 import { CompletionController } from './controllers/completion.controller.js';
 import { GoalController } from './controllers/goal.controller.js';
 import { AutoPauseJob } from './jobs/auto-pause.job.js';
@@ -26,7 +29,12 @@ import { GoalService } from './services/goal.service.js';
 import { TaskService } from './services/task.service.js';
 import { ViewResolver } from './services/view-resolver.js';
 
-export type { CommitApi };
+export type { CategoryPort, CommitApi, DetachedTask, GoalScope, TaskInfo, TimeTrackingPort };
+
+export interface CommitPorts {
+  categories: CategoryPort;
+  timeTracking: TimeTrackingPort;
+}
 
 export interface CommitDeps {
   conn: Connection;
@@ -38,15 +46,10 @@ export interface CommitDeps {
   config: Pick<Config, 'NODE_ENV' | 'AUTO_PAUSE_INTERVAL_MINUTES'>;
 }
 
-export async function createCommitModule({
-  conn,
-  uow,
-  events,
-  ids,
-  clock,
-  logger,
-  config,
-}: CommitDeps): Promise<{
+export async function createCommitModule(
+  { conn, uow, events, ids, clock, logger, config }: CommitDeps,
+  ports: CommitPorts,
+): Promise<{
   router: Router;
   api: CommitApi;
   jobs: Job[];
@@ -73,6 +76,8 @@ export async function createCommitModule({
     events,
     ids,
     clock,
+    ports.categories,
+    ports.timeTracking,
   );
 
   const activity = new ActivityService(goalRepo, taskRepo, logger);
@@ -87,6 +92,7 @@ export async function createCommitModule({
     events,
     ids,
     clock,
+    ports.timeTracking,
   );
 
   const completions = new CompletionService(taskRepo, completionRepo, activity, uow, ids, clock);
@@ -105,10 +111,7 @@ export async function createCommitModule({
       tasks: new TaskController(tasks),
       completions: new CompletionController(completions),
     }),
-    api: {
-      recordActivity: (ctx, taskId, at) =>
-        uow.run((tx) => activity.recordForTask(ctx, taskId, at, tx)),
-    },
+    api: new PublicApiService(goalRepo, taskRepo, completionRepo, activity, ids),
     jobs: [autoPause],
   };
 }

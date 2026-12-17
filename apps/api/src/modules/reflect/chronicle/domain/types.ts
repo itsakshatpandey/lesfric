@@ -1,0 +1,40 @@
+export type CategoryColor =
+  'slate' | 'blue' | 'teal' | 'green' | 'amber' | 'orange' | 'rose' | 'violet';
+
+export interface Category {
+  id: string;
+  userId: string;
+  name: string;
+  color: CategoryColor;
+  archivedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type NewCategory = Omit<Category, 'createdAt' | 'updatedAt'>;
+
+export type EntrySource = 'manual' | 'timer' | 'toggl' | 'auto';
+export type ReviewState = 'accepted' | 'proposed' | 'rejected';
+
+export interface TimeEntry {
+  id: string;
+  userId: string;
+  title: string | null;
+  description: string | null;
+  start: Date;
+  /** `null` while the timer is running. */
+  end: Date | null;
+  taskId: string | null;
+  /** Only meaningful while `taskId` is null: an entry on a task has its goal's category. */
+  categoryId: string | null;
+  /** Reserved for Connect. */
+  personIds: string[] | null;
+  source: EntrySource;
+  /** Reserved for imports: the record's id in the system it came from. */
+  externalId: string | null;
+  reviewState: ReviewState;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type NewTimeEntry = Omit<TimeEntry, 'createdAt' | 'updatedAt'>;

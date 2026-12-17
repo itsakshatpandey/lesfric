@@ -123,6 +123,8 @@ export type GoalTasksQuery = z.infer<typeof GoalTasksQuerySchema>;
 
 export const TaskSearchQuerySchema = z.strictObject({
   ...filters,
+  /** `true` leaves out completed and cancelled tasks. */
+  open: booleanQuery.optional(),
   /** Recurring tasks that are scheduled on this date. */
   scheduledOn: DateStringSchema.optional(),
 });

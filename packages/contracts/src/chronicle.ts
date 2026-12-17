@@ -1,0 +1,147 @@
+import { z } from 'zod';
+import { DateStringSchema, IdSchema, IsoDateTimeSchema } from './common.js';
+import { TaskStatusSchema } from './commit/tasks.js';
+
+// Categories
+
+export const CategoryColorSchema = z.enum([
+  'slate',
+  'blue',
+  'teal',
+  'green',
+  'amber',
+  'orange',
+  'rose',
+  'violet',
+]);
+export type CategoryColor = z.infer<typeof CategoryColorSchema>;
+
+const CategoryNameSchema = z.string().trim().min(1).max(60);
+
+export const CreateCategoryRequestSchema = z.strictObject({
+  name: CategoryNameSchema,
+  color: CategoryColorSchema,
+});
+export type CreateCategoryRequest = z.infer<typeof CreateCategoryRequestSchema>;
+
+export const PatchCategoryRequestSchema = z
+  .strictObject({ name: CategoryNameSchema, color: CategoryColorSchema, archived: z.boolean() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { error: 'at least one field is required' });
+export type PatchCategoryRequest = z.infer<typeof PatchCategoryRequestSchema>;
+
+export const CategoryResponseSchema = z.object({
+  id: IdSchema,
+  name: z.string(),
+  color: CategoryColorSchema,
+  archived: z.boolean(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type CategoryResponse = z.infer<typeof CategoryResponseSchema>;
+
+export const CategoryIdParamsSchema = z.object({ id: IdSchema });
+
+// Time entries
+
+const text = {
+  title: z
+    .string()
+    .trim()
+    .max(300)
+    .transform((v) => v || null)
+    .nullable(),
+  description: z.string().max(5000).nullable(),
+};
+
+const links = {
+  taskId: IdSchema.nullable(),
+  /** Only used while no task is linked: an entry on a task has its goal's category. */
+  categoryId: IdSchema.nullable(),
+  /** Creates a task under the goal and links the entry to it, in one step. */
+  newTask: z.strictObject({ name: z.string().trim().min(1).max(200), goalId: IdSchema }),
+  /** Marks the linked task as done in the same transaction. */
+  completeTask: z.boolean(),
+};
+
+const oneTaskSource = (v: { taskId?: string | null | undefined; newTask?: unknown }) =>
+  !(v.taskId != null && v.newTask !== undefined);
+const oneTaskSourceError = { error: 'send either taskId or newTask, not both', path: ['newTask'] };
+
+export const CreateEntryRequestSchema = z
+  .strictObject({ start: IsoDateTimeSchema, end: IsoDateTimeSchema, ...text, ...links })
+  .partial()
+  .required({ start: true, end: true })
+  .refine(oneTaskSource, oneTaskSourceError);
+export type CreateEntryRequest = z.infer<typeof CreateEntryRequestSchema>;
+
+export const PatchEntryRequestSchema = z
+  .strictObject({ start: IsoDateTimeSchema, end: IsoDateTimeSchema, ...text, ...links })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { error: 'at least one field is required' })
+  .refine(oneTaskSource, oneTaskSourceError);
+export type PatchEntryRequest = z.infer<typeof PatchEntryRequestSchema>;
+
+export const StartTimerRequestSchema = z
+  .strictObject({
+    ...text,
+    taskId: links.taskId,
+    categoryId: links.categoryId,
+    newTask: links.newTask,
+  })
+  .partial()
+  .refine(oneTaskSource, oneTaskSourceError);
+export type StartTimerRequest = z.infer<typeof StartTimerRequestSchema>;
+
+export const StopTimerRequestSchema = z
+  .strictObject({
+    /** When the work really ended. Defaults to now. */
+    at: IsoDateTimeSchema,
+    ...text,
+    ...links,
+  })
+  .partial()
+  .refine(oneTaskSource, oneTaskSourceError);
+export type StopTimerRequest = z.infer<typeof StopTimerRequestSchema>;
+
+export const EntryResponseSchema = z.object({
+  id: IdSchema,
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  start: IsoDateTimeSchema,
+  /** `null` while the timer is running. */
+  end: IsoDateTimeSchema.nullable(),
+  task: z
+    .object({
+      id: IdSchema,
+      name: z.string(),
+      goalId: IdSchema,
+      goalName: z.string(),
+      status: TaskStatusSchema,
+    })
+    .nullable(),
+  /** The category that applies: the goal's when a task is linked, the entry's own otherwise. */
+  categoryId: IdSchema.nullable(),
+  source: z.enum(['manual', 'timer', 'toggl', 'auto']),
+  /** True if another entry covers some of the same time. */
+  overlaps: z.boolean(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type EntryResponse = z.infer<typeof EntryResponseSchema>;
+
+export const TimerResponseSchema = z.object({ entry: EntryResponseSchema.nullable() });
+export type TimerResponse = z.infer<typeof TimerResponseSchema>;
+
+const MAX_RANGE_DAYS = 366;
+
+export const EntryListQuerySchema = z
+  .strictObject({ from: DateStringSchema, to: DateStringSchema })
+  .refine((q) => q.to >= q.from, { error: '`to` must not be before `from`', path: ['to'] })
+  .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 < MAX_RANGE_DAYS, {
+    error: `the range can span at most ${String(MAX_RANGE_DAYS)} days`,
+    path: ['to'],
+  });
+export type EntryListQuery = z.infer<typeof EntryListQuerySchema>;
+
+export const EntryIdParamsSchema = z.object({ id: IdSchema });

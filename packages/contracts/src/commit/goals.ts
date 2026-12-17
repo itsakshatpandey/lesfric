@@ -19,6 +19,8 @@ const fields = {
   priority: PrioritySchema,
   isRoot: z.boolean(),
   parentGoalId: IdSchema.nullable(),
+  /** A Chronicle category. It is shared by the goal's whole subtree. */
+  categoryId: IdSchema.nullable(),
   deadline: DateStringSchema.nullable(),
   status: GoalStatusSchema,
   autoPauseMode: AutoPauseModeSchema,
@@ -55,7 +57,9 @@ export const CreateGoalRequestSchema = z
   });
 export type CreateGoalRequest = z.infer<typeof CreateGoalRequestSchema>;
 
-export const ReplaceGoalRequestSchema = z.strictObject(fields).superRefine(checkAutoPause);
+export const ReplaceGoalRequestSchema = z
+  .strictObject({ ...fields, categoryId: fields.categoryId.optional() })
+  .superRefine(checkAutoPause);
 export type ReplaceGoalRequest = z.infer<typeof ReplaceGoalRequestSchema>;
 
 export const PatchGoalRequestSchema = z
