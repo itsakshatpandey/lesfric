@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { addDays, todayIn } from '../../../../shared/lib/dates';
 import type {
   CreateGoalRequest,
@@ -46,6 +46,14 @@ export function useTree(id: string | null) {
     queryKey: keys.tree(id ?? ''),
     queryFn: () => api.getTree(id ?? ''),
     enabled: id !== null,
+  });
+}
+
+/** Several trees at once, sharing the cache with `useTree`. */
+export function useTrees(ids: string[]) {
+  const { api } = useCommitDeps();
+  return useQueries({
+    queries: ids.map((id) => ({ queryKey: keys.tree(id), queryFn: () => api.getTree(id) })),
   });
 }
 

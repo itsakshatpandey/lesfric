@@ -4,25 +4,54 @@ import { useAuth, useUser } from '../modules/identity';
 import { Button } from '../shared/ui/Button';
 import s from './shell.module.css';
 
+function greeting(hour: number) {
+  if (hour < 5) return 'Up late';
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+}
+
 export function Shell() {
   const user = useUser();
   const { logout } = useAuth();
   return (
     <div className={s.shell}>
       <header className={s.bar}>
-        <span className={s.brand}>LESFRIC</span>
-        <span className={s.where}>
-          <span className="label">Reflect /</span>
-          <NavLink to="/goals" className={s.nav ?? ''}>
-            Commit
+        <div className={s.me}>
+          <span className={s.avatar} aria-hidden="true">
+            {initials(user.displayName)}
+          </span>
+          <span className={s.hello}>
+            <b>{greeting(new Date().getHours())}</b>
+            {user.displayName}
+          </span>
+        </div>
+        <nav className={s.nav} aria-label="Sections">
+          <NavLink to="/goals" className={s.link ?? ''}>
+            Goals
           </NavLink>
+          <span className={s.soon} title="Coming later">
+            Chronicle
+          </span>
+          <span className={s.soon} title="Coming later">
+            Capture
+          </span>
+        </nav>
+        <span className={s.brand}>
+          lesfric<i />
         </span>
-        <span className={s.user}>
-          {user.displayName}
-          <Button variant="ghost" icon aria-label="Sign out" title="Sign out" onClick={logout}>
-            <LogOut size={15} />
-          </Button>
-        </span>
+        <Button icon aria-label="Sign out" title="Sign out" onClick={logout}>
+          <LogOut size={17} />
+        </Button>
       </header>
       <main className={s.main}>
         <Outlet />

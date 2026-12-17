@@ -43,8 +43,8 @@ export function LineChart({ points }: { points: TimePoint[] }) {
         <path
           d={d.join(' ')}
           fill="none"
-          stroke="var(--signal)"
-          strokeWidth="2"
+          stroke="var(--ink)"
+          strokeWidth="2.5"
           strokeLinejoin="round"
         />
         {active !== null && hot && (
@@ -61,7 +61,7 @@ export function LineChart({ points }: { points: TimePoint[] }) {
               cy={y(hot.minutes)}
               r="4"
               fill="var(--signal)"
-              stroke="var(--bg)"
+              stroke="var(--ink)"
               strokeWidth="2"
             />
           </>

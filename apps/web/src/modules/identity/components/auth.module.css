@@ -1,65 +1,102 @@
 .page {
   display: grid;
-  grid-template-columns: minmax(340px, 480px) 1fr;
+  grid-template-columns: minmax(340px, 500px) 1fr;
+  gap: 24px;
   min-height: 100%;
+  padding: 24px;
 }
 .form {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 48px clamp(28px, 5vw, 72px);
-  border-right: 1px solid var(--line);
+  padding: 48px clamp(28px, 4vw, 56px);
+  background: rgb(255 255 255 / 0.62);
+  border-radius: 36px;
+  box-shadow: var(--shadow);
+  animation: rise 600ms var(--ease) both;
 }
 .brand {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.2em;
-  color: var(--signal);
-  margin-bottom: 28px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  margin-bottom: 36px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.brand i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal-strong);
 }
 .title {
-  font-size: 34px;
-  line-height: 1.1;
+  font-size: 44px;
+  line-height: 1.05;
   font-weight: 600;
-  font-stretch: 118%;
-  letter-spacing: -0.01em;
-  margin-bottom: 30px;
+  letter-spacing: -0.035em;
+  margin-bottom: 32px;
 }
 .fields {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
+}
+.fields button[type='submit'] {
+  height: 54px;
+  margin-top: 6px;
 }
 .alt {
-  margin-top: 22px;
+  margin-top: 24px;
   color: var(--text-2);
-  font-size: 13px;
 }
 .alt a {
   color: var(--text);
+  font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--signal);
+  text-decoration-color: var(--signal-strong);
+  text-decoration-thickness: 2px;
   text-underline-offset: 4px;
 }
 .art {
   position: relative;
   display: grid;
   place-items: center;
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 24px 24px;
   overflow: hidden;
 }
 .art svg {
-  width: min(560px, 80%);
+  width: min(600px, 86%);
+  overflow: visible;
+}
+.art g {
+  transition: transform 500ms var(--spring);
+}
+.art .node {
+  animation: rise 640ms var(--ease) both;
+  animation-delay: calc(var(--i) * 90ms + 200ms);
+}
+.art .node:hover {
+  transform: translateY(-6px);
+}
+.edge {
+  stroke-dasharray: 400;
+  animation: draw 900ms var(--ease) both;
+  animation-delay: calc(var(--i) * 90ms + 350ms);
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 400;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 @media (max-width: 860px) {
   .page {
     grid-template-columns: 1fr;
+    padding: 14px;
   }
   .art {
     display: none;
-  }
-  .form {
-    border-right: 0;
   }
 }

@@ -9,7 +9,7 @@ import s from './ui.module.css';
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className={s.field}>
-      <span className="label">{label}</span>
+      <span>{label}</span>
       {children}
     </label>
   );

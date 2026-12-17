@@ -1,10 +1,23 @@
-import { ArrowUpRight, CornerLeftUp, GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import {
+  Activity,
+  ArrowLeft,
+  ArrowUpRight,
+  CalendarClock,
+  CornerLeftUp,
+  GitFork,
+  PauseCircle,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import { Fragment, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ago, dueIn, shortDate } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Menu, type MenuItem } from '../../../../shared/ui/Menu';
+import { Pills } from '../../../../shared/ui/Pills';
+import { Ring } from '../../../../shared/ui/Ring';
 import { Status } from '../../../../shared/ui/Status';
 import type { Goal, GoalTree } from '../api/commit-api';
 import type { TimeRange } from '../api/time-stats';
@@ -17,17 +30,42 @@ import { summarise } from '../domain/summary';
 import { useConvertGoalToTask, useGoal, useTimeStats, useToday, useTree } from '../hooks/queries';
 import s from './goal-page.module.css';
 
-function Readout({ goal, tree }: { goal: Goal; tree: GoalTree | undefined }) {
-  const today = useToday();
+function Progress({ tree }: { tree: GoalTree | undefined }) {
   const sum = tree ? summarise(tree) : null;
+  return (
+    <section className={`${s.progress} rise`} aria-label="Progress">
+      <Ring value={sum?.countable ? sum.done / sum.countable : 0} size={132} stroke={13} />
+      <div className={s.progressStats}>
+        <div>
+          <b className="mono">{sum ? `${String(sum.done)}/${String(sum.countable)}` : '–'}</b>
+          <span>tasks done, sub-goals included</span>
+        </div>
+        <div>
+          <b className="mono">{sum ? sum.subgoals : '–'}</b>
+          <span>{sum?.subgoals === 1 ? 'sub-goal' : 'sub-goals'}</span>
+        </div>
+        <div>
+          <b className="mono">{sum ? sum.tasks : '–'}</b>
+          <span>tasks in total</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Readout({ goal }: { goal: Goal }) {
+  const today = useToday();
   const due = goal.effectiveDeadline;
   const pause = goal.effectiveAutoPause;
   return (
-    <dl className={s.readout}>
+    <dl className={`${s.readout} rise`} style={{ '--i': 1 } as CSSProperties}>
       <div>
-        <dt className="label">Deadline</dt>
+        <dt>
+          <CalendarClock size={16} />
+          Deadline
+        </dt>
         <dd data-late={goal.isOverdue || undefined}>
-          {due ? shortDate(due, today) : 'none'}
+          {due ? shortDate(due, today) : 'None'}
           {due && (
             <small>
               {dueIn(due, today)}
@@ -37,24 +75,19 @@ function Readout({ goal, tree }: { goal: Goal; tree: GoalTree | undefined }) {
         </dd>
       </div>
       <div>
-        <dt className="label">Tasks done</dt>
-        <dd>
-          {sum ? `${String(sum.done)} / ${String(sum.countable)}` : '–'}
-          <small>including sub-goals</small>
-        </dd>
-      </div>
-      <div>
-        <dt className="label">Sub-goals</dt>
-        <dd>{sum ? sum.subgoals : '–'}</dd>
-      </div>
-      <div>
-        <dt className="label">Last activity</dt>
+        <dt>
+          <Activity size={16} />
+          Last activity
+        </dt>
         <dd>{ago(goal.lastActivityAt)}</dd>
       </div>
       <div>
-        <dt className="label">Auto-pause</dt>
+        <dt>
+          <PauseCircle size={16} />
+          Auto-pause
+        </dt>
         <dd>
-          {pause.enabled ? `after ${String(pause.afterDays)} idle days` : 'off'}
+          {pause.enabled ? `After ${String(pause.afterDays)} idle days` : 'Off'}
           {pause.inheritedFrom && <small>from {pause.inheritedFrom.name}</small>}
         </dd>
       </div>
@@ -69,24 +102,11 @@ function TimePanels({ goalId }: { goalId: string }) {
   const stats = useTimeStats(goalId, range);
   return (
     <>
-      <section>
+      <section className={`${s.panel} rise`} style={{ '--i': 3 } as CSSProperties}>
         <div className={s.panelHead}>
-          <h3 className="label">Time spent</h3>
+          <h3>Time spent</h3>
           {stats.available && (
-            <div className={s.ranges}>
-              {ranges.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  aria-pressed={r === range}
-                  onClick={() => {
-                    setRange(r);
-                  }}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
+            <Pills label="Range" small options={ranges} value={range} onChange={setRange} />
           )}
         </div>
         {stats.available ? (
@@ -95,9 +115,9 @@ function TimePanels({ goalId }: { goalId: string }) {
           <ChartEmpty>Time tracking comes with Chronicle. Your hours will chart here.</ChartEmpty>
         )}
       </section>
-      <section>
+      <section className={`${s.panel} rise`} style={{ '--i': 4 } as CSSProperties}>
         <div className={s.panelHead}>
-          <h3 className="label">Where it went</h3>
+          <h3>Where it went</h3>
         </div>
         {stats.available ? (
           <DonutChart slices={stats.breakdown} />
@@ -172,7 +192,10 @@ function GoalView({ id }: { id: string }) {
   return (
     <div className={s.page}>
       <nav className={s.crumbs} aria-label="Breadcrumb">
-        <Link to="/goals">goals</Link>
+        <Link className={s.back} to={parent ? `/goals/${parent.id}` : '/goals'} aria-label="Up">
+          <ArrowLeft size={18} />
+        </Link>
+        <Link to="/goals">Goals</Link>
         {goal.path?.map((step) => (
           <Fragment key={step.id}>
             <span>/</span>
@@ -181,7 +204,7 @@ function GoalView({ id }: { id: string }) {
         ))}
       </nav>
       <header className={s.head}>
-        <div className={s.heading}>
+        <div className={`${s.heading} rise`}>
           <Status value={goal.status} />
           <h1 className={s.title}>{goal.name}</h1>
           {goal.description && <p className={s.description}>{goal.description}</p>}
@@ -193,32 +216,37 @@ function GoalView({ id }: { id: string }) {
               setOpen('subgoal');
             }}
           >
-            <Plus size={15} />
+            <Plus size={17} />
             Sub-goal
           </Button>
           <Button
+            icon
+            aria-label="Edit goal"
+            title="Edit"
             onClick={() => {
               setOpen('edit');
             }}
           >
-            <Pencil size={14} />
-            Edit
+            <Pencil size={16} />
           </Button>
           <Menu label="More actions" items={items} />
         </div>
       </header>
       <ErrorNote error={convert.error} />
       <div className={s.columns}>
-        <TaskList goalId={id} />
+        <div className={s.main}>
+          <Progress tree={tree.data} />
+          <TaskList goalId={id} />
+        </div>
         <aside className={s.side}>
-          <Readout goal={goal} tree={tree.data} />
-          <section>
+          <Readout goal={goal} />
+          <section className={`${s.panel} rise`} style={{ '--i': 2 } as CSSProperties}>
             <div className={s.panelHead}>
-              <h3 className="label">Tree</h3>
+              <h3>Tree</h3>
               <Link className={s.open} to={`/goals/${id}/tree`}>
-                <GitFork size={13} />
-                Open full tree
-                <ArrowUpRight size={13} />
+                <GitFork size={15} />
+                Full tree
+                <ArrowUpRight size={15} />
               </Link>
             </div>
             {tree.data && (

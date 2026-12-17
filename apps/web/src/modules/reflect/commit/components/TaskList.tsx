@@ -1,11 +1,13 @@
 import { Check, GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 import { addDays, dueIn, shortDate } from '../../../../shared/lib/dates';
 import { useHotkey } from '../../../../shared/lib/use-hotkey';
+import { Burst } from '../../../../shared/ui/Burst';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Menu, type MenuItem } from '../../../../shared/ui/Menu';
+import { Pills } from '../../../../shared/ui/Pills';
 import type { Task } from '../api/commit-api';
 import { plural } from '../domain/summary';
 import { describeRecurrence, statusMoves } from '../domain/task-status';
@@ -49,7 +51,17 @@ function History({ task }: { task: Task }) {
   );
 }
 
-function Row({ task, open }: { task: Task; open: (o: Open) => void }) {
+function Row({
+  task,
+  index,
+  open,
+  onFinish,
+}: {
+  task: Task;
+  index: number;
+  open: (o: Open) => void;
+  onFinish: (id: string) => void;
+}) {
   const today = useToday();
   const update = useUpdateTask();
   const toggle = useToggleCompletion();
@@ -57,8 +69,14 @@ function Row({ task, open }: { task: Task; open: (o: Open) => void }) {
   const recurring = task.kind === 'recurring';
   const on = recurring ? task.isDoneToday === true : task.status === 'completed';
   const error = update.error ?? toggle.error ?? convert.error;
+  // Bumped on every tick, so the sparks play again each time.
+  const [bursts, setBursts] = useState(0);
 
   function check() {
+    if (!on) {
+      setBursts((n) => n + 1);
+      if (!recurring) onFinish(task.id);
+    }
     if (recurring) toggle.mutate({ taskId: task.id, date: today, done: on });
     else update.mutate({ id: task.id, patch: { status: on ? 'started' : 'completed' } });
   }
@@ -98,7 +116,8 @@ function Row({ task, open }: { task: Task; open: (o: Open) => void }) {
   const action = recurring ? (on ? 'Undo today' : 'Mark done today') : on ? 'Reopen' : 'Mark done';
   return (
     <li
-      className={s.row}
+      className={`${s.row} rise`}
+      style={{ '--i': index } as CSSProperties}
       data-testid="task-row"
       data-finished={task.status === 'completed' || task.status === 'cancelled' || undefined}
     >
@@ -112,7 +131,8 @@ function Row({ task, open }: { task: Task; open: (o: Open) => void }) {
         title={action}
         onClick={check}
       >
-        <Check size={14} strokeWidth={2.5} />
+        <Check size={16} strokeWidth={3} />
+        {bursts > 0 && <Burst key={bursts} />}
       </button>
       <div className={s.body}>
         <div className={s.name}>{task.name}</div>
@@ -148,6 +168,11 @@ export function TaskList({ goalId }: { goalId: string }) {
   const remove = useDeleteTask();
   const [filter, setFilter] = useState<Filter>('open');
   const [open, setOpen] = useState<Open | null>(null);
+  // Tasks ticked off while showing open ones stay in view until the filter changes.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const finish = useCallback((id: string) => {
+    setKept((prev) => new Set(prev).add(id));
+  }, []);
   const add = useCallback(() => {
     setOpen({ kind: 'create' });
   }, []);
@@ -159,7 +184,7 @@ export function TaskList({ goalId }: { goalId: string }) {
 
   const all = tasks.data ?? [];
   const shown = all.filter((t) => {
-    if (filter === 'all') return true;
+    if (filter === 'all' || kept.has(t.id)) return true;
     const finished = t.status === 'completed' || t.status === 'cancelled';
     return filter === 'done' ? finished : !finished;
   });
@@ -168,21 +193,18 @@ export function TaskList({ goalId }: { goalId: string }) {
     <section>
       <div className={s.head}>
         <h2 className={s.title}>Tasks</h2>
-        {filters.map((f) => (
-          <button
-            key={f}
-            type="button"
-            className={s.tab}
-            aria-pressed={filter === f}
-            onClick={() => {
-              setFilter(f);
-            }}
-          >
-            {f}
-          </button>
-        ))}
-        <Button className={s.add} onClick={add}>
-          <Plus size={15} />
+        <Pills
+          label="Show tasks"
+          small
+          options={filters}
+          value={filter}
+          onChange={(f) => {
+            setKept(new Set());
+            setFilter(f);
+          }}
+        />
+        <Button variant="primary" className={s.add} onClick={add}>
+          <Plus size={17} />
           Task
         </Button>
       </div>
@@ -197,8 +219,8 @@ export function TaskList({ goalId }: { goalId: string }) {
         </p>
       ) : (
         <ul className={s.list}>
-          {shown.map((task) => (
-            <Row key={task.id} task={task} open={setOpen} />
+          {shown.map((task, i) => (
+            <Row key={task.id} task={task} index={i} open={setOpen} onFinish={finish} />
           ))}
         </ul>
       )}

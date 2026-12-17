@@ -25,13 +25,13 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
         onClick={() => {
           const box = trigger.current?.getBoundingClientRect();
           if (!box || !menu.current) return;
-          const height = items.length * 31 + 10;
+          const height = items.length * 40 + 12;
           const below = box.bottom + 4 + height < window.innerHeight;
           menu.current.style.top = `${String(below ? box.bottom + 4 : box.top - height - 4)}px`;
-          menu.current.style.left = `${String(Math.max(8, box.right - 180))}px`;
+          menu.current.style.left = `${String(Math.max(8, box.right - 200))}px`;
         }}
       >
-        <MoreHorizontal size={17} />
+        <MoreHorizontal size={18} />
       </Button>
       <div id={id} ref={menu} popover="auto" className={s.menu}>
         {items.map((item) => (
