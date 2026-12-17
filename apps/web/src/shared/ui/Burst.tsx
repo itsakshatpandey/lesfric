@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import s from './ui.module.css';
 
-const colors = ['#9cc23c', '#161616', '#e8913a', '#c78ae6', '#cfe38a', '#f29b84'];
+const colors = ['#111111', '#4a4a4a', '#8b8e94', '#2b2b2b', '#b9bcc1', '#6b6d72'];
 
 /** A one-off ring of sparks. Mount it with a fresh `key` to play it again. */
 export function Burst() {

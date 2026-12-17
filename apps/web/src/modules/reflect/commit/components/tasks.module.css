@@ -65,9 +65,9 @@
   transform: scale(0.85);
 }
 .check[data-on] {
-  background: var(--signal);
+  background: var(--ink);
   border-color: var(--ink);
-  color: var(--on-signal) !important;
+  color: var(--on-ink) !important;
   animation: pop 420ms var(--spring);
 }
 .check[data-on] svg {

@@ -18,7 +18,7 @@ export function Ring({
   size = 170,
   stroke = 16,
   track = 'rgb(255 255 255 / 0.1)',
-  color = 'var(--signal)',
+  color = '#ffffff',
   textColor = 'currentColor',
 }: Props) {
   const [shown, setShown] = useState(0);

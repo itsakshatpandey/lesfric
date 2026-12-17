@@ -26,7 +26,7 @@ function TreeDrawing() {
     <svg viewBox="-30 0 560 380" aria-hidden="true">
       <defs>
         <filter id="lift" x="-20%" y="-30%" width="140%" height="180%">
-          <feDropShadow dx="0" dy="10" stdDeviation="10" floodColor="#3c1e3c" floodOpacity="0.14" />
+          <feDropShadow dx="0" dy="10" stdDeviation="10" floodColor="#141419" floodOpacity="0.14" />
         </filter>
       </defs>
       {edges.map(([a, b], i) => {
@@ -41,7 +41,7 @@ function TreeDrawing() {
             style={{ '--i': i } as CSSProperties}
             d={`M${String(x1)},${String(y1 + H)} C${String(x1)},${String(mid)} ${String(x2)},${String(mid)} ${String(x2)},${String(y2)}`}
             fill="none"
-            stroke={on ? '#161616' : 'rgb(22 22 22 / 0.18)'}
+            stroke={on ? '#2b2b2b' : 'rgb(22 22 22 / 0.18)'}
             strokeWidth={on ? 2.2 : 1.6}
           />
         );
@@ -53,15 +53,15 @@ function TreeDrawing() {
               width={W}
               height={H}
               rx="26"
-              fill={i === 0 ? '#161616' : '#fff'}
+              fill={i === 0 ? '#2b2b2b' : '#fff'}
               filter="url(#lift)"
             />
-            {lit.has(i) && i !== 0 && <circle cx="24" cy={H / 2} r="5" fill="#9cc23c" />}
+            {lit.has(i) && i !== 0 && <circle cx="24" cy={H / 2} r="5" fill="#2b2b2b" />}
             <text
               x={lit.has(i) && i !== 0 ? 38 : W / 2}
               y={H / 2 + 5}
               textAnchor={lit.has(i) && i !== 0 ? 'start' : 'middle'}
-              fill={i === 0 ? '#fff' : lit.has(i) ? '#161616' : '#69646d'}
+              fill={i === 0 ? '#fff' : lit.has(i) ? '#2b2b2b' : '#69646d'}
               fontFamily="var(--font-ui)"
               fontWeight="600"
               fontSize="14"

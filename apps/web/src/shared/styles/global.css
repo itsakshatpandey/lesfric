@@ -1,32 +1,31 @@
 @import '@fontsource-variable/plus-jakarta-sans';
 
 :root {
-  /* Surfaces: white cards floating over a soft peach-to-lilac wash. */
-  --bg: #f1ecee;
+  /* Black and white: white cards on light grey, charcoal for anything that needs weight. */
+  --bg: #f1f2f4;
   --surface: #ffffff;
-  --raised: #f7f3f5;
-  --ink: #161616;
+  --raised: #f3f4f6;
+  --ink: #2b2b2b;
   --on-ink: #ffffff;
-  --ink-2: #2a2a2c;
-  --line: rgb(22 22 22 / 0.07);
-  --line-strong: rgb(22 22 22 / 0.14);
-  --text: #161616;
-  --text-2: #69646d;
-  --text-3: #a09aa5;
-  /* Lime, as a fill. On white, strokes and dots use --signal-strong. */
-  --signal: #cfe38a;
-  --signal-strong: #9cc23c;
-  --on-signal: #161616;
-  --danger: #e5484d;
-  --danger-soft: #fde8e8;
-  --warn: #e8913a;
-  --warn-soft: #fdebd6;
-  --good-soft: #e6f2c4;
+  --ink-2: #111111;
+  --line: rgb(20 20 20 / 0.07);
+  --line-strong: rgb(20 20 20 / 0.14);
+  --text: #222222;
+  --text-2: #6b6d72;
+  --text-3: #a3a6ab;
+  /* The soft accent: hovers and fills. Anything that must stand out on white uses --signal-strong. */
+  --signal: #e6e8eb;
+  --signal-strong: #2b2b2b;
+  --on-signal: #222222;
+  --danger: #d9484d;
+  --danger-soft: #fbe9e9;
+  --warn: #c98a3a;
+  --warn-soft: #f7efe3;
   --radius: 18px;
   --radius-lg: 28px;
   --pill: 999px;
-  --shadow: 0 1px 2px rgb(60 30 60 / 0.04), 0 8px 24px -10px rgb(60 30 60 / 0.14);
-  --shadow-lift: 0 2px 6px rgb(60 30 60 / 0.06), 0 22px 44px -14px rgb(60 30 60 / 0.26);
+  --shadow: 0 1px 2px rgb(20 20 25 / 0.04), 0 8px 24px -10px rgb(20 20 25 / 0.13);
+  --shadow-lift: 0 2px 6px rgb(20 20 25 / 0.06), 0 22px 44px -14px rgb(20 20 25 / 0.26);
   --font-ui: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   --font-mono: var(--font-ui);
   --fast: 180ms ease-out;
@@ -50,13 +49,7 @@ body,
 }
 
 body {
-  background:
-    radial-gradient(1100px 620px at 8% -12%, #f7d8c9 0%, transparent 62%),
-    radial-gradient(1000px 640px at 100% -6%, #e3cbf4 0%, transparent 60%),
-    radial-gradient(1100px 760px at 70% 115%, #ead0ee 0%, transparent 62%),
-    radial-gradient(900px 600px at 0% 100%, #f5dfd3 0%, transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 14.5px;
@@ -83,8 +76,8 @@ a {
 }
 
 ::selection {
-  background: var(--signal);
-  color: var(--on-signal);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 .label {
