@@ -24,7 +24,9 @@ fun CommitScreens(repo: CommitRepository, timezone: String, onSignOut: () -> Uni
         composable<GoalsRoute> {
             GoalsScreen(repo, today, onOpen = { nav.navigate(TreeRoute(it)) }, onSignOut = onSignOut)
         }
-        composable<TreeRoute> { Text("Tree ${it.toRoute<TreeRoute>().id}") }
+        composable<TreeRoute> {
+            TreeScreen(repo, it.toRoute<TreeRoute>().id, onBack = { nav.popBackStack() }, onOpenGoal = { id -> nav.navigate(GoalRoute(id)) })
+        }
         composable<GoalRoute> { Text("Goal ${it.toRoute<GoalRoute>().id}") }
     }
 }
