@@ -63,8 +63,8 @@ private fun TreeArt(modifier: Modifier) {
         nodes.indices.forEach { i ->
             val c = at(i)
             val tl = Offset(c.x - w / 2, c.y - h / 2)
-            drawRoundRect(Tokens.surface, tl, Size(w, h), CornerRadius(3.dp.toPx()))
-            drawRoundRect(if (i in lit) Tokens.signal else Tokens.lineStrong, tl, Size(w, h), CornerRadius(3.dp.toPx()), style = Stroke(1.dp.toPx()))
+            drawRoundRect(if (i == 0) Tokens.signal else Tokens.surface, tl, Size(w, h), CornerRadius(h / 2))
+            drawRoundRect(if (i in lit) Tokens.signal else Tokens.lineStrong, tl, Size(w, h), CornerRadius(h / 2), style = Stroke(1.dp.toPx()))
         }
     }
 }
@@ -76,7 +76,7 @@ private fun AuthLayout(title: String, footer: @Composable () -> Unit, content: @
             TreeArt(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp))
         }
         Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("LESFRIC", style = Type.label.copy(color = Tokens.signal, letterSpacing = Type.label.letterSpacing * 1.6f))
+            Text("lesfric", style = Type.heading)
             Text(title, style = Type.title)
             content()
             footer()

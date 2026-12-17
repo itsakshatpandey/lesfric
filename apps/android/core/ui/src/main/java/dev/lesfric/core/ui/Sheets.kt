@@ -25,9 +25,9 @@ fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = Shape,
-        containerColor = Tokens.surface,
-        scrimColor = Tokens.bg.copy(alpha = 0.7f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = Tokens.bg,
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
         dragHandle = null,
     ) {
         Column(
