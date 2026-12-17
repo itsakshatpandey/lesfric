@@ -76,6 +76,7 @@ interface AccessTokens {
  */
 fun createRetrofit(baseUrl: String, tokens: AccessTokens? = null): Retrofit {
     val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
+        .addInterceptor(ServerAddress.interceptor)
     if (tokens != null) {
         client.addInterceptor { chain ->
             val token = tokens.current() ?: runBlocking { tokens.refresh() }
