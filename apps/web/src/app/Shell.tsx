@@ -32,7 +32,7 @@ export function Shell() {
           </span>
           <span className={s.hello}>
             <b>{greeting(new Date().getHours())}</b>
-            {user.displayName}
+            <span className={s.name}>{user.displayName}</span>
           </span>
         </div>
         <nav className={s.nav} aria-label="Sections">

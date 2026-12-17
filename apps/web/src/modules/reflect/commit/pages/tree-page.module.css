@@ -68,4 +68,14 @@
   .hint {
     display: none;
   }
+  .head {
+    left: 12px;
+    top: 12px;
+    max-width: calc(100% - 24px);
+    gap: 10px;
+    padding-right: 16px;
+  }
+  .head :global(.label) {
+    display: none;
+  }
 }

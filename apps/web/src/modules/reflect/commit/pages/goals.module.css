@@ -7,6 +7,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 20px;
 }
 .title {
@@ -183,7 +184,7 @@ a.next:hover .round {
 }
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 16px;
   list-style: none;
   padding: 0;
@@ -307,7 +308,7 @@ a.next:hover .round {
 }
 @media (max-width: 900px) {
   .overview {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .progressBody {
     gap: 22px;
@@ -317,8 +318,19 @@ a.next:hover .round {
   .page {
     padding: 18px 16px 80px;
   }
+  .title {
+    font-size: 40px;
+  }
   .key {
     display: none;
+  }
+  .progress {
+    padding: 22px 20px 24px;
+    border-radius: 28px;
+  }
+  .next {
+    padding: 20px;
+    border-radius: 28px;
   }
   .progressBody {
     flex-direction: column;
@@ -326,5 +338,29 @@ a.next:hover .round {
   }
   .stats {
     width: 100%;
+    gap: 12px;
+  }
+  .stat {
+    padding-left: 12px;
+  }
+  .stat b {
+    font-size: 28px;
+  }
+  .listHead {
+    margin: 34px 0 14px;
+  }
+  .card {
+    padding: 18px 16px 14px 18px;
+  }
+  .link {
+    font-size: 19px;
+  }
+  .empty {
+    padding: 26px 22px;
+  }
+}
+@media (max-width: 360px) {
+  .stat span:last-child {
+    font-size: 12px;
   }
 }

@@ -48,7 +48,8 @@ export function DateField({ label, value, onChange, required }: Props) {
     if (!box || !el) return;
     const below = box.bottom + 8 + PANEL_H <= window.innerHeight;
     el.style.top = `${String(below ? box.bottom + 8 : Math.max(8, box.top - PANEL_H - 8))}px`;
-    el.style.left = `${String(Math.min(Math.max(8, box.left), window.innerWidth - PANEL_W - 8))}px`;
+    const width = Math.min(PANEL_W, window.innerWidth - 16);
+    el.style.left = `${String(Math.max(8, Math.min(box.left, window.innerWidth - width - 8)))}px`;
   }
 
   function choose(next: string) {
