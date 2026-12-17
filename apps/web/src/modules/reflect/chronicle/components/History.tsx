@@ -130,6 +130,17 @@ export function History({ entries, categories, today, now, ...actions }: Props) 
                       <Play size={15} fill="currentColor" />
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className={s.remove}
+                    aria-label={`Delete ${entryLabel(entry)}`}
+                    title="Delete"
+                    onClick={() => {
+                      actions.onDelete(entry);
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </button>
                   <Menu label={`Actions for ${entryLabel(entry)}`} items={items} />
                 </li>
               );

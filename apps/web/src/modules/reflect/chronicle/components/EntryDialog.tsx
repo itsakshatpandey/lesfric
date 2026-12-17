@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { ApiError } from '../../../../shared/http/client';
 import { zonedInstant, zonedParts } from '../../../../shared/lib/dates';
@@ -11,6 +12,7 @@ import { clock, duration, parseClock } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useCreateEntry,
+  useDeleteEntry,
   useDiscardTimer,
   useStartTimer,
   useStopTimer,
@@ -49,6 +51,8 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const start = useStartTimer();
   const stop = useStopTimer();
   const discard = useDiscardTimer();
+  const remove = useDeleteEntry();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const entry = mode.kind === 'edit' || mode.kind === 'stop' ? mode.entry : undefined;
   const source = entry ?? (mode.kind === 'create' ? mode.from : undefined);
@@ -162,9 +166,25 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     }
   }
 
-  const error = create.error ?? update.error ?? start.error ?? stop.error ?? discard.error;
+  function onDelete() {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+    } else if (running) {
+      discard.mutate(undefined, { onSuccess: onClose });
+    } else if (entry) {
+      remove.mutate(entry.id, { onSuccess: onClose });
+    }
+  }
+
+  const error =
+    create.error ?? update.error ?? start.error ?? stop.error ?? discard.error ?? remove.error;
   const pending =
-    create.isPending || update.isPending || start.isPending || stop.isPending || discard.isPending;
+    create.isPending ||
+    update.isPending ||
+    start.isPending ||
+    stop.isPending ||
+    discard.isPending ||
+    remove.isPending;
   const reason = error instanceof ApiError ? (error.details as { reason?: string }).reason : null;
 
   return (
@@ -273,6 +293,20 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
           <p className={s.problem} role="alert">
             The running timer is over 24 hours old. Stop it first and say when it ended.
           </p>
+        )}
+        {mode.kind === 'edit' && (
+          <Button
+            variant={confirmingDelete ? 'danger' : 'ghost'}
+            disabled={pending}
+            onClick={onDelete}
+          >
+            <Trash2 size={16} />
+            {confirmingDelete
+              ? 'Click again to delete for good'
+              : running
+                ? 'Discard timer'
+                : 'Delete entry'}
+          </Button>
         )}
         <DialogActions>
           {mode.kind === 'stop' ? (
