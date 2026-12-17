@@ -22,7 +22,8 @@
   width: 46px;
   height: 46px;
   flex: none;
-  background: var(--signal);
+  background: var(--ink);
+  color: var(--on-ink);
   border: 3px solid #fff;
   border-radius: 50%;
   box-shadow: var(--shadow);

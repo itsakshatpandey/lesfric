@@ -60,7 +60,7 @@ export function LineChart({ points }: { points: TimePoint[] }) {
               cx={x(active)}
               cy={y(hot.minutes)}
               r="4"
-              fill="var(--signal)"
+              fill="var(--surface)"
               stroke="var(--ink)"
               strokeWidth="2"
             />

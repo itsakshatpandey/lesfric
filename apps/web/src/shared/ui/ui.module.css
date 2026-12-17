@@ -93,7 +93,7 @@
 }
 .input:focus {
   border-color: var(--ink);
-  box-shadow: 0 0 0 4px rgb(207 227 138 / 0.55);
+  box-shadow: 0 0 0 4px rgb(20 20 20 / 0.08);
 }
 .input::placeholder {
   color: var(--text-3);
@@ -145,18 +145,18 @@ select.input {
   max-height: calc(100vh - 40px);
   margin: auto;
   padding: 0;
-  background: #fbf8f9;
+  background: #f7f8f9;
   color: var(--text);
   border: 0;
   border-radius: 32px;
-  box-shadow: 0 30px 80px -20px rgb(60 30 60 / 0.45);
+  box-shadow: 0 30px 80px -20px rgb(20 20 25 / 0.4);
   overflow: auto;
 }
 .dialog[open] {
   animation: dialogIn 420ms var(--spring);
 }
 .dialog::backdrop {
-  background: rgb(40 25 45 / 0.28);
+  background: rgb(20 20 25 / 0.3);
   backdrop-filter: blur(6px);
   animation: fade 240ms ease-out;
 }
@@ -229,7 +229,7 @@ select.input {
 .dot[data-status='active'],
 .dot[data-status='started'] {
   background: var(--signal-strong);
-  box-shadow: 0 0 0 3px rgb(207 227 138 / 0.6);
+  box-shadow: 0 0 0 3px rgb(20 20 20 / 0.1);
 }
 .dot[data-status='not_started'] {
   background: transparent;
@@ -351,7 +351,7 @@ select.input {
   transition: background 260ms var(--ease);
 }
 .pill[aria-pressed='true'] .count {
-  background: var(--signal);
+  background: #fff;
   color: var(--on-signal);
 }
 .slider {

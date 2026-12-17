@@ -149,7 +149,7 @@
   transition: width 600ms var(--ease);
 }
 .node[data-root] .bar i {
-  background: var(--signal);
+  background: #fff;
 }
 
 .actions {
