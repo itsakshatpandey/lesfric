@@ -38,3 +38,14 @@ export interface TimeEntry {
 }
 
 export type NewTimeEntry = Omit<TimeEntry, 'createdAt' | 'updatedAt'>;
+
+/** What it takes to put entries back after overlaps were resolved. */
+export interface OverlapUndo {
+  id: string;
+  userId: string;
+  /** The touched entries as they were. */
+  before: NewTimeEntry[];
+  /** The entries that exist because of, or were changed by, the resolution. */
+  after: { id: string; updatedAt: Date }[];
+  expiresAt: Date;
+}

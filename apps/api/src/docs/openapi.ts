@@ -114,6 +114,30 @@ const chronicle: Route[] = [
     response: entry,
   },
   { method: 'delete', path: `${H}/timer`, tag, summary: 'Discard the running timer', status: 204 },
+  {
+    method: 'post',
+    path: `${H}/entries/{id}/resolve-overlaps`,
+    tag,
+    summary: 'Keep this entry and cut its time out of the others',
+    status: 200,
+    response: c.ResolveOverlapsResponseSchema,
+  },
+  {
+    method: 'post',
+    path: `${H}/overlap-undos/{id}`,
+    tag,
+    summary: 'Undo an overlap resolution',
+    status: 204,
+  },
+  {
+    method: 'get',
+    path: `${H}/goals/{id}/stats`,
+    tag,
+    summary: 'Time spent on a goal and its sub-goals',
+    query: c.StatsQuerySchema,
+    status: 200,
+    response: c.GoalStatsResponseSchema,
+  },
 ];
 
 const routes: Route[] = [
