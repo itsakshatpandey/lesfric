@@ -7,6 +7,7 @@ plugins {
 android { namespace = "dev.lesfric.core.ui" }
 
 dependencies {
+    implementation(libs.compose.icons)
     api(platform(libs.compose.bom))
     api(libs.compose.ui)
     api(libs.compose.foundation)

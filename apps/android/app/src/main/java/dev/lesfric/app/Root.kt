@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -33,6 +34,13 @@ import kotlinx.serialization.Serializable
 fun Root(container: AppContainer) {
     val session by container.auth.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { container.auth.restore() }
+    val context = LocalContext.current
+    LaunchedEffect(session) {
+        if (session == SessionState.SignedOut) {
+            container.chronicle.clearTimer()
+            TimerNotification.sync(context, null)
+        }
+    }
     Box(Modifier.fillMaxSize().background(Tokens.bg)) {
         when (val s = session) {
             SessionState.Loading -> Unit

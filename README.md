@@ -1,7 +1,8 @@
 # lesfric
 
 A personal life system made of Reflect, Record and Reach. Built so far: **Reflect → Commit**
-(goals and tasks), with an API and a web app.
+(goals and tasks) and **Reflect → Chronicle** (time tracking), with an API, a web app and an
+Android app.
 
 ## Running it
 
@@ -54,11 +55,13 @@ apps/api/src/
     identity/          users, sessions, JWT
     reflect/
       commit/          goals, tasks, recurring completions, auto-pause
+      chronicle/       time entries, timer, categories, time statistics
   shared/              db, errors, http, events, scheduler, time
   composition-root.ts  the only place where everything is wired together
 apps/web/src/
   modules/identity/    sign in, register, token refresh
   modules/reflect/commit/  goals, goal tree, goal page
+  modules/reflect/chronicle/  time tracking
   shared/              ui kit, http client
   app/                 composition root and routes
 packages/contracts/    Zod schemas for every request and response, shared by both apps

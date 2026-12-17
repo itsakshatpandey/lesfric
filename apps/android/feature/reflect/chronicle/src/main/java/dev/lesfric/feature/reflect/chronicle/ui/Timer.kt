@@ -1,0 +1,146 @@
+package dev.lesfric.feature.reflect.chronicle.ui
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.lesfric.core.ui.IconTap
+import dev.lesfric.core.ui.Pill
+import dev.lesfric.core.ui.Tokens
+import dev.lesfric.core.ui.Type
+import dev.lesfric.core.ui.bouncy
+import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
+import dev.lesfric.feature.reflect.chronicle.domain.elapsed
+import dev.lesfric.feature.reflect.chronicle.domain.label
+import dev.lesfric.feature.reflect.chronicle.domain.startMs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.ZoneId
+
+/** The running timer, or a button to start one. Sits above the section switch, on every screen. */
+@Composable
+fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = Modifier) {
+    val zone = remember(timezone) { ZoneId.of(timezone) }
+    val running by repo.timer.collectAsState()
+    var sheet by remember { mutableStateOf<EntryMode?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val entry = running
+    val now = rememberNow(1000, active = entry != null)
+
+    Box(modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))) {
+        if (entry == null) {
+            val source = remember { MutableInteractionSource() }
+            Row(
+                Modifier.align(Alignment.Center).bouncy(source).heightIn(min = 44.dp).background(Tokens.surface, Pill)
+                    .clickable(source, indication = null) { sheet = EntryMode.Start }.padding(start = 14.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp), tint = Tokens.text)
+                Text("Start timer", style = Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight))
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().background(Tokens.signal, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    Modifier.weight(1f).clickable { sheet = EntryMode.Edit(entry) }
+                        .semantics { contentDescription = "Edit the running timer" },
+                ) {
+                    Text(elapsed(now - entry.startMs()), style = Type.heading.copy(color = Tokens.onSignal, fontFeatureSettings = "tnum"))
+                    Text(
+                        if (entry.title != null || entry.task != null) entry.label() else "Running",
+                        style = Type.label.copy(color = Tokens.onSignal.copy(alpha = 0.6f)),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val source = remember { MutableInteractionSource() }
+                Box(
+                    Modifier.size(48.dp).bouncy(source).background(Tokens.onSignal, CircleShape)
+                        .clickable(source, indication = null, enabled = !busy) {
+                            val stale = now - entry.startMs() > 24 * 3_600_000L
+                            // With a name and no task there is nothing to ask, so it stops in one tap.
+                            if (entry.title != null && entry.task == null && !stale) {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        repo.stopTimer()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        sheet = EntryMode.Stop(entry)
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            } else {
+                                sheet = EntryMode.Stop(entry)
+                            }
+                        }
+                        .semantics { contentDescription = "Stop timer" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(15.dp).background(Tokens.signal, RoundedCornerShape(4.dp)))
+                }
+            }
+        }
+    }
+    sheet?.let { EntrySheet(repo, zone, it, { sheet = null }) }
+}
+
+/** Starts a timer on a task in one tap. Commit shows it on each open task row. */
+@Composable
+fun StartTaskTimer(repo: ChronicleRepository, timezone: String, taskId: String, taskName: String) {
+    val zone = remember(timezone) { ZoneId.of(timezone) }
+    val running by repo.timer.collectAsState()
+    var sheet by remember { mutableStateOf<EntryMode?>(null) }
+    val scope = rememberCoroutineScope()
+    val active = running?.task?.id == taskId
+    if (active) return
+    IconTap(Icons.Rounded.PlayArrow, "Start timer: $taskName", {
+        scope.launch {
+            try {
+                repo.startTimer(buildJsonObject { put("taskId", taskId) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The running timer may need attention first (it is over a day old).
+                repo.timer.value?.let { sheet = EntryMode.Stop(it) }
+            }
+        }
+    })
+    sheet?.let { EntrySheet(repo, zone, it, { sheet = null }) }
+}

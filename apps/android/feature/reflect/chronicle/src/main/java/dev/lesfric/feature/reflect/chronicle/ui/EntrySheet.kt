@@ -1,0 +1,344 @@
+package dev.lesfric.feature.reflect.chronicle.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.lesfric.core.ui.Choice
+import dev.lesfric.core.ui.DateField
+import dev.lesfric.core.ui.ErrorNote
+import dev.lesfric.core.ui.LButton
+import dev.lesfric.core.ui.LTextField
+import dev.lesfric.core.ui.Label
+import dev.lesfric.core.ui.Shape
+import dev.lesfric.core.ui.Sheet
+import dev.lesfric.core.ui.SheetActions
+import dev.lesfric.core.ui.Tokens
+import dev.lesfric.core.ui.Type
+import dev.lesfric.core.ui.Variant
+import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
+import dev.lesfric.feature.reflect.chronicle.data.Entry
+import dev.lesfric.feature.reflect.chronicle.data.GoalOption
+import dev.lesfric.feature.reflect.chronicle.data.ResolveResult
+import dev.lesfric.feature.reflect.chronicle.domain.dateOf
+import dev.lesfric.feature.reflect.chronicle.domain.duration
+import dev.lesfric.feature.reflect.chronicle.domain.clock
+import dev.lesfric.feature.reflect.chronicle.domain.instantAt
+import dev.lesfric.feature.reflect.chronicle.domain.minutesOf
+import dev.lesfric.feature.reflect.chronicle.domain.parseClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import java.time.Instant
+import java.time.ZoneId
+
+internal sealed interface EntryMode {
+    data class Create(val start: Instant, val end: Instant) : EntryMode
+    data class Edit(val entry: Entry) : EntryMode
+    data object Start : EntryMode
+    data class Stop(val entry: Entry) : EntryMode
+}
+
+/** What the entry should be linked to. */
+internal sealed interface TaskChoice {
+    data object None : TaskChoice
+    data class Existing(val id: String, val name: String) : TaskChoice
+    data class New(val name: String, val goalId: String) : TaskChoice
+}
+
+private const val HOUR_MS = 3_600_000L
+
+/** One form for everything that writes a time entry: logging, editing, starting and stopping. */
+@Composable
+internal fun EntrySheet(
+    repo: ChronicleRepository,
+    zone: ZoneId,
+    mode: EntryMode,
+    onDismiss: () -> Unit,
+    onResolved: (ResolveResult) -> Unit = {},
+) {
+    val entry = when (mode) {
+        is EntryMode.Edit -> mode.entry
+        is EntryMode.Stop -> mode.entry
+        else -> null
+    }
+    val running = entry != null && entry.end == null
+    val openedAt = remember { Instant.now() }
+    val initialStart = (mode as? EntryMode.Create)?.start ?: entry?.let { Instant.parse(it.start) } ?: openedAt
+    val initialEnd = (mode as? EntryMode.Create)?.end ?: entry?.end?.let(Instant::parse) ?: openedAt
+
+    var title by remember { mutableStateOf(entry?.title ?: "") }
+    var description by remember { mutableStateOf(entry?.description ?: "") }
+    var task by remember {
+        mutableStateOf<TaskChoice>(entry?.task?.let { TaskChoice.Existing(it.id, it.name) } ?: TaskChoice.None)
+    }
+    var categoryId by remember { mutableStateOf(if (entry?.task == null) entry?.categoryId ?: "" else "") }
+    var complete by remember { mutableStateOf(false) }
+    var startDate by remember { mutableStateOf(dateOf(initialStart, zone)) }
+    var startTime by remember { mutableStateOf(clock(minutesOf(initialStart, zone))) }
+    var endDate by remember { mutableStateOf(dateOf(initialEnd, zone)) }
+    var endTime by remember { mutableStateOf(clock(minutesOf(initialEnd, zone))) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // Stopping normally means "now". A timer left on for over a day has to be told when it ended.
+    val stale = mode is EntryMode.Stop && openedAt.toEpochMilli() - initialStart.toEpochMilli() > 24 * HOUR_MS
+    var endedEarlier by remember { mutableStateOf(stale) }
+
+    val hasStart = mode is EntryMode.Create || mode is EntryMode.Edit
+    val hasEnd = mode is EntryMode.Create || (mode is EntryMode.Edit && !running) || (mode is EntryMode.Stop && endedEarlier)
+
+    /** A field that wasn't touched gives back the original instant, so an edit keeps its seconds. */
+    fun instant(date: String, time: String, original: String?): Instant? {
+        val minutes = parseClock(time) ?: return null
+        if (original != null) {
+            val o = Instant.parse(original)
+            if (dateOf(o, zone) == date && minutesOf(o, zone) == minutes) return o
+        }
+        return instantAt(date, minutes, zone)
+    }
+
+    val startAt = instant(startDate, startTime, entry?.start)
+    val endAt = instant(endDate, endTime, entry?.end)
+
+    fun run(block: suspend () -> Unit) {
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                block()
+                onDismiss()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = describe(e)
+                busy = false
+            }
+        }
+    }
+
+    fun save() {
+        if ((hasStart && startAt == null) || (hasEnd && endAt == null)) {
+            error = "Write times like 9:30 or 18:05"
+            return
+        }
+        val body = buildJsonObject {
+            put("title", JsonPrimitive(title.trim().ifEmpty { null }))
+            put("description", JsonPrimitive(description.trim().ifEmpty { null }))
+            when (val t = task) {
+                is TaskChoice.New -> putJsonObject("newTask") {
+                    put("name", t.name.trim())
+                    put("goalId", t.goalId)
+                }
+                is TaskChoice.Existing -> put("taskId", t.id)
+                TaskChoice.None -> {
+                    put("taskId", JsonPrimitive(null as String?))
+                    put("categoryId", JsonPrimitive(categoryId.ifEmpty { null }))
+                }
+            }
+            if (complete && task != TaskChoice.None && mode != EntryMode.Start) put("completeTask", true)
+            if (hasStart) put("start", startAt.toString())
+            when {
+                mode is EntryMode.Stop -> if (endedEarlier) put("at", endAt.toString())
+                hasEnd -> put("end", endAt.toString())
+            }
+        }
+        run {
+            when (mode) {
+                is EntryMode.Create -> repo.createEntry(body)
+                is EntryMode.Edit -> repo.updateEntry(mode.entry.id, body)
+                EntryMode.Start -> repo.startTimer(body)
+                is EntryMode.Stop -> repo.stopTimer(body)
+            }
+        }
+    }
+
+    val heading = when (mode) {
+        is EntryMode.Create -> "New time entry"
+        is EntryMode.Edit -> if (running) "Running timer" else "Edit time entry"
+        EntryMode.Start -> "Start a timer"
+        is EntryMode.Stop -> "Stop the timer"
+    }
+
+    Sheet(heading, onDismiss) {
+        if (stale) Text("This timer has been running for more than a day. When did the work actually end?", style = Type.bodySmall)
+        if (entry != null && !running && entry.overlaps && mode is EntryMode.Edit) {
+            Column(
+                Modifier.fillMaxWidth().border(1.dp, Tokens.warn, Shape).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("This overlaps another entry. Keeping this one trims the others around it.", style = Type.bodySmall.copy(color = Tokens.text))
+                LButton("Keep this one", { run { onResolved(repo.resolveOverlaps(entry.id)) } }, enabled = !busy)
+            }
+        }
+        LTextField(if (task == TaskChoice.None) "What did you work on?" else "Title (optional)", title, { title = it })
+        TaskPicker(repo, task) { task = it }
+        if (task == TaskChoice.None) {
+            val categories = load(repo, Unit) { repo.categories() }.data.orEmpty()
+                .filter { !it.archived || it.id == categoryId }
+            val options = listOf("" to "No category") + categories.map { it.id to it.name }
+            if (options.any { it.first == categoryId }) Choice("Category", options, categoryId) { categoryId = it }
+        }
+        if (hasStart) {
+            DateField("Starts", startDate) { if (it != null) startDate = it }
+            LTextField("Start time", startTime, { startTime = it }, placeholder = "09:00")
+        }
+        if (hasEnd) {
+            DateField("Ends", endDate) { if (it != null) endDate = it }
+            LTextField("End time", endTime, { endTime = it }, placeholder = "10:30")
+        }
+        val from = if (hasStart) startAt else initialStart
+        if (hasEnd && from != null && endAt != null && endAt > from) {
+            val length = endAt.toEpochMilli() - from.toEpochMilli()
+            Text(
+                duration(length) + if (length > 12 * HOUR_MS) " · that’s a long one, check the times" else "",
+                style = Type.mono.copy(color = if (length > 12 * HOUR_MS) Tokens.warn else Tokens.text2),
+            )
+        }
+        if (mode is EntryMode.Stop && !endedEarlier) {
+            LButton("It actually ended earlier", { endedEarlier = true }, variant = Variant.Ghost)
+        }
+        LTextField("Notes (optional)", description, { description = it }, singleLine = false, minLines = 2)
+        if (task != TaskChoice.None && mode != EntryMode.Start && (mode is EntryMode.Stop || !running)) {
+            val existing = entry?.task
+            if (existing != null && existing.status == "completed" && (task as? TaskChoice.Existing)?.id == existing.id) {
+                Text("This task is already completed.", style = Type.bodySmall)
+            } else {
+                Row(Modifier.fillMaxWidth().clickable { complete = !complete }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(complete, { complete = it })
+                    Text("Complete the task with this entry", style = Type.body)
+                }
+            }
+        }
+        ErrorNote(error)
+        val valid = !busy && (task as? TaskChoice.New)?.name?.isBlank() != true
+        SheetActions(
+            when (mode) {
+                EntryMode.Start -> "Start"
+                is EntryMode.Stop -> "Stop and save"
+                else -> "Save"
+            },
+            { save() }, onDismiss, enabled = valid,
+        )
+        if (mode is EntryMode.Stop) {
+            LButton("Discard timer", { run { repo.discardTimer() } }, Modifier.fillMaxWidth(), variant = Variant.Ghost, enabled = !busy)
+        }
+        if (mode is EntryMode.Edit) {
+            LButton(
+                when {
+                    confirmDelete -> "Tap again to delete for good"
+                    running -> "Discard timer"
+                    else -> "Delete entry"
+                },
+                {
+                    if (!confirmDelete) confirmDelete = true
+                    else run { if (running) repo.discardTimer() else repo.deleteEntry(mode.entry.id) }
+                },
+                Modifier.fillMaxWidth(),
+                variant = if (confirmDelete) Variant.Danger else Variant.Ghost,
+                enabled = !busy,
+            )
+        }
+    }
+}
+
+/** Picks the task for a time entry. Only tasks that aren't completed are offered. */
+@Composable
+private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (TaskChoice) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val goals = load(repo, "goals") { repo.goals() }.data.orEmpty()
+    fun choose(next: TaskChoice) {
+        onChange(next)
+        open = false
+        query = ""
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Label("Task")
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Tokens.lineStrong, Shape)
+                .clickable { open = !open }.semantics { contentDescription = "Choose task" }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                when (value) {
+                    TaskChoice.None -> "No task"
+                    is TaskChoice.Existing -> value.name
+                    is TaskChoice.New -> "New task"
+                },
+                style = Type.body.copy(color = if (value == TaskChoice.None) Tokens.text3 else Tokens.text),
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Tokens.text2)
+        }
+        if (open) {
+            val tasks = load(repo, "open-tasks") { repo.openTasks() }
+            val needle = query.trim()
+            val shown = tasks.data.orEmpty().filter {
+                needle.isEmpty() || it.name.contains(needle, true) || it.goalName.contains(needle, true)
+            }
+            Column(
+                Modifier.fillMaxWidth().background(Tokens.surface, Shape).border(1.dp, Tokens.line, Shape).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LTextField("Search open tasks", query, { query = it })
+                Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    if (needle.isEmpty()) PickRow("No task", null) { choose(TaskChoice.None) }
+                    shown.forEach { t -> PickRow(t.name, t.goalName) { choose(TaskChoice.Existing(t.id, t.name)) } }
+                    if (tasks.data != null && shown.isEmpty() && needle.isNotEmpty()) {
+                        Text("No open task matches.", style = Type.bodySmall, modifier = Modifier.padding(10.dp))
+                    }
+                }
+                ErrorNote(tasks.error)
+                goals.firstOrNull()?.let { first: GoalOption ->
+                    LButton(
+                        if (needle.isEmpty()) "+  Create a new task" else "+  Create “$needle” as a new task",
+                        { choose(TaskChoice.New(needle, first.id)) },
+                    )
+                }
+            }
+        }
+    }
+    if (value is TaskChoice.New) {
+        LTextField("New task", value.name, { onChange(value.copy(name = it)) })
+        if (goals.any { it.id == value.goalId }) {
+            Choice("In goal", goals.map { it.id to it.name }, value.goalId) { onChange(value.copy(goalId = it)) }
+        }
+    }
+}
+
+@Composable
+private fun PickRow(name: String, detail: String?, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+        Text(name, style = Type.body)
+        if (detail != null) Text(detail, style = Type.label)
+    }
+}

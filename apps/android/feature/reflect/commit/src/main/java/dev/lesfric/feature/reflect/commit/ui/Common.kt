@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.lesfric.core.ui.bouncy
+import dev.lesfric.core.ui.IconTap
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,17 +106,6 @@ internal fun WriteError(error: Throwable?, onClamp: (() -> Unit)? = null) {
     }
 }
 
-@Composable
-internal fun IconTap(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = true) {
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier.size(48.dp).bouncy(source).padding(3.dp)
-            .background(if (filled) Tokens.raised else Color.Transparent, CircleShape)
-            .clickable(source, indication = null, onClick = onClick).semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(22.dp), tint = Tokens.text) }
-}
-
 internal class Action(val label: String, val danger: Boolean = false, val run: () -> Unit)
 
 @Composable
@@ -137,62 +127,3 @@ internal fun OverflowMenu(description: String, actions: List<Action>) {
     }
 }
 
-/** A row of exclusive options. */
-@Composable
-internal fun Choice(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label(label)
-        var open by remember { mutableStateOf(false) }
-        Box {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Tokens.lineStrong, Shape)
-                    .clickable { open = true }.padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(options.first { it.first == selected }.second, style = Type.body, modifier = Modifier.weight(1f))
-                Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Tokens.text2)
-            }
-            DropdownMenu(open, { open = false }, shape = Shape, containerColor = Tokens.raised) {
-                options.forEach { (value, text) ->
-                    DropdownMenuItem(text = { Text(text, style = Type.body) }, onClick = {
-                        open = false
-                        onSelect(value)
-                    })
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun DateField(label: String, value: String?, onChange: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label(label)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Tokens.lineStrong, Shape)
-                .clickable { open = true }.padding(start = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(value ?: "No date", style = Type.mono.copy(color = if (value == null) Tokens.text3 else Tokens.text), modifier = Modifier.weight(1f))
-            if (value != null) IconTap(Icons.Rounded.Close, "Clear date", { onChange(null) }, filled = false)
-        }
-    }
-    if (open) {
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = value?.let { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() },
-        )
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            shape = Shape,
-            confirmButton = {
-                LButton("Set", {
-                    state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) }
-                    open = false
-                }, variant = Variant.Primary)
-            },
-            dismissButton = { LButton("Cancel", { open = false }, variant = Variant.Ghost) },
-        ) { DatePicker(state) }
-    }
-}

@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.core.ui.Choice
+import dev.lesfric.core.ui.DateField
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +52,13 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val nested = if (goal != null) goal.parentGoalId != null else parent != null
+    var categoryId by remember { mutableStateOf(goal?.categoryId ?: "") }
+    val loadCategories = LocalSlots.current.categories
+    val categories = loadCategories?.let { fetch -> load(repo, "categories") { fetch() }.data }
+    val parentId = goal?.parentGoalId ?: parent?.id
+    // A category belongs to the whole subtree, so under a categorised parent there is no choice.
+    val above = parentId?.let { load(repo, "category-of" to it) { repo.goal(it) }.data }
+    val inherited = above?.categoryId
 
     fun save(clamp: Boolean = false) {
         val body = buildJsonObject {
@@ -59,6 +68,8 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
             put("autoPauseMode", mode)
             put("autoPauseAfterDays", JsonPrimitive(if (mode == "on") days.toIntOrNull() else null))
             if (nested) put("isRoot", isRoot)
+            val category = categoryId.ifEmpty { null }
+            if (if (goal != null) category != goal.categoryId else category != null && inherited == null) put("categoryId", JsonPrimitive(category))
             if (goal != null && status != goal.status) put("status", status)
             if (goal == null && parent != null) put("parentGoalId", parent.id)
         }
@@ -85,6 +96,14 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
         DateField("Deadline (optional)", deadline) { deadline = it }
         if (goal != null) {
             Choice("Status", listOf("active", "paused", "achieved", "abandoned").map { it to it }, status) { status = it }
+        }
+        if (categories != null && (parentId == null || above != null)) {
+            if (inherited != null) {
+                Text("Category: ${categories.firstOrNull { it.id == inherited }?.name ?: "…"}, from ${above?.name}", style = Type.bodySmall)
+            } else {
+                val usable = categories.filter { !it.archived || it.id == categoryId }
+                Choice("Category (shared with its sub-goals)", listOf("" to "No category") + usable.map { it.id to it.name }, categoryId) { categoryId = it }
+            }
         }
         Choice(
             "Auto-pause",

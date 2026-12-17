@@ -12,6 +12,7 @@ data class Goal(
     val description: String? = null,
     val isRoot: Boolean,
     val parentGoalId: String? = null,
+    val categoryId: String? = null,
     val deadline: String? = null,
     val status: String,
     val autoPauseMode: String,
@@ -55,6 +56,7 @@ data class GoalTree(
     val description: String? = null,
     val isRoot: Boolean,
     val parentGoalId: String? = null,
+    val categoryId: String? = null,
     val deadline: String? = null,
     val status: String,
     val autoPauseMode: String,
@@ -64,7 +66,7 @@ data class GoalTree(
     val children: List<GoalTree> = emptyList(),
     val tasks: List<Task> = emptyList(),
 ) {
-    fun asGoal() = Goal(id, name, description, isRoot, parentGoalId, deadline, status, autoPauseMode, autoPauseAfterDays, effectiveDeadline, null, isOverdue)
+    fun asGoal() = Goal(id, name, description, isRoot, parentGoalId, categoryId, deadline, status, autoPauseMode, autoPauseAfterDays, effectiveDeadline, null, isOverdue)
 
     fun find(goalId: String): GoalTree? =
         if (id == goalId) this else children.firstNotNullOfOrNull { it.find(goalId) }

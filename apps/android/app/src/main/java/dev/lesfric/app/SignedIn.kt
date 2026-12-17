@@ -1,13 +1,183 @@
 package dev.lesfric.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.lesfric.core.ui.Pill
+import dev.lesfric.core.ui.Tokens
+import dev.lesfric.core.ui.Type
+import dev.lesfric.core.ui.bouncy
+import dev.lesfric.core.ui.card
 import dev.lesfric.feature.identity.data.User
+import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
+import dev.lesfric.feature.reflect.chronicle.ui.ChronicleScreen
+import dev.lesfric.feature.reflect.chronicle.ui.StartTaskTimer
+import dev.lesfric.feature.reflect.chronicle.ui.TimerBar
+import dev.lesfric.feature.reflect.commit.data.TimePoint
+import dev.lesfric.feature.reflect.commit.data.TimeSlice
+import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
+import dev.lesfric.feature.reflect.commit.ui.CategoryOption
 import dev.lesfric.feature.reflect.commit.ui.CommitScreens
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+
+/** Feeds the charts on Commit's goal page from Chronicle. */
+private class ChronicleStats(private val repo: ChronicleRepository) : TimeStatsSource {
+    override val available = true
+    override suspend fun series(goalId: String, range: String) =
+        repo.goalStats(goalId, range).series.map { TimePoint(it.label, it.minutes) }
+    override suspend fun breakdown(goalId: String, range: String) =
+        repo.goalStats(goalId, range).breakdown.map { TimeSlice(it.name, it.minutes) }
+}
+
+private enum class Section(val title: String) { Commit("Commit"), Chronicle("Chronicle") }
 
 @Composable
 fun SignedIn(container: AppContainer, user: User) {
     val scope = rememberCoroutineScope()
-    CommitScreens(container.commit, user.timezone, onSignOut = { scope.launch { container.auth.logout() } })
+    var section by rememberSaveable { mutableStateOf(Section.Commit) }
+    val screens = rememberSaveableStateHolder()
+    val chronicle = container.chronicle
+    val stats = remember(chronicle) { ChronicleStats(chronicle) }
+
+    KeepTimerInSync(container)
+    BackHandler(enabled = section == Section.Chronicle) { section = Section.Commit }
+
+    Column(Modifier.fillMaxSize()) {
+        // The bar below takes care of the navigation inset, so the screens must not add it again.
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+            screens.SaveableStateProvider(section) {
+                when (section) {
+                    Section.Commit -> CommitScreens(
+                        container.commit, user.timezone,
+                        onSignOut = { scope.launch { container.auth.logout() } },
+                        timeStats = stats,
+                        categories = { chronicle.categories().map { CategoryOption(it.id, it.name, it.archived) } },
+                        taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
+                    )
+                    Section.Chronicle -> ChronicleScreen(chronicle, user.timezone)
+                }
+            }
+        }
+        // Out of the way while typing.
+        if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TimerBar(chronicle, user.timezone)
+                Switch(section) { section = it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
+    Row(Modifier.fillMaxWidth().card(Tokens.surface, Pill).padding(5.dp)) {
+        Section.entries.forEach { section ->
+            val on = section == selected
+            val fill by animateColorAsState(if (on) Tokens.signal else Tokens.surface, tween(260), label = "section")
+            val ink by animateColorAsState(if (on) Tokens.onSignal else Tokens.text2, tween(260), label = "sectionText")
+            val source = remember { MutableInteractionSource() }
+            Box(
+                Modifier.weight(1f).bouncy(source).heightIn(min = 46.dp).background(fill, Pill)
+                    .clickable(source, indication = null) { onSelect(section) }
+                    .semantics { contentDescription = "Open ${section.title}" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(section.title, style = Type.body.copy(color = ink, fontWeight = Type.heading.fontWeight))
+            }
+        }
+    }
+}
+
+/**
+ * Keeps the timer bar and the notification matching the server: it may have been
+ * started or stopped on the web, or a linked task may have changed.
+ */
+@Composable
+private fun KeepTimerInSync(container: AppContainer) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = container.chronicle
+
+    suspend fun refresh() {
+        try {
+            TimerNotification.sync(context, repo.refreshTimer())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Offline. Whatever is showing stays until the next try.
+        }
+    }
+
+    LifecycleResumeEffect(Unit) {
+        val job = scope.launch { refresh() }
+        onPauseOrDispose { job.cancel() }
+    }
+    LaunchedEffect(Unit) {
+        container.commit.revision.drop(1).collect {
+            repo.invalidate()
+            refresh()
+        }
+    }
+    LaunchedEffect(Unit) {
+        repo.timer.drop(1).collect { TimerNotification.sync(context, it) }
+    }
+
+    val running by repo.timer.collectAsState()
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) TimerNotification.sync(context, repo.timer.value)
+    }
+    LaunchedEffect(running != null) {
+        if (running != null && !asked && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            asked = true
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 }
