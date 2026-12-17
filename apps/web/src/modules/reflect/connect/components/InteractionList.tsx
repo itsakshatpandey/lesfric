@@ -2,7 +2,7 @@ import { Clock3 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { shortDate, zonedParts } from '../../../../shared/lib/dates';
 import type { Interaction } from '../api/connect-api';
-import { clock, duration, mediumLabel, nameList } from '../domain/format';
+import { clock, duration, initiatedLabel, mediumLabel, nameList } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
 import { Avatars } from './Avatar';
 import s from './list.module.css';
@@ -60,6 +60,7 @@ export function InteractionList({ items, namesOf, today, now, empty, onOpen }: P
                         </span>
                         {item.kind === 'entry' && <span>with {nameList(names)}</span>}
                         {item.medium && <span>{mediumLabel(item.medium)}</span>}
+                        {item.initiatedBy && <span>{initiatedLabel(item.initiatedBy)}</span>}
                         {item.topic && <span>{item.topic}</span>}
                         {item.timeEntry && (
                           <span className={s.tracked}>

@@ -1,12 +1,10 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState, type CSSProperties, type SyntheticEvent } from 'react';
-import { todayIn, zonedInstant, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
-import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
-import type { Feeling } from '../api/capture-api';
+import type { Feeling, Moment } from '../api/capture-api';
 import { starterFeelings } from '../domain/feelings';
 import { useCaptureDeps } from '../hooks/capture-context';
 import {
@@ -16,28 +14,46 @@ import {
   useSaveFeelingType,
 } from '../hooks/queries';
 import { FeelingTypeDialog } from './FeelingTypeDialog';
+import { EventsField, MomentField } from './LinkFields';
+import { useWhen, WhenFields } from './When';
 import s from './feelings.module.css';
 
 interface Props {
   /** The feeling to edit. Without one, the dialog logs a new one. */
   feeling?: Feeling;
-  personIds: string[];
+  /** Who and what a new feeling starts out being about. */
+  personIds?: string[];
+  eventIds?: string[];
+  /** The part of the day a new feeling starts out in. */
+  moment?: Moment;
+  /** Where the time fields of a new feeling start out, when that isn't now. */
+  preset?: { date: string; minutes: number } | undefined;
   onClose: () => void;
 }
 
-/** Logs how you feel about someone, using the user's own list of feelings. */
-export function FeelingDialog({ feeling, personIds: initialPeople, onClose }: Props) {
-  const { timezone, PeoplePicker } = useCaptureDeps();
+/** Logs a feeling the way a time entry is logged: a category, a description and a time. */
+export function FeelingDialog({
+  feeling,
+  personIds: initialPeople = [],
+  eventIds: initialEvents = [],
+  moment: initialMoment = 'day',
+  preset,
+  onClose,
+}: Props) {
+  const { timezone, PeoplePicker, Nudge } = useCaptureDeps();
   const types = useFeelingTypes();
   const addType = useSaveFeelingType();
   const save = useSaveFeeling();
   const remove = useDeleteFeeling();
-  const today = todayIn(timezone);
-  const originalDate = feeling ? zonedParts(new Date(feeling.at), timezone).date : today;
+  const when = useWhen(feeling?.at, timezone, preset);
   const [typeId, setTypeId] = useState(feeling?.feelingTypeId ?? '');
   const [note, setNote] = useState(feeling?.note ?? '');
-  const [date, setDate] = useState(originalDate);
+  const [outcome, setOutcome] = useState(feeling?.outcome ?? '');
+  // The id of a difficult feeling that was just logged, while its nudge is up.
+  const [logged, setLogged] = useState<string | null>(null);
+  const [moment, setMoment] = useState(feeling?.moment ?? initialMoment);
   const [personIds, setPersonIds] = useState(feeling?.personIds ?? initialPeople);
+  const [eventIds, setEventIds] = useState(feeling?.eventIds ?? initialEvents);
   const [creating, setCreating] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -45,35 +61,39 @@ export function FeelingDialog({ feeling, personIds: initialPeople, onClose }: Pr
   function submit(e: SyntheticEvent) {
     e.preventDefault();
     if (!typeId) {
-      setProblem('Choose a feeling');
+      setProblem('Choose what you’re feeling');
       return;
     }
-    if (date > today) {
-      setProblem('That day hasn’t happened yet');
+    const at = when.resolve();
+    if ('problem' in at) {
+      setProblem(at.problem);
       return;
     }
-    // A new day without a time is taken as noon; today is taken as now.
-    const at =
-      date === originalDate
-        ? undefined
-        : date === today
-          ? new Date().toISOString()
-          : zonedInstant(date, 720, timezone).toISOString();
+    setProblem(null);
     const fields = {
       feelingTypeId: typeId,
       note: note.trim() || null,
+      ...(feeling && { outcome: outcome.trim() || null }),
+      moment,
       personIds,
-      ...(at && { at }),
+      eventIds,
+      ...at,
     };
     save.mutate(feeling ? { id: feeling.id, patch: fields } : { input: fields }, {
-      onSuccess: onClose,
+      onSuccess: (saved) => {
+        const tone = types.data?.find((t) => t.id === typeId)?.tone ?? 0;
+        if (!feeling && Nudge && tone < 0) setLogged(saved.id);
+        else onClose();
+      },
     });
   }
+
+  if (logged && Nudge) return <Nudge feelingTypeId={typeId} exceptId={logged} onClose={onClose} />;
 
   return (
     <Dialog title={feeling ? 'Edit feeling' : 'How do you feel?'} onClose={onClose}>
       <form className={s.form} onSubmit={submit}>
-        <div className={s.chips} role="group" aria-label="Feelings">
+        <div className={s.chips} role="group" aria-label="Feeling categories">
           {types.data?.map((type) => (
             <button
               key={type.id}
@@ -99,12 +119,12 @@ export function FeelingDialog({ feeling, personIds: initialPeople, onClose }: Pr
             }}
           >
             <Plus size={14} />
-            New feeling
+            New category
           </button>
         </div>
         {types.data?.length === 0 && (
           <div className={s.starters}>
-            <p>Your list is empty. Tap any of these to add it, or make your own.</p>
+            <p>You have no feeling categories yet. Tap any of these to add it, or make your own.</p>
             <div className={s.chips}>
               {starterFeelings.map((f) => (
                 <button
@@ -125,15 +145,30 @@ export function FeelingDialog({ feeling, personIds: initialPeople, onClose }: Pr
           </div>
         )}
         <TextArea
-          label="Why? (optional)"
+          label="Description (optional)"
+          placeholder="What is it about?"
           maxLength={5000}
           value={note}
           onChange={(e) => {
             setNote(e.target.value);
           }}
         />
-        <DateField label="On" required value={date} onChange={setDate} />
+        {feeling && (
+          <TextArea
+            label="How did it turn out? (optional)"
+            rows={2}
+            placeholder="You can come back and write this later"
+            maxLength={5000}
+            value={outcome}
+            onChange={(e) => {
+              setOutcome(e.target.value);
+            }}
+          />
+        )}
+        <WhenFields when={when} />
+        <MomentField value={moment} onChange={setMoment} />
         <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />
+        <EventsField value={eventIds} onChange={setEventIds} />
         {problem && (
           <p className={s.problem} role="alert">
             {problem}

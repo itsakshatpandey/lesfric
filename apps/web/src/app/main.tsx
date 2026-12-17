@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHttpAuthApi } from '../modules/identity';
-import { capture, chronicle, commit, connect } from '../modules/reflect';
+import { capture, chronicle, commit, connect, day } from '../modules/reflect';
 import { createHttpClient } from '../shared/http/client';
 import '../shared/styles/global.css';
 import { App } from './App';
@@ -18,7 +18,16 @@ const modules = {
   },
   chronicle: { api: chronicleApi },
   connect: { api: connect.createHttpConnectApi(http) },
-  capture: { api: capture.createHttpCaptureApi(http) },
+  day: { api: day.createHttpInsightsApi(http) },
+  capture: {
+    api: capture.createHttpCaptureApi(http),
+    categories: async () =>
+      (await chronicleApi.listCategories()).map((c) => ({
+        ...c,
+        color: chronicle.categoryColors[c.color],
+      })),
+    goals: () => chronicleApi.listGoals(),
+  },
 };
 
 const root = document.getElementById('root');

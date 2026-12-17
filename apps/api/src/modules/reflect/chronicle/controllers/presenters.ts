@@ -20,6 +20,7 @@ export function toEntryResponse(view: EntryView): EntryResponse {
     description: view.description,
     personIds: view.personIds,
     medium: view.medium,
+    initiatedBy: view.initiatedBy,
     topic: view.topic,
     reason: view.reason,
     start: view.start.toISOString(),

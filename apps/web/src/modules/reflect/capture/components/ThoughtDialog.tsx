@@ -4,30 +4,58 @@ import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
-import type { Thought } from '../api/capture-api';
+import type { Moment, Thought } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useDeleteThought, useSaveThought } from '../hooks/queries';
+import { EventsField, MomentField } from './LinkFields';
+import { useWhen, WhenFields } from './When';
 import s from './feelings.module.css';
 
 interface Props {
   /** The thought to edit. Without one, the dialog writes a new one. */
   thought?: Thought;
-  personIds: string[];
+  /** Who and what a new thought starts out being about. */
+  personIds?: string[];
+  eventIds?: string[];
+  /** The part of the day a new thought starts out in. */
+  moment?: Moment;
+  /** Where the time fields of a new thought start out, when that isn't now. */
+  preset?: { date: string; minutes: number } | undefined;
   onClose: () => void;
 }
 
-export function ThoughtDialog({ thought, personIds: initialPeople, onClose }: Props) {
-  const { PeoplePicker } = useCaptureDeps();
+export function ThoughtDialog({
+  thought,
+  personIds: initialPeople = [],
+  eventIds: initialEvents = [],
+  moment: initialMoment = 'day',
+  preset,
+  onClose,
+}: Props) {
+  const { timezone, PeoplePicker } = useCaptureDeps();
   const save = useSaveThought();
   const remove = useDeleteThought();
+  const when = useWhen(thought?.at, timezone, preset);
   const [text, setText] = useState(thought?.text ?? '');
+  const [moment, setMoment] = useState(thought?.moment ?? initialMoment);
   const [personIds, setPersonIds] = useState(thought?.personIds ?? initialPeople);
+  const [eventIds, setEventIds] = useState(thought?.eventIds ?? initialEvents);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   function submit(e: SyntheticEvent) {
     e.preventDefault();
-    if (!text.trim()) return;
-    const fields = { text: text.trim(), personIds };
+    if (!text.trim()) {
+      setProblem('Write the thought first');
+      return;
+    }
+    const at = when.resolve();
+    if ('problem' in at) {
+      setProblem(at.problem);
+      return;
+    }
+    setProblem(null);
+    const fields = { text: text.trim(), moment, personIds, eventIds, ...at };
     save.mutate(thought ? { id: thought.id, patch: fields } : { input: fields }, {
       onSuccess: onClose,
     });
@@ -47,7 +75,15 @@ export function ThoughtDialog({ thought, personIds: initialPeople, onClose }: Pr
             setText(e.target.value);
           }}
         />
+        <WhenFields when={when} />
+        <MomentField value={moment} onChange={setMoment} />
         <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />
+        <EventsField value={eventIds} onChange={setEventIds} />
+        {problem && (
+          <p className={s.problem} role="alert">
+            {problem}
+          </p>
+        )}
         <ErrorNote error={save.error ?? remove.error} />
         {thought && (
           <Button

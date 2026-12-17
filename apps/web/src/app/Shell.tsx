@@ -1,8 +1,9 @@
 import { LogOut } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { NavLink, Outlet } from 'react-router';
-import { useAuth, useUser } from '../modules/identity';
+import { useState, type ReactNode } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
+import { ProfileDialog, useAuth, useUser } from '../modules/identity';
 import { Button } from '../shared/ui/Button';
+import { SectionBanner } from './SectionBanner';
 import s from './shell.module.css';
 
 function greeting(hour: number) {
@@ -24,10 +25,20 @@ function initials(name: string) {
 export function Shell({ actions }: { actions?: ReactNode }) {
   const user = useUser();
   const { logout } = useAuth();
+  const [editing, setEditing] = useState(false);
+  // Commit's pages live under two paths, so its link can't work out that it is active.
+  const inCommit = useLocation().pathname.startsWith('/commit/');
   return (
     <div className={s.shell}>
       <header className={s.bar}>
-        <div className={s.me}>
+        <button
+          type="button"
+          className={s.me}
+          title="Edit profile"
+          onClick={() => {
+            setEditing(true);
+          }}
+        >
           <span className={s.avatar} aria-hidden="true">
             {initials(user.displayName)}
           </span>
@@ -35,9 +46,15 @@ export function Shell({ actions }: { actions?: ReactNode }) {
             <b>{greeting(new Date().getHours())}</b>
             <span className={s.name}>{user.displayName}</span>
           </span>
-        </div>
+        </button>
         <nav className={s.nav} aria-label="Sections">
-          <NavLink to="/goals" className={s.link ?? ''}>
+          <NavLink to="/reflect" className={s.link ?? ''}>
+            Reflect
+          </NavLink>
+          <NavLink
+            to="/goals"
+            className={({ isActive }) => `${s.link ?? ''}${isActive || inCommit ? ' active' : ''}`}
+          >
             Commit
           </NavLink>
           <NavLink to="/chronicle" className={s.link ?? ''}>
@@ -59,7 +76,15 @@ export function Shell({ actions }: { actions?: ReactNode }) {
           <LogOut size={17} />
         </Button>
       </header>
+      {editing && (
+        <ProfileDialog
+          onClose={() => {
+            setEditing(false);
+          }}
+        />
+      )}
       <main className={s.main}>
+        <SectionBanner />
         <Outlet />
       </main>
     </div>

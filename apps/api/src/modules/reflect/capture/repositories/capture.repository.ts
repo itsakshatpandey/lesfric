@@ -24,12 +24,16 @@ export interface FeelingTypeRepository {
 
 /** Feelings and thoughts are stored the same way: dated records that can name people. */
 export interface EntryLikeRepository<T, TNew> {
-  /** Newest first. */
-  list(userId: string, filter: { personId?: string }): Promise<T[]>;
+  /** Newest first. `from` is included and `to` is not. */
+  list(
+    userId: string,
+    filter: { personId?: string; eventId?: string; from?: Date; to?: Date },
+  ): Promise<T[]>;
   create(record: TNew): Promise<T>;
   update(userId: string, id: string, patch: Partial<TNew>): Promise<T | null>;
   delete(userId: string, id: string): Promise<boolean>;
   detachPerson(userId: string, personId: string, tx: Tx): Promise<void>;
+  detachEvent(userId: string, eventId: string, tx: Tx): Promise<void>;
 }
 
 export interface FeelingRepository extends EntryLikeRepository<Feeling, NewFeeling> {

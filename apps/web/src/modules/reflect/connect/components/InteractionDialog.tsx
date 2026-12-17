@@ -101,6 +101,7 @@ export function InteractionDialog({
   const [summary, setSummary] = useState(current?.summary ?? '');
   const [details, setDetails] = useState<InteractionDetails>({
     medium: current?.medium ?? null,
+    initiatedBy: current?.initiatedBy ?? null,
     topic: current?.topic ?? null,
     reason: current?.reason ?? null,
   });
@@ -179,6 +180,7 @@ export function InteractionDialog({
       ...when,
       summary: summary.trim() || null,
       medium: details.medium,
+      initiatedBy: details.initiatedBy,
       topic: details.topic,
       reason: details.reason,
       ...link,

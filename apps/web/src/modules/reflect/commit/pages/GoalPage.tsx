@@ -17,7 +17,6 @@ import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Menu, type MenuItem } from '../../../../shared/ui/Menu';
 import { Pills } from '../../../../shared/ui/Pills';
-import { Ring } from '../../../../shared/ui/Ring';
 import { Status } from '../../../../shared/ui/Status';
 import type { Goal, GoalTree } from '../api/commit-api';
 import type { TimeRange } from '../api/time-stats';
@@ -26,27 +25,41 @@ import { GoalFormDialog } from '../components/GoalFormDialog';
 import { TaskList } from '../components/TaskList';
 import { ChartEmpty, DonutChart, LineChart } from '../components/TimeCharts';
 import { TreeCanvas } from '../components/TreeCanvas';
-import { summarise } from '../domain/summary';
-import { useConvertGoalToTask, useGoal, useTimeStats, useToday, useTree } from '../hooks/queries';
+import { hours, summarise } from '../domain/summary';
+import { useCommitDeps } from '../hooks/commit-context';
+import {
+  useConvertGoalToTask,
+  useGoal,
+  useTaskTotals,
+  useTimeStats,
+  useToday,
+  useTree,
+} from '../hooks/queries';
 import s from './goal-page.module.css';
 
 function Progress({ tree }: { tree: GoalTree | undefined }) {
+  const totals = useTaskTotals();
   const sum = tree ? summarise(tree) : null;
+  const minutes =
+    sum && totals.data
+      ? sum.taskIds.reduce((total, id) => total + (totals.data.get(id) ?? 0), 0)
+      : null;
   return (
     <section className={`${s.progress} rise`} aria-label="Progress">
-      <Ring value={sum?.countable ? sum.done / sum.countable : 0} size={132} stroke={13} />
+      <div className={s.time}>
+        <b className="mono" data-testid="goal-time">
+          {minutes === null ? '–' : hours(minutes)}
+        </b>
+        <span>given to this goal, sub-goals included</span>
+      </div>
       <div className={s.progressStats}>
         <div>
-          <b className="mono">{sum ? `${String(sum.done)}/${String(sum.countable)}` : '–'}</b>
-          <span>tasks done, sub-goals included</span>
+          <b className="mono">{sum ? sum.completed : '–'}</b>
+          <span>tasks completed, repeats counted each time</span>
         </div>
         <div>
           <b className="mono">{sum ? sum.subgoals : '–'}</b>
           <span>{sum?.subgoals === 1 ? 'sub-goal' : 'sub-goals'}</span>
-        </div>
-        <div>
-          <b className="mono">{sum ? sum.tasks : '–'}</b>
-          <span>tasks in total</span>
         </div>
       </div>
     </section>
@@ -96,12 +109,6 @@ function Readout({ goal }: { goal: Goal }) {
 }
 
 const ranges: TimeRange[] = ['week', 'month', 'year'];
-
-function hours(minutes: number): string {
-  if (minutes < 60) return `${String(minutes)}m`;
-  const m = minutes % 60;
-  return `${String(Math.floor(minutes / 60))}h${m ? ` ${String(m).padStart(2, '0')}m` : ''}`;
-}
 
 function TimePanels({ goalId }: { goalId: string }) {
   const [range, setRange] = useState<TimeRange>('month');
@@ -156,6 +163,7 @@ function GoalView({ id }: { id: string }) {
   const query = useGoal(id);
   const tree = useTree(id);
   const convert = useConvertGoalToTask();
+  const { goalInsights } = useCommitDeps();
   const [open, setOpen] = useState<'subgoal' | 'edit' | 'delete' | null>(null);
   const [expanded, setExpanded] = useState(false);
   const close = () => {
@@ -289,6 +297,7 @@ function GoalView({ id }: { id: string }) {
             )}
           </section>
           <TimePanels goalId={id} />
+          {goalInsights?.(id)}
         </aside>
       </div>
       {open === 'subgoal' && <GoalFormDialog parent={goal} onClose={close} />}

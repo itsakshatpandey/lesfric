@@ -16,7 +16,7 @@ import {
 } from '../hooks/queries';
 import { EntryDialog, type EntryDialogMode } from './EntryDialog';
 import { CategorySelect } from './CategorySelect';
-import { TaskPicker, type TaskChoice } from './TaskPicker';
+import { TaskPicker, takesCategory, type TaskChoice } from './TaskPicker';
 import s from './timer-bar.module.css';
 
 /** The timer across the top of Chronicle: say what you're doing and press play. */
@@ -29,7 +29,13 @@ export function TimerBar() {
 
 function choiceFor(entry: Entry | null): TaskChoice {
   return entry?.task
-    ? { kind: 'task', id: entry.task.id, name: entry.task.name, goalName: entry.task.goalName }
+    ? {
+        kind: 'task',
+        id: entry.task.id,
+        name: entry.task.name,
+        goalId: entry.task.goalId,
+        goalName: entry.task.goalName,
+      }
     : { kind: 'none' };
 }
 
@@ -39,7 +45,7 @@ function Bar({ running }: { running: Entry | null }) {
   const update = useUpdateEntry();
   const discard = useDiscardTimer();
   const now = useNow(1000);
-  const { timezone, people } = useChronicleDeps();
+  const { timezone, people, TimerAction } = useChronicleDeps();
   const day = zonedParts(running ? new Date(running.start) : new Date(now), timezone).date;
   const sameDay = useEntries(day, day);
   // Where the last finished entry of the timer's day ended, if the timer doesn't start there.
@@ -96,7 +102,8 @@ function Bar({ running }: { running: Entry | null }) {
       start.mutate({
         title: name,
         personIds,
-        ...(task.kind === 'task' ? { taskId: task.id } : { categoryId: categoryId || null }),
+        ...(task.kind === 'task' && { taskId: task.id }),
+        ...(takesCategory(task) && { categoryId: categoryId || null }),
       });
       return;
     }
@@ -139,7 +146,7 @@ function Bar({ running }: { running: Entry | null }) {
         />
         <div className={s.chips}>
           <TaskPicker compact value={task} onChange={pickTask} />
-          {task.kind === 'none' && (
+          {takesCategory(task) && (
             <div className={s.category}>
               <CategorySelect value={categoryId} onChange={pickCategory} />
             </div>
@@ -147,6 +154,7 @@ function Bar({ running }: { running: Entry | null }) {
           <people.Picker compact value={personIds} onChange={pickPeople} />
         </div>
         <div className={s.right}>
+          <TimerAction />
           <output className={`${s.time ?? ''} mono`} data-testid="timer-bar-time">
             {elapsed(running ? now - Date.parse(running.start) : 0)}
           </output>

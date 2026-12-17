@@ -1,7 +1,9 @@
 import type {
+  ChangePasswordRequest,
   LoginRequest,
   RegisterRequest,
   TokenResponse,
+  UpdateMeRequest,
   UserResponse,
 } from '@lesfric/contracts';
 import type { AccessTokens } from '../../../shared/http/client';
@@ -15,6 +17,9 @@ export interface AuthApi {
   login(input: LoginRequest): Promise<User>;
   register(input: RegisterRequest): Promise<User>;
   logout(): Promise<void>;
+  updateMe(patch: UpdateMeRequest): Promise<User>;
+  /** Keeps this session and ends the user's other ones. */
+  changePassword(input: ChangePasswordRequest): Promise<void>;
   /** Called when the session ends for any reason, including in another tab. */
   onSignedOut(listener: () => void): () => void;
 }

@@ -62,6 +62,8 @@ async function register(email: string, displayName: string) {
       call('PATCH', `${commit}/tasks/${taskId}`, { status: 'completed' }, accessToken),
     done: (taskId: string, date: string) =>
       call('POST', `${commit}/tasks/${taskId}/completions`, { date }, accessToken),
+    capture: (method: string, path: string, body: object) =>
+      call(method, `/reflect/capture${path}`, body, accessToken),
   };
 }
 
@@ -101,6 +103,30 @@ try {
   });
   for (let i = 1; i <= 14; i++) await alice.done(leetcode, day(-i * 2));
   for (let i = 1; i <= 6; i++) await alice.done(gym, day(-i * 4));
+
+  const joy = await alice.capture('POST', '/feeling-types', {
+    name: 'Joy',
+    color: '#c3a15c',
+    tone: 2,
+  });
+  const anxious = await alice.capture('POST', '/feeling-types', {
+    name: 'Anxious',
+    color: '#bf7a8a',
+    tone: -1,
+  });
+  const interview = await alice.capture('POST', '/events', {
+    description: 'Got the interview call',
+  });
+  await alice.capture('POST', '/feelings', {
+    feelingTypeId: anxious.id,
+    note: 'I have not revised system design at all',
+    eventIds: [interview.id],
+    moment: 'end',
+  });
+  await alice.capture('POST', '/feelings', { feelingTypeId: joy.id, note: 'They called back!' });
+  await alice.capture('POST', '/thoughts', { text: 'I should sleep earlier this week' });
+  await alice.capture('PUT', `/plans/${today}`, { text: 'Caching in the morning, gym at 7' });
+  await alice.capture('POST', '/progress', { text: 'DP finally clicked', goalIds: [dsa] });
 
   const bob = await register('bob@dev.local', 'Bob');
   const music = await bob.goal('Learn guitar');

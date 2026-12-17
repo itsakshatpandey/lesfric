@@ -29,5 +29,6 @@ export function createChronicleRouter({ categories, entries, insights }: Control
   router.post('/entries/:id/resolve-overlaps', insights.resolve);
   router.post('/overlap-undos/:id', insights.undo);
   router.get('/goals/:id/stats', insights.goalStats);
+  router.get('/task-totals', insights.taskTotals);
   return router;
 }

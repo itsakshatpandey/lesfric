@@ -39,7 +39,7 @@ export function FeelingTypeDialog({ type, onClose, onSaved }: Props) {
   }
 
   return (
-    <Dialog title={type ? `Edit “${type.name}”` : 'New feeling'} onClose={onClose}>
+    <Dialog title={type ? `Edit “${type.name}”` : 'New feeling category'} onClose={onClose}>
       <form className={s.form} onSubmit={submit}>
         <TextField
           label="Name"
@@ -103,7 +103,7 @@ export function FeelingTypeDialog({ type, onClose, onSaved }: Props) {
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={save.isPending || !valid}>
-            {type ? 'Save' : 'Add feeling'}
+            {type ? 'Save' : 'Add category'}
           </Button>
         </DialogActions>
       </form>

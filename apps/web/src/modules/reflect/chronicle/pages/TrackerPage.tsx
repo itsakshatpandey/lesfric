@@ -84,6 +84,7 @@ export function TrackerPage() {
       title: entry.title,
       personIds: entry.personIds,
       medium: entry.medium,
+      initiatedBy: entry.initiatedBy,
       ...(entry.task && entry.task.status !== 'completed' && entry.task.status !== 'cancelled'
         ? { taskId: entry.task.id }
         : {

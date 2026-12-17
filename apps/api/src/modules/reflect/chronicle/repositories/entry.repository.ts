@@ -12,12 +12,15 @@ export type EntryPatch = Partial<
     | 'categoryId'
     | 'personIds'
     | 'medium'
+    | 'initiatedBy'
     | 'topic'
     | 'reason'
   >
 >;
 
 export interface EntryRepository {
+  /** Milliseconds tracked per task over all time. A running timer counts up to `now`. */
+  msPerTask(userId: string, now: Date): Promise<Map<string, number>>;
   findById(userId: string, id: string, tx?: Tx): Promise<TimeEntry | null>;
   findByIds(userId: string, ids: string[], tx?: Tx): Promise<TimeEntry[]>;
   findRunning(userId: string, tx?: Tx): Promise<TimeEntry | null>;

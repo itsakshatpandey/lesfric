@@ -2,7 +2,7 @@ import type { Tx } from '../../../../shared/db/unit-of-work.js';
 import type { Interaction, NewInteraction, NewPerson, Person } from '../domain/types.js';
 
 export type PersonPatch = Partial<
-  Pick<Person, 'name' | 'group' | 'from' | 'metAt' | 'dob' | 'document'>
+  Pick<Person, 'name' | 'group' | 'from' | 'metAt' | 'dob' | 'document' | 'askNext'>
 >;
 
 export interface PersonRepository {

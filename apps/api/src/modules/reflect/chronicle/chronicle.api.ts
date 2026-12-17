@@ -12,6 +12,7 @@ export interface EntryInfo {
   end: Date | null;
   personIds: string[];
   medium: TimeEntry['medium'];
+  initiatedBy: TimeEntry['initiatedBy'];
   topic: string | null;
   reason: string | null;
   /** The category that applies: the goal's when a task is linked. */

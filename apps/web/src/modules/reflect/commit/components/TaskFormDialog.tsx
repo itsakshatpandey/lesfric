@@ -9,7 +9,7 @@ import { WriteError } from './DeadlineConflict';
 import s from './forms.module.css';
 
 type Props = { onClose: () => void } & (
-  { task: Task; goalId?: never } | { task?: never; goalId: string }
+  { task: Task; goalId?: never } | { task?: never; goalId: string | null }
 );
 
 type RecurrenceType = 'daily' | 'weekly' | 'interval';
@@ -29,7 +29,7 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
   const [days, setDays] = useState<number[]>(rec?.type === 'weekly' ? rec.daysOfWeek : [1, 3, 5]);
   const [every, setEvery] = useState(String(rec?.type === 'interval' ? rec.everyNDays : 2));
   const [startsOn, setStartsOn] = useState(task?.startsOn ?? today);
-  const [target, setTarget] = useState(task?.goalId ?? goalId);
+  const [target, setTarget] = useState(task ? task.goalId : goalId);
 
   function recurrence() {
     if (type === 'weekly') return { type, daysOfWeek: days };
@@ -49,7 +49,7 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
     } else {
       create.mutate(
         {
-          goalId,
+          goalId: target,
           input: recurring
             ? { ...common, kind: 'recurring', recurrence: recurrence(), startsOn }
             : { ...common, kind: 'one_off', deadline: deadline || null },
@@ -148,12 +148,17 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
         ) : (
           <DateField label="Deadline (optional)" value={deadline} onChange={setDeadline} />
         )}
-        {task && goals.data && (
+        {(task || goalId === null) && goals.data && (
           <Select
             label="Goal"
-            value={target ?? task.goalId}
-            onChange={setTarget}
-            options={goals.data.map((g) => ({ value: g.id, label: g.name }))}
+            value={target ?? ''}
+            onChange={(id) => {
+              setTarget(id || null);
+            }}
+            options={[
+              { value: '', label: 'No goal' },
+              ...goals.data.map((g) => ({ value: g.id, label: g.name })),
+            ]}
           />
         )}
         <WriteError

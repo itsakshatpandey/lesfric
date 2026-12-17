@@ -43,6 +43,7 @@ const ORDER = { goalId: 1, priority: 1, createdAt: 1, _id: 1 } as const;
 const filterOf = (filter: TaskFilter = {}) => ({
   ...(filter.status !== undefined && { status: filter.status }),
   ...(filter.kind !== undefined && { kind: filter.kind }),
+  ...(filter.unparented && { goalId: null }),
 });
 
 export class MongoTaskRepository implements TaskRepository {
@@ -85,7 +86,7 @@ export class MongoTaskRepository implements TaskRepository {
     return this.model.countDocuments({ userId, goalId }).session(sessionOf(tx) ?? null);
   }
 
-  async maxPriority(userId: string, goalId: string, tx?: Tx): Promise<number | null> {
+  async maxPriority(userId: string, goalId: string | null, tx?: Tx): Promise<number | null> {
     const doc = await this.model
       .findOne({ userId, goalId }, { priority: 1 })
       .sort({ priority: -1 })
@@ -109,7 +110,7 @@ export class MongoTaskRepository implements TaskRepository {
     return doc ? toTask(doc) : null;
   }
 
-  async reassign(userId: string, taskIds: string[], goalId: string, tx?: Tx): Promise<void> {
+  async reassign(userId: string, taskIds: string[], goalId: string | null, tx?: Tx): Promise<void> {
     await this.model.updateMany(
       { userId, _id: { $in: taskIds } },
       { $set: { goalId } },

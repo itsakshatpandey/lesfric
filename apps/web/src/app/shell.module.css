@@ -11,6 +11,12 @@
   padding: 18px 28px 6px;
 }
 .me {
+  padding: 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 12px;

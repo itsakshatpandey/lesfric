@@ -2,7 +2,10 @@ import { createContext, useContext, type ComponentType } from 'react';
 import type { ChronicleApi, Entry } from '../api/chronicle-api';
 
 /** The parts of an entry that make it an interaction with people. */
-export type InteractionValue = Pick<Entry, 'personIds' | 'medium' | 'topic' | 'reason'>;
+export type InteractionValue = Pick<
+  Entry,
+  'personIds' | 'medium' | 'initiatedBy' | 'topic' | 'reason'
+>;
 
 /** UI for people on time entries. It belongs to Connect and is injected by the app. */
 export interface PeopleSlots {
@@ -25,6 +28,8 @@ export interface ChronicleDeps {
   /** The user's timezone, which decides where one day ends and the next begins. */
   timezone: string;
   people: PeopleSlots;
+  /** An extra button on the timer bar. Capture puts "add an event" here. */
+  TimerAction: ComponentType;
 }
 
 export const ChronicleContext = createContext<ChronicleDeps | null>(null);

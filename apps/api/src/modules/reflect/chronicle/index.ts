@@ -24,10 +24,10 @@ import { CategoryService } from './services/category.service.js';
 import { EntryService } from './services/entry.service.js';
 import { ChroniclePublicApi } from './services/public-api.service.js';
 import type { ChronicleApi } from './chronicle.api.js';
-import type { PeoplePort } from './ports.js';
+import type { CategoryUsagePort, PeoplePort } from './ports.js';
 
 export type { ChronicleApi, EntryInfo, CategoryInfo } from './chronicle.api.js';
-export type { PeoplePort } from './ports.js';
+export type { CategoryUsagePort, PeoplePort } from './ports.js';
 
 /**
  * Chronicle's persistence, plus the ports it implements for Commit. It is built before
@@ -78,16 +78,26 @@ export interface ChronicleDeps {
   store: ChronicleStore;
   commit: CommitApi;
   people: PeoplePort;
+  categoryUsage: CategoryUsagePort;
   uow: UnitOfWork;
   ids: IdGenerator;
   clock: Clock;
 }
 
-export function createChronicleModule({ store, commit, people, uow, ids, clock }: ChronicleDeps): {
+export function createChronicleModule(deps: ChronicleDeps): {
   router: Router;
   api: ChronicleApi;
 } {
-  const categories = new CategoryService(store.categories, store.entries, commit, uow, ids, clock);
+  const { store, commit, people, categoryUsage, uow, ids, clock } = deps;
+  const categories = new CategoryService(
+    store.categories,
+    store.entries,
+    commit,
+    categoryUsage,
+    uow,
+    ids,
+    clock,
+  );
   const entries = new EntryService(
     store.entries,
     store.categories,

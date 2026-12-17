@@ -8,6 +8,7 @@ import type {
   FeelingType,
   NewFeeling,
   NewFeelingType,
+  Moment,
   NewThought,
   Thought,
 } from '../../domain/types.js';
@@ -95,7 +96,15 @@ export class MongoFeelingTypeRepository implements FeelingTypeRepository {
   }
 }
 
-type Doc = { _id: string; userId: string; personIds: string[] };
+type Doc = {
+  _id: string;
+  userId: string;
+  at: Date;
+  personIds: string[];
+  // Missing on records written before these fields existed.
+  eventIds?: string[];
+  moment?: Moment;
+};
 
 class MongoEntryLikeRepository<
   TDoc extends Doc,
@@ -112,9 +121,22 @@ class MongoEntryLikeRepository<
     this.model = model as unknown as Model<Doc>;
   }
 
-  async list(userId: string, { personId }: { personId?: string }): Promise<T[]> {
+  async list(
+    userId: string,
+    {
+      personId,
+      eventId,
+      from,
+      to,
+    }: { personId?: string; eventId?: string; from?: Date; to?: Date },
+  ): Promise<T[]> {
     const docs = await this.model
-      .find({ userId, ...(personId && { personIds: personId }) })
+      .find({
+        userId,
+        ...(personId && { personIds: personId }),
+        ...(eventId && { eventIds: eventId }),
+        ...(from && to && { at: { $gte: from, $lt: to } }),
+      })
       .sort({ at: -1, _id: -1 })
       .lean<TDoc[]>();
     return docs.map((doc) => this.map(doc));
@@ -137,6 +159,14 @@ class MongoEntryLikeRepository<
     return (await this.model.deleteOne({ _id: id, userId })).deletedCount === 1;
   }
 
+  async detachEvent(userId: string, eventId: string, tx: Tx): Promise<void> {
+    await this.model.updateMany(
+      { userId, eventIds: eventId },
+      { $pull: { eventIds: eventId } },
+      { session: sessionOf(tx) },
+    );
+  }
+
   async detachPerson(userId: string, personId: string, tx: Tx): Promise<void> {
     await this.model.updateMany(
       { userId, personIds: personId },
@@ -148,7 +178,12 @@ class MongoEntryLikeRepository<
 
 const plain = <TDoc extends Doc>(doc: TDoc) => {
   const out = toDomain(doc);
-  return { ...out, personIds: [...out.personIds] };
+  return {
+    ...out,
+    personIds: [...out.personIds],
+    eventIds: [...(out.eventIds ?? [])],
+    moment: out.moment ?? 'day',
+  };
 };
 
 export class MongoFeelingRepository
@@ -156,7 +191,8 @@ export class MongoFeelingRepository
   implements FeelingRepository
 {
   constructor(model: CaptureModels['feelings']) {
-    super(model, plain);
+    // Feelings from before outcomes existed have nothing in that field.
+    super(model, (doc) => ({ ...plain(doc), outcome: doc.outcome ?? null }));
   }
 
   async existsOfType(userId: string, feelingTypeId: string): Promise<boolean> {

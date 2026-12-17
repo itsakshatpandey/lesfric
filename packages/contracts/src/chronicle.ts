@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { DateStringSchema, IdSchema, IsoDateTimeSchema } from './common.js';
 import { TaskStatusSchema } from './commit/tasks.js';
-import { interactionDetails, MediumSchema, PersonIdsSchema } from './people-links.js';
+import {
+  interactionDetails,
+  InitiatorSchema,
+  MediumSchema,
+  PersonIdsSchema,
+} from './people-links.js';
 
 // Categories
 
@@ -114,6 +119,7 @@ export const EntryResponseSchema = z.object({
   description: z.string().nullable(),
   personIds: z.array(IdSchema),
   medium: MediumSchema.nullable(),
+  initiatedBy: InitiatorSchema.nullable(),
   topic: z.string().nullable(),
   reason: z.string().nullable(),
   start: IsoDateTimeSchema,
@@ -123,7 +129,7 @@ export const EntryResponseSchema = z.object({
     .object({
       id: IdSchema,
       name: z.string(),
-      goalId: IdSchema,
+      goalId: IdSchema.nullable(),
       goalName: z.string(),
       status: TaskStatusSchema,
     })
@@ -171,6 +177,12 @@ export const StatsQuerySchema = z.strictObject({
   range: z.enum(['week', 'month', 'year']).default('month'),
 });
 export type StatsQuery = z.infer<typeof StatsQuerySchema>;
+
+/** All the time ever tracked on each task that has any. */
+export const TaskTotalsResponseSchema = z.array(
+  z.object({ taskId: IdSchema, minutes: z.number() }),
+);
+export type TaskTotalsResponse = z.infer<typeof TaskTotalsResponseSchema>;
 
 export const GoalStatsResponseSchema = z.object({
   totalMinutes: z.number(),

@@ -34,7 +34,8 @@ export const RecurrenceSchema = z.discriminatedUnion('type', [
 
 export const TaskResponseSchema = z.object({
   id: IdSchema,
-  goalId: IdSchema,
+  /** Null for a task that isn't under any goal. */
+  goalId: IdSchema.nullable(),
   goalName: z.string(),
   name: z.string(),
   description: z.string().nullable(),
@@ -63,30 +64,40 @@ const fields = {
   priority: PrioritySchema,
   deadline: DateStringSchema.nullable(),
   status: TaskStatusSchema,
-  goalId: IdSchema,
+  goalId: IdSchema.nullable(),
   kind: TaskKindSchema,
   recurrence: RecurrenceSchema.nullable(),
   startsOn: DateStringSchema.nullable(),
 };
 
+const recurringFields = {
+  kind: z.literal('recurring'),
+  name: fields.name,
+  description: fields.description.optional(),
+  priority: fields.priority.optional(),
+  recurrence: RecurrenceSchema,
+  startsOn: DateStringSchema.optional(),
+};
+const oneOffFields = {
+  kind: z.literal('one_off').default('one_off'),
+  name: fields.name,
+  description: fields.description.optional(),
+  priority: fields.priority.optional(),
+  deadline: fields.deadline.optional(),
+};
+
 export const CreateTaskRequestSchema = z.union([
-  z.strictObject({
-    kind: z.literal('recurring'),
-    name: fields.name,
-    description: fields.description.optional(),
-    priority: fields.priority.optional(),
-    recurrence: RecurrenceSchema,
-    startsOn: DateStringSchema.optional(),
-  }),
-  z.strictObject({
-    kind: z.literal('one_off').default('one_off'),
-    name: fields.name,
-    description: fields.description.optional(),
-    priority: fields.priority.optional(),
-    deadline: fields.deadline.optional(),
-  }),
+  z.strictObject(recurringFields),
+  z.strictObject(oneOffFields),
 ]);
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequestSchema>;
+
+/** `POST /tasks`: the goal is in the body, and leaving it out makes a task with no goal. */
+export const CreateAnyTaskRequestSchema = z.union([
+  z.strictObject({ ...recurringFields, goalId: fields.goalId.optional() }),
+  z.strictObject({ ...oneOffFields, goalId: fields.goalId.optional() }),
+]);
+export type CreateAnyTaskRequest = z.infer<typeof CreateAnyTaskRequestSchema>;
 
 export const ReplaceTaskRequestSchema = z.strictObject(fields);
 export type ReplaceTaskRequest = z.infer<typeof ReplaceTaskRequestSchema>;
@@ -127,6 +138,10 @@ export const TaskSearchQuerySchema = z.strictObject({
   open: booleanQuery.optional(),
   /** Recurring tasks that are scheduled on this date. */
   scheduledOn: DateStringSchema.optional(),
+  /** `true` returns only tasks that aren't under any goal. */
+  unparented: booleanQuery.optional(),
+  /** Tasks completed on this local date, including recurring tasks done that day. */
+  completedOn: DateStringSchema.optional(),
 });
 export type TaskSearchQuery = z.infer<typeof TaskSearchQuerySchema>;
 

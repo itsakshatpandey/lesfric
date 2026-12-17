@@ -1,0 +1,80 @@
+.check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgb(0 0 0 / 0.15);
+  border-radius: 9px;
+  background: var(--surface);
+  color: transparent;
+  cursor: pointer;
+  transition:
+    background 200ms ease-out,
+    border-color 200ms ease-out,
+    color 200ms ease-out,
+    transform 350ms var(--spring);
+}
+.check:hover {
+  transform: scale(1.12);
+}
+.check[data-on] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+.check:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 500 14px var(--font-ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.name[data-done] {
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+.name small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+.name small:empty {
+  display: none;
+}
+.remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.remove:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.label {
+  margin: 14px 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.pick {
+  align-items: center;
+}

@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { CategoryColorSchema } from './chronicle.js';
 import { DateStringSchema, IdSchema, IsoDateTimeSchema } from './common.js';
-import { interactionDetails, MediumSchema, PersonIdsSchema } from './people-links.js';
+import {
+  interactionDetails,
+  InitiatorSchema,
+  MediumSchema,
+  PersonIdsSchema,
+} from './people-links.js';
 
 // People
 
@@ -20,6 +25,8 @@ const personFields = {
   dob: DateStringSchema.nullable(),
   /** Free-form markdown about the person. */
   document: z.string().max(50_000),
+  /** Things to bring up with them next time. */
+  askNext: z.array(z.string().trim().min(1).max(300)).max(100),
 };
 
 export const CreatePersonRequestSchema = z
@@ -42,6 +49,7 @@ export const PersonResponseSchema = z.object({
   metAt: z.string().nullable(),
   dob: DateStringSchema.nullable(),
   document: z.string(),
+  askNext: z.array(z.string()),
   /** The local date of the latest interaction with them. */
   lastSeen: DateStringSchema.nullable(),
   totalMinutes: z.number(),
@@ -99,6 +107,7 @@ export const InteractionResponseSchema = z.object({
   end: IsoDateTimeSchema.nullable(),
   summary: z.string().nullable(),
   medium: MediumSchema.nullable(),
+  initiatedBy: InitiatorSchema.nullable(),
   topic: z.string().nullable(),
   reason: z.string().nullable(),
   /** For an interaction, the entry it is linked to. For an entry, the entry itself. */

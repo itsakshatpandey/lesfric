@@ -55,6 +55,7 @@ export class ChroniclePublicApi implements ChronicleApi {
         categoryId: null,
         personIds: [],
         medium: null,
+        initiatedBy: null,
         topic: null,
         reason: null,
         source: 'manual',
@@ -91,9 +92,10 @@ export class ChroniclePublicApi implements ChronicleApi {
         end: e.end,
         personIds: e.personIds,
         medium: e.medium,
+        initiatedBy: e.initiatedBy,
         topic: e.topic,
         reason: e.reason,
-        categoryId: task ? task.categoryId : e.categoryId,
+        categoryId: task?.goalId ? task.categoryId : e.categoryId,
       };
     });
   }

@@ -38,6 +38,12 @@ export function AuthProvider({ api, children }: { api: AuthApi; children: ReactN
         return user;
       },
       logout: () => api.logout(),
+      updateMe: async (patch) => {
+        const user = await api.updateMe(patch);
+        setState({ status: 'signedIn', user });
+        return user;
+      },
+      changePassword: (input) => api.changePassword(input),
     }),
     [api, state],
   );

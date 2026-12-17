@@ -1,0 +1,62 @@
+.total {
+  padding-right: 6px;
+  font-size: 15px;
+}
+.label {
+  margin: 14px 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.group {
+  padding: 10px 12px;
+  background: var(--raised);
+  border-radius: 16px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.head i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.head b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.head span {
+  font-size: 13px;
+}
+.bar {
+  height: 6px;
+  margin: 7px 0 4px;
+  background: var(--surface);
+  border-radius: var(--pill);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  border-radius: var(--pill);
+  transition: width 600ms var(--ease);
+}
+.item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.item span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

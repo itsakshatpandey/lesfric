@@ -76,3 +76,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.days h4 {
+  padding: 0 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.days .impressions {
+  max-height: none;
+  overflow: visible;
+}
+.scroll {
+  max-height: 460px;
+  overflow-y: auto;
+}

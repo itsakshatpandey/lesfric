@@ -108,7 +108,7 @@ export function History({ entries, categories, today, now, ...actions }: Props) 
                       {entry.task && (
                         <span>
                           {entry.title ? `${entry.task.name} · ` : ''}
-                          {entry.task.goalName}
+                          {entry.task.goalId ? entry.task.goalName : 'No goal'}
                         </span>
                       )}
                       {entry.overlaps && <span className={s.overlap}>overlaps</span>}

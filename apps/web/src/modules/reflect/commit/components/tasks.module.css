@@ -168,3 +168,34 @@
   align-items: center;
   gap: 4px;
 }
+
+.all {
+  margin-top: 48px;
+}
+.allTitle {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.group a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.group span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}

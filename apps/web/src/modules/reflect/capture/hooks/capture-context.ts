@@ -1,10 +1,30 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { CaptureApi } from '../api/capture-api';
 
+/** A Chronicle category, as Capture shows it. */
+export interface CategoryOption {
+  id: string;
+  name: string;
+  /** '#rrggbb' */
+  color: string;
+  archived: boolean;
+}
+
+/** A Commit goal, as Capture shows it. */
+export interface GoalOption {
+  id: string;
+  name: string;
+}
+
 export interface CaptureDeps {
+  /** Shown after a difficult feeling is logged. */
+  Nudge?: ComponentType<{ feelingTypeId: string; exceptId: string; onClose: () => void }>;
   api: CaptureApi;
   /** The user's timezone, which decides where one day ends and the next begins. */
   timezone: string;
+  /** Categories belong to Chronicle and goals to Commit; the app says how to load them. */
+  categories: () => Promise<CategoryOption[]>;
+  goals: () => Promise<GoalOption[]>;
   /** Chooses who a thought or feeling is about. People belong to Connect. */
   PeoplePicker: ComponentType<{
     label: string;

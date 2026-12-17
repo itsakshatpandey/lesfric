@@ -22,6 +22,7 @@ export function createTimeEntryModel(conn: Connection): TimeEntryModel {
         enum: ['in_person', 'call', 'video_call', 'text', 'other', null],
         default: null,
       },
+      initiatedBy: { type: String, enum: ['me', 'them', 'both', null], default: null },
       topic: { type: String, default: null },
       reason: { type: String, default: null },
       source: { type: String, enum: ['manual', 'timer', 'toggl', 'auto'], required: true },

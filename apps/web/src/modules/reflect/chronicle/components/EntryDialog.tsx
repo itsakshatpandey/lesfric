@@ -20,7 +20,7 @@ import {
   useUpdateEntry,
 } from '../hooks/queries';
 import { CategorySelect } from './CategorySelect';
-import { TaskPicker, type TaskChoice } from './TaskPicker';
+import { TaskPicker, takesCategory, type TaskChoice } from './TaskPicker';
 import s from './entry-form.module.css';
 
 export type EntryDialogMode =
@@ -40,7 +40,13 @@ const LONG_MS = 12 * 3600_000;
 
 function choiceFor(entry: Entry | undefined): TaskChoice {
   return entry?.task
-    ? { kind: 'task', id: entry.task.id, name: entry.task.name, goalName: entry.task.goalName }
+    ? {
+        kind: 'task',
+        id: entry.task.id,
+        name: entry.task.name,
+        goalId: entry.task.goalId,
+        goalName: entry.task.goalName,
+      }
     : { kind: 'none' };
 }
 
@@ -72,11 +78,14 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const [title, setTitle] = useState(source?.title ?? '');
   const [description, setDescription] = useState(source?.description ?? '');
   const [task, setTask] = useState<TaskChoice>(() => choiceFor(source));
-  const [categoryId, setCategoryId] = useState(source?.task ? '' : (source?.categoryId ?? ''));
+  const [categoryId, setCategoryId] = useState(
+    source?.task?.goalId ? '' : (source?.categoryId ?? ''),
+  );
   const [completeTask, setCompleteTask] = useState(false);
   const [personIds, setPersonIds] = useState(source?.personIds ?? []);
   const [details, setDetails] = useState({
     medium: source?.medium ?? null,
+    initiatedBy: source?.initiatedBy ?? null,
     topic: source?.topic ?? null,
     reason: source?.reason ?? null,
   });
@@ -155,7 +164,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
       ...(task.kind === 'new'
         ? { newTask: { name: task.name.trim(), goalId: task.goalId } }
         : task.kind === 'task'
-          ? { taskId: task.id }
+          ? { taskId: task.id, ...(takesCategory(task) && { categoryId: categoryId || null }) }
           : { taskId: null, categoryId: categoryId || null }),
     };
   }
@@ -244,7 +253,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
           }}
         />
         <TaskPicker value={task} onChange={setTask} />
-        {task.kind === 'none' && <CategorySelect value={categoryId} onChange={setCategoryId} />}
+        {takesCategory(task) && <CategorySelect value={categoryId} onChange={setCategoryId} />}
         {hasStart && (
           <div className={s.when}>
             <DateField label="Starts" required value={startDate} onChange={setStartDate} />

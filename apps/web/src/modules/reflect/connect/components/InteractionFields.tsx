@@ -2,11 +2,12 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Medium } from '../api/connect-api';
-import { mediums } from '../domain/format';
+import { initiators, mediums } from '../domain/format';
 import s from './connect.module.css';
 
 export interface InteractionDetails {
   medium: Medium | null;
+  initiatedBy: 'me' | 'them' | 'both' | null;
   topic: string | null;
   reason: string | null;
 }
@@ -27,6 +28,14 @@ export function InteractionFields({ value, onChange }: Props) {
         options={[{ value: '', label: 'Not set' }, ...mediums]}
         onChange={(medium) => {
           onChange({ ...value, medium: medium || null });
+        }}
+      />
+      <Select
+        label="Initiated by"
+        value={value.initiatedBy ?? ''}
+        options={[{ value: '', label: 'Not set' }, ...initiators]}
+        onChange={(initiatedBy) => {
+          onChange({ ...value, initiatedBy: initiatedBy || null });
         }}
       />
       <button

@@ -61,6 +61,7 @@ export class PeopleService {
       metAt: input.metAt ?? null,
       dob: input.dob ?? null,
       document: input.document ?? (await this.template(ctx)),
+      askNext: input.askNext ?? [],
     });
     return this.view(ctx, person, []);
   }
@@ -73,6 +74,7 @@ export class PeopleService {
       ...(input.metAt !== undefined && { metAt: input.metAt }),
       ...(input.dob !== undefined && { dob: input.dob }),
       ...(input.document !== undefined && { document: input.document }),
+      ...(input.askNext !== undefined && { askNext: input.askNext }),
     });
     if (!person) throw new NotFoundError('Person', id);
     return this.view(ctx, person, await this.meetings.all(ctx));

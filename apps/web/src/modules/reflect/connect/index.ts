@@ -5,3 +5,4 @@ export { ConnectPage } from './pages/ConnectPage';
 export { NewInteractionButton } from './components/NewInteractionButton';
 export { PeoplePicker } from './components/PeoplePicker';
 export { InteractionFields, type InteractionDetails } from './components/InteractionFields';
+export { DayInteractions } from './components/DayInteractions';

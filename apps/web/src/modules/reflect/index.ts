@@ -3,3 +3,4 @@ export * as commit from './commit';
 export * as chronicle from './chronicle';
 export * as connect from './connect';
 export * as capture from './capture';
+export * as day from './day';

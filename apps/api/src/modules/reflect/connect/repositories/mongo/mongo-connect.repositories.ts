@@ -25,6 +25,7 @@ function toPerson(doc: PersonDoc): Person {
     metAt: doc.metAt,
     dob: doc.dob,
     document: doc.document,
+    askNext: [...((doc.askNext as string[] | undefined) ?? [])],
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
@@ -40,6 +41,8 @@ function toInteraction(doc: InteractionDoc): Interaction {
     end: doc.end,
     summary: doc.summary,
     medium: doc.medium,
+    // Interactions from before this field existed have nothing in it.
+    initiatedBy: doc.initiatedBy ?? null,
     topic: doc.topic,
     reason: doc.reason,
     timeEntryId: doc.timeEntryId,

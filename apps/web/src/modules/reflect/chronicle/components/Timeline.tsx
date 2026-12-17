@@ -191,7 +191,7 @@ export function Timeline({
                   <b>{entryLabel(entry)}</b>
                   <span>
                     {duration(ms)}
-                    {entry.task && ` · ${entry.task.goalName}`}
+                    {entry.task?.goalId && ` · ${entry.task.goalName}`}
                   </span>
                 </button>
               ))}

@@ -9,6 +9,7 @@ import type { Logger } from '../../../shared/logger.js';
 import type { Clock } from '../../../shared/time/clock.js';
 import type { CommitApi, GoalScope, TaskInfo } from './commit.api.js';
 import type { CategoryPort } from './ports/category.port.js';
+import type { GoalLinksPort } from './ports/goal-links.port.js';
 import type { DetachedTask, TimeTrackingPort } from './ports/time-tracking.port.js';
 import { PublicApiService } from './services/public-api.service.js';
 import { CompletionController } from './controllers/completion.controller.js';
@@ -18,6 +19,10 @@ import { TaskController } from './controllers/task.controller.js';
 import { createGoalModel } from './models/goal.model.js';
 import { createTaskCompletionModel } from './models/task-completion.model.js';
 import { createTaskModel } from './models/task.model.js';
+import { createScheduledTaskModel } from './models/scheduled-task.model.js';
+import { ScheduleController } from './controllers/schedule.controller.js';
+import { MongoScheduleRepository } from './repositories/mongo/mongo-schedule.repository.js';
+import { ScheduleService } from './services/schedule.service.js';
 import { MongoGoalRepository } from './repositories/mongo/mongo-goal.repository.js';
 import { MongoTaskCompletionRepository } from './repositories/mongo/mongo-task-completion.repository.js';
 import { MongoTaskRepository } from './repositories/mongo/mongo-task.repository.js';
@@ -29,11 +34,20 @@ import { GoalService } from './services/goal.service.js';
 import { TaskService } from './services/task.service.js';
 import { ViewResolver } from './services/view-resolver.js';
 
-export type { CategoryPort, CommitApi, DetachedTask, GoalScope, TaskInfo, TimeTrackingPort };
+export type {
+  CategoryPort,
+  CommitApi,
+  DetachedTask,
+  GoalLinksPort,
+  GoalScope,
+  TaskInfo,
+  TimeTrackingPort,
+};
 
 export interface CommitPorts {
   categories: CategoryPort;
   timeTracking: TimeTrackingPort;
+  goalLinks: GoalLinksPort;
 }
 
 export interface CommitDeps {
@@ -58,7 +72,14 @@ export async function createCommitModule(
   const taskModel = createTaskModel(conn);
   const completionModel = createTaskCompletionModel(conn);
   // Also creates the collections, which has to happen before the first transaction uses them.
-  await Promise.all([goalModel.init(), taskModel.init(), completionModel.init()]);
+  const scheduleModel = createScheduledTaskModel(conn);
+  await Promise.all([
+    goalModel.init(),
+    taskModel.init(),
+    completionModel.init(),
+    scheduleModel.init(),
+  ]);
+  const scheduleRepo = new MongoScheduleRepository(scheduleModel);
 
   const goalRepo = new MongoGoalRepository(goalModel);
   const taskRepo = new MongoTaskRepository(taskModel);
@@ -78,6 +99,8 @@ export async function createCommitModule(
     clock,
     ports.categories,
     ports.timeTracking,
+    ports.goalLinks,
+    scheduleRepo,
   );
 
   const activity = new ActivityService(goalRepo, taskRepo, logger);
@@ -93,6 +116,7 @@ export async function createCommitModule(
     ids,
     clock,
     ports.timeTracking,
+    scheduleRepo,
   );
 
   const completions = new CompletionService(taskRepo, completionRepo, activity, uow, ids, clock);
@@ -110,6 +134,9 @@ export async function createCommitModule(
       goals: new GoalController(goals),
       tasks: new TaskController(tasks),
       completions: new CompletionController(completions),
+      schedule: new ScheduleController(
+        new ScheduleService(scheduleRepo, taskRepo, goalRepo, completionRepo, ids),
+      ),
     }),
     api: new PublicApiService(goalRepo, taskRepo, completionRepo, activity, ids),
     jobs: [autoPause],

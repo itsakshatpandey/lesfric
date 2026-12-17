@@ -26,6 +26,7 @@ export function createConnectModels(conn: Connection): ConnectModels {
       metAt: text,
       dob: text,
       document: { type: String, default: '' },
+      askNext: { type: [String], default: [] },
     },
     baseSchemaOptions,
   );
@@ -45,6 +46,7 @@ export function createConnectModels(conn: Connection): ConnectModels {
         enum: ['in_person', 'call', 'video_call', 'text', 'other', null],
         default: null,
       },
+      initiatedBy: { type: String, enum: ['me', 'them', 'both', null], default: null },
       topic: text,
       reason: text,
       timeEntryId: text,

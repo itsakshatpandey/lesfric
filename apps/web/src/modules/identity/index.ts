@@ -4,3 +4,4 @@ export { useAuth, useUser } from './hooks/auth-context';
 export { AuthProvider } from './hooks/AuthProvider';
 export { LoginPage } from './pages/LoginPage';
 export { RegisterPage } from './pages/RegisterPage';
+export { ProfileDialog } from './components/ProfileDialog';

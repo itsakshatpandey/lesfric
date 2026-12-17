@@ -2,7 +2,7 @@ import { Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
-import { Markdown } from './Markdown';
+import { Markdown } from '../../../../shared/ui/Markdown';
 import s from '../pages/connect-pages.module.css';
 
 interface Props {

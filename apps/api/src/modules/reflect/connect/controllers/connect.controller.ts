@@ -26,6 +26,7 @@ function personResponse(p: PersonView): PersonResponse {
     metAt: p.metAt,
     dob: p.dob,
     document: p.document,
+    askNext: p.askNext,
     lastSeen: p.lastSeen,
     totalMinutes: p.totalMinutes,
     recentMinutes: p.recentMinutes,

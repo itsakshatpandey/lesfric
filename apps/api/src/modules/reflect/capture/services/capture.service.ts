@@ -7,10 +7,16 @@ import type {
   PatchFeelingTypeRequest,
   PatchThoughtRequest,
 } from '@lesfric/contracts';
-import { ConflictError, NotFoundError } from '../../../../shared/errors/app-error.js';
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
+import { addDays, startOfDayInZone } from '../../../../shared/time/dates.js';
+import type { EventRepository } from '../repositories/records.repository.js';
 import type { Feeling, FeelingType, Thought } from '../domain/types.js';
 import type { PeoplePort } from '../ports.js';
 import type {
@@ -24,6 +30,7 @@ export class CaptureService {
     private readonly types: FeelingTypeRepository,
     private readonly feelings: FeelingRepository,
     private readonly thoughts: ThoughtRepository,
+    private readonly events: EventRepository,
     private readonly people: PeoplePort,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -62,20 +69,25 @@ export class CaptureService {
   }
 
   listFeelings(ctx: RequestContext, query: CaptureListQuery): Promise<Feeling[]> {
-    return this.feelings.list(ctx.userId, query.personId ? { personId: query.personId } : {});
+    return this.feelings.list(ctx.userId, this.filterOf(ctx, query));
   }
 
   async createFeeling(ctx: RequestContext, input: CreateFeelingRequest): Promise<Feeling> {
     await this.assertType(ctx, input.feelingTypeId);
     const personIds = input.personIds ?? [];
     await this.assertPeople(ctx, personIds);
+    const eventIds = input.eventIds ?? [];
+    await this.assertEvents(ctx, eventIds);
     return this.feelings.create({
       id: this.ids.next(),
       userId: ctx.userId,
       feelingTypeId: input.feelingTypeId,
       note: input.note ?? null,
-      at: input.at ? new Date(input.at) : this.clock.now(),
+      outcome: input.outcome ?? null,
+      at: input.at ? this.past(input.at) : this.clock.now(),
       personIds,
+      eventIds,
+      moment: input.moment ?? 'day',
     });
   }
 
@@ -86,10 +98,14 @@ export class CaptureService {
   ): Promise<Feeling> {
     if (input.feelingTypeId) await this.assertType(ctx, input.feelingTypeId);
     if (input.personIds) await this.assertPeople(ctx, input.personIds);
+    if (input.eventIds) await this.assertEvents(ctx, input.eventIds);
     const updated = await this.feelings.update(ctx.userId, id, {
+      ...(input.moment !== undefined && { moment: input.moment }),
+      ...(input.eventIds !== undefined && { eventIds: input.eventIds }),
       ...(input.feelingTypeId !== undefined && { feelingTypeId: input.feelingTypeId }),
       ...(input.note !== undefined && { note: input.note }),
-      ...(input.at !== undefined && { at: new Date(input.at) }),
+      ...(input.outcome !== undefined && { outcome: input.outcome }),
+      ...(input.at !== undefined && { at: this.past(input.at) }),
       ...(input.personIds !== undefined && { personIds: input.personIds }),
     });
     if (!updated) throw new NotFoundError('Feeling', id);
@@ -101,18 +117,22 @@ export class CaptureService {
   }
 
   listThoughts(ctx: RequestContext, query: CaptureListQuery): Promise<Thought[]> {
-    return this.thoughts.list(ctx.userId, query.personId ? { personId: query.personId } : {});
+    return this.thoughts.list(ctx.userId, this.filterOf(ctx, query));
   }
 
   async createThought(ctx: RequestContext, input: CreateThoughtRequest): Promise<Thought> {
     const personIds = input.personIds ?? [];
     await this.assertPeople(ctx, personIds);
+    const eventIds = input.eventIds ?? [];
+    await this.assertEvents(ctx, eventIds);
     return this.thoughts.create({
       id: this.ids.next(),
       userId: ctx.userId,
       text: input.text,
-      at: input.at ? new Date(input.at) : this.clock.now(),
+      at: input.at ? this.past(input.at) : this.clock.now(),
       personIds,
+      eventIds,
+      moment: input.moment ?? 'day',
     });
   }
 
@@ -122,9 +142,12 @@ export class CaptureService {
     input: PatchThoughtRequest,
   ): Promise<Thought> {
     if (input.personIds) await this.assertPeople(ctx, input.personIds);
+    if (input.eventIds) await this.assertEvents(ctx, input.eventIds);
     const updated = await this.thoughts.update(ctx.userId, id, {
+      ...(input.moment !== undefined && { moment: input.moment }),
+      ...(input.eventIds !== undefined && { eventIds: input.eventIds }),
       ...(input.text !== undefined && { text: input.text }),
-      ...(input.at !== undefined && { at: new Date(input.at) }),
+      ...(input.at !== undefined && { at: this.past(input.at) }),
       ...(input.personIds !== undefined && { personIds: input.personIds }),
     });
     if (!updated) throw new NotFoundError('Thought', id);
@@ -137,6 +160,34 @@ export class CaptureService {
 
   private async assertType(ctx: RequestContext, id: string): Promise<void> {
     if (!(await this.types.findById(ctx.userId, id))) throw new NotFoundError('Feeling', id);
+  }
+
+  private filterOf(ctx: RequestContext, query: CaptureListQuery) {
+    return {
+      ...(query.personId && { personId: query.personId }),
+      ...(query.eventId && { eventId: query.eventId }),
+      ...(query.from &&
+        query.to && {
+          from: startOfDayInZone(query.from, ctx.timezone),
+          to: startOfDayInZone(addDays(query.to, 1), ctx.timezone),
+        }),
+    };
+  }
+
+  private past(iso: string): Date {
+    const at = new Date(iso);
+    // A minute of slack for a client clock that runs a little fast.
+    if (at.getTime() > this.clock.now().getTime() + 60_000) {
+      throw new ValidationError('That hasn’t happened yet', { reason: 'DATE_IN_FUTURE' });
+    }
+    return at;
+  }
+
+  private async assertEvents(ctx: RequestContext, eventIds: string[]): Promise<void> {
+    if (eventIds.length === 0) return;
+    if ((await this.events.countByIds(ctx.userId, eventIds)) !== eventIds.length) {
+      throw new NotFoundError('Event');
+    }
   }
 
   private async assertPeople(ctx: RequestContext, personIds: string[]): Promise<void> {

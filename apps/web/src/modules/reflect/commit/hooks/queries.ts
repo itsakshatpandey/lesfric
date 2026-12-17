@@ -8,9 +8,11 @@ import {
 import { addDays, todayIn } from '../../../../shared/lib/dates';
 import type {
   CreateGoalRequest,
+  CreateScheduledTaskRequest,
   CreateTaskRequest,
   DeleteStrategy,
   PatchGoalRequest,
+  PatchScheduledTaskRequest,
   PatchTaskRequest,
   WriteOptions,
 } from '../api/commit-api';
@@ -21,7 +23,7 @@ const keys = {
   roots: ['commit', 'roots'] as const,
   goal: (id: string) => ['commit', 'goal', id] as const,
   tree: (id: string) => ['commit', 'tree', id] as const,
-  tasks: (goalId: string) => ['commit', 'tasks', goalId] as const,
+  tasks: (goalId: string | null) => ['commit', 'tasks', goalId] as const,
   completions: (taskId: string, from: string) => ['commit', 'completions', taskId, from] as const,
   allGoals: ['commit', 'all-goals'] as const,
 };
@@ -66,7 +68,7 @@ export function useTrees(ids: string[]) {
   });
 }
 
-export function useTasks(goalId: string) {
+export function useTasks(goalId: string | null) {
   const { api } = useCommitDeps();
   return useQuery({ queryKey: keys.tasks(goalId), queryFn: () => api.listTasks(goalId) });
 }
@@ -138,7 +140,7 @@ export function useConvertGoalToTask() {
 
 export function useCreateTask() {
   const { api } = useCommitDeps();
-  return useWrite((v: { goalId: string; input: CreateTaskRequest }) =>
+  return useWrite((v: { goalId: string | null; input: CreateTaskRequest }) =>
     api.createTask(v.goalId, v.input),
   );
 }
@@ -166,4 +168,58 @@ export function useToggleCompletion() {
     if (v.done) await api.uncomplete(v.taskId, v.date);
     else await api.complete(v.taskId, v.date);
   });
+}
+
+export function useOpenTasks() {
+  const { api } = useCommitDeps();
+  return useQuery({ queryKey: ['commit', 'open-tasks'], queryFn: () => api.listOpenTasks() });
+}
+
+export function useCompletedOn(date: string) {
+  const { api } = useCommitDeps();
+  return useQuery({
+    queryKey: ['commit', 'completed-on', date],
+    queryFn: () => api.listCompletedOn(date),
+  });
+}
+
+export function useCalendar(from: string, to: string) {
+  const { api } = useCommitDeps();
+  return useQuery({
+    queryKey: ['commit', 'calendar', from, to],
+    queryFn: () => api.calendar(from, to),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSchedule() {
+  const { api } = useCommitDeps();
+  return useWrite((input: CreateScheduledTaskRequest) => api.schedule(input));
+}
+
+export function useReschedule() {
+  const { api } = useCommitDeps();
+  return useWrite((v: { id: string; patch: PatchScheduledTaskRequest }) =>
+    api.reschedule(v.id, v.patch),
+  );
+}
+
+export function useUnschedule() {
+  const { api } = useCommitDeps();
+  return useWrite((id: string) => api.unschedule(id));
+}
+
+/** All the time tracked on each task, in minutes, by task id. */
+export function useTaskTotals() {
+  const { timeStats } = useCommitDeps();
+  return useQuery({
+    queryKey: ['commit', 'task-totals'],
+    queryFn: () => timeStats.taskTotals(),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useAllTasks() {
+  const { api } = useCommitDeps();
+  return useQuery({ queryKey: ['commit', 'every-task'], queryFn: () => api.listAllTasks() });
 }

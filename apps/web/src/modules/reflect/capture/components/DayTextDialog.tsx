@@ -1,0 +1,125 @@
+import { Trash2 } from 'lucide-react';
+import { useState, type SyntheticEvent } from 'react';
+import { shortDate, todayIn } from '../../../../shared/lib/dates';
+import { Button } from '../../../../shared/ui/Button';
+import { DateField } from '../../../../shared/ui/DateField';
+import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
+import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { TextArea } from '../../../../shared/ui/Field';
+import { useCaptureDeps } from '../hooks/capture-context';
+import s from './feelings.module.css';
+
+interface Props {
+  title: string;
+  label: string;
+  placeholder: string;
+  /** What has been written so far, by day. There is at most one text per day. */
+  existing: readonly { date: string; text: string }[];
+  /** The day the dialog opens on. */
+  date: string;
+  allowFuture?: boolean;
+  onSave: (date: string, text: string) => Promise<unknown>;
+  onDelete: (date: string) => Promise<unknown>;
+  onClose: () => void;
+}
+
+/**
+ * Writes the one text a day can have: a plan, or a category's journal page. Choosing a day
+ * that already has one opens it for editing, so nothing is overwritten unseen.
+ */
+export function DayTextDialog(props: Props) {
+  const { existing, onClose } = props;
+  const { timezone } = useCaptureDeps();
+  const today = todayIn(timezone);
+  const [date, setDate] = useState(props.date);
+  // Keyed by day, so switching days doesn't carry one day's unsaved text into another.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const saved = existing.find((e) => e.date === date);
+  const text = drafts[date] ?? saved?.text ?? '';
+
+  async function run(work: () => Promise<unknown>) {
+    setPending(true);
+    setError(null);
+    try {
+      await work();
+      onClose();
+    } catch (e) {
+      setError(e);
+      setPending(false);
+    }
+  }
+
+  function submit(e: SyntheticEvent) {
+    e.preventDefault();
+    if (!text.trim()) {
+      setProblem('Write something first');
+      return;
+    }
+    if (!props.allowFuture && date > today) {
+      setProblem('That day hasn’t happened yet');
+      return;
+    }
+    setProblem(null);
+    void run(() => props.onSave(date, text.trim()));
+  }
+
+  return (
+    <Dialog title={props.title} onClose={onClose}>
+      <form className={s.form} onSubmit={submit}>
+        <DateField
+          label="Day"
+          required
+          value={date}
+          onChange={(next) => {
+            setDate(next);
+            setConfirmingDelete(false);
+            setProblem(null);
+          }}
+        />
+        <TextArea
+          label={props.label}
+          autoFocus
+          rows={10}
+          maxLength={50000}
+          placeholder={props.placeholder}
+          value={text}
+          onChange={(e) => {
+            setDrafts({ ...drafts, [date]: e.target.value });
+          }}
+        />
+        {problem && (
+          <p className={s.problem} role="alert">
+            {problem}
+          </p>
+        )}
+        <ErrorNote error={error} />
+        {saved && (
+          <Button
+            variant={confirmingDelete ? 'danger' : 'ghost'}
+            disabled={pending}
+            onClick={() => {
+              if (!confirmingDelete) setConfirmingDelete(true);
+              else void run(() => props.onDelete(date));
+            }}
+          >
+            <Trash2 size={16} />
+            {confirmingDelete
+              ? 'Click again to delete for good'
+              : `Delete ${date === today ? 'today’s' : shortDate(date, today)}`}
+          </Button>
+        )}
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={pending}>
+            Save
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}

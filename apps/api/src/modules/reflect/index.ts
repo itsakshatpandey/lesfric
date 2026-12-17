@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Job } from '../../shared/scheduler/scheduler.js';
-import { createCaptureModule } from './capture/index.js';
+import { NotFoundError } from '../../shared/errors/app-error.js';
+import { createCaptureModule, createCaptureStore } from './capture/index.js';
 import { createChronicleModule, createChronicleStore } from './chronicle/index.js';
 import { createCommitModule, type CommitDeps } from './commit/index.js';
 import { createConnectModule, createConnectStore } from './connect/index.js';
@@ -14,10 +15,32 @@ export interface ReflectModule {
 export async function createReflectModule(deps: CommitDeps): Promise<ReflectModule> {
   const connectStore = await createConnectStore(deps.conn);
   const { people } = connectStore.ports;
+  const captureStore = await createCaptureStore(deps.conn);
   const store = await createChronicleStore(deps.conn);
-  const commit = await createCommitModule(deps, store.ports);
-  const chronicle = createChronicleModule({ ...deps, store, people, commit: commit.api });
-  const capture = await createCaptureModule({ ...deps, people });
+  const commit = await createCommitModule(deps, {
+    ...store.ports,
+    goalLinks: captureStore.ports.goalLinks,
+  });
+  const chronicle = createChronicleModule({
+    ...deps,
+    store,
+    people,
+    commit: commit.api,
+    categoryUsage: captureStore.ports.categoryUsage,
+  });
+  const capture = createCaptureModule({
+    ...deps,
+    store: captureStore,
+    people,
+    goals: { assertExist: (userId, goalIds) => commit.api.assertGoalsExist(userId, goalIds) },
+    categories: {
+      async assertExists(ctx, categoryId) {
+        const known = await chronicle.api.categories(ctx);
+        if (!known.some((c) => c.id === categoryId))
+          throw new NotFoundError('Category', categoryId);
+      },
+    },
+  });
   const connect = createConnectModule({
     ...deps,
     store: connectStore,

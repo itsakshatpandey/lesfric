@@ -1,0 +1,27 @@
+.tabs {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  margin-bottom: 22px;
+  padding: 4px;
+  background: var(--surface);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow);
+}
+.tab {
+  padding: 8px 16px;
+  border-radius: var(--pill);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+  transition:
+    background 200ms ease-out,
+    color 200ms ease-out;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab:global(.active) {
+  background: var(--ink);
+  color: var(--on-ink);
+}

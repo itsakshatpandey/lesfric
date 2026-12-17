@@ -48,6 +48,7 @@ function assertTitled(title: string | null, taskId: string | null): void {
 type InteractionInput = {
   personIds?: string[] | undefined;
   medium?: TimeEntry['medium'] | undefined;
+  initiatedBy?: TimeEntry['initiatedBy'] | undefined;
   topic?: string | null | undefined;
   reason?: string | null | undefined;
 };
@@ -57,12 +58,19 @@ function interactionPatch(input: InteractionInput) {
   return {
     ...(input.personIds !== undefined && { personIds: input.personIds }),
     ...(input.medium !== undefined && { medium: input.medium }),
+    ...(input.initiatedBy !== undefined && { initiatedBy: input.initiatedBy }),
     ...(input.topic !== undefined && { topic: input.topic }),
     ...(input.reason !== undefined && { reason: input.reason }),
   };
 }
 
-const noInteraction = { personIds: [], medium: null, topic: null, reason: null };
+const noInteraction = {
+  personIds: [],
+  medium: null,
+  initiatedBy: null,
+  topic: null,
+  reason: null,
+};
 
 type LinkInput = {
   taskId?: string | null | undefined;
@@ -309,12 +317,17 @@ export class EntryService {
     tx: Tx,
   ): Promise<{ taskId: string | null; categoryId: string | null }> {
     let taskId = input.taskId !== undefined ? input.taskId : (current?.taskId ?? null);
-    if (input.newTask) taskId = await this.commit.createTask(ctx, input.newTask, tx);
-    else if (input.taskId && input.taskId !== current?.taskId) {
-      const found = await this.commit.describeTasks(ctx, [input.taskId], tx);
-      if (!found.has(input.taskId)) throw new NotFoundError('Task', input.taskId);
+    if (input.newTask) {
+      taskId = await this.commit.createTask(ctx, input.newTask, tx);
+      return { taskId, categoryId: null };
     }
-    if (taskId) return { taskId, categoryId: null };
+    if (taskId) {
+      const task = (await this.commit.describeTasks(ctx, [taskId], tx)).get(taskId);
+      if (!task && taskId !== current?.taskId) throw new NotFoundError('Task', taskId);
+      // A task under a goal brings its category with it. One without a goal leaves the
+      // category to the entry.
+      if (!task || task.goalId) return { taskId, categoryId: null };
+    }
 
     const categoryId =
       input.categoryId !== undefined ? input.categoryId : (current?.categoryId ?? null);
@@ -325,7 +338,7 @@ export class EntryService {
         throw new ConflictError('CATEGORY_ARCHIVED', 'That category is archived');
       }
     }
-    return { taskId: null, categoryId };
+    return { taskId, categoryId };
   }
 
   private async views(ctx: RequestContext, entries: TimeEntry[]): Promise<EntryView[]> {
@@ -345,7 +358,7 @@ export class EntryService {
       return {
         ...entry,
         task,
-        categoryId: task ? task.categoryId : entry.categoryId,
+        categoryId: task?.goalId ? task.categoryId : entry.categoryId,
         overlaps: overlapping.has(entry.id),
       };
     });

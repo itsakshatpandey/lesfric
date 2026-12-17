@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import type { CompletionController } from './controllers/completion.controller.js';
 import type { GoalController } from './controllers/goal.controller.js';
+import type { ScheduleController } from './controllers/schedule.controller.js';
 import type { TaskController } from './controllers/task.controller.js';
 
 interface Controllers {
   goals: GoalController;
   tasks: TaskController;
   completions: CompletionController;
+  schedule: ScheduleController;
   /** Only provided in development. */
   runAutoPause?: (() => Promise<void>) | undefined;
 }
@@ -15,6 +17,7 @@ export function createCommitRouter({
   goals,
   tasks,
   completions,
+  schedule,
   runAutoPause,
 }: Controllers): Router {
   const router = Router();
@@ -33,6 +36,7 @@ export function createCommitRouter({
   router.patch('/goals/:goalId/tasks', tasks.reorder);
 
   router.get('/tasks', tasks.search);
+  router.post('/tasks', tasks.createAny);
   router.patch('/tasks', tasks.bulkReassign);
   router.get('/tasks/:taskId', tasks.get);
   router.put('/tasks/:taskId', tasks.replace);
@@ -43,6 +47,11 @@ export function createCommitRouter({
   router.get('/tasks/:taskId/completions', completions.list);
   router.post('/tasks/:taskId/completions', completions.create);
   router.delete('/tasks/:taskId/completions/:date', completions.remove);
+
+  router.get('/schedule', schedule.calendar);
+  router.post('/schedule', schedule.create);
+  router.patch('/schedule/:id', schedule.patch);
+  router.delete('/schedule/:id', schedule.remove);
 
   if (runAutoPause) {
     router.post('/_dev/run-auto-pause', async (_req, res) => {

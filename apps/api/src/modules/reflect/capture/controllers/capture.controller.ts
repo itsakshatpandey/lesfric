@@ -34,8 +34,11 @@ const feelingResponse = (f: Feeling): FeelingResponse => ({
   id: f.id,
   feelingTypeId: f.feelingTypeId,
   note: f.note,
+  outcome: f.outcome,
   at: f.at.toISOString(),
   personIds: f.personIds,
+  moment: f.moment,
+  eventIds: f.eventIds,
   ...stamps(f),
 });
 
@@ -44,6 +47,8 @@ const thoughtResponse = (t: Thought): ThoughtResponse => ({
   text: t.text,
   at: t.at.toISOString(),
   personIds: t.personIds,
+  moment: t.moment,
+  eventIds: t.eventIds,
   ...stamps(t),
 });
 

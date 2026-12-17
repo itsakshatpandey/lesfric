@@ -12,6 +12,7 @@ import { Calendar } from '../components/Calendar';
 import { DocumentEditor } from '../components/DocumentEditor';
 import { InteractionList } from '../components/InteractionList';
 import { OpenInteraction, openingFor, type Opened } from '../components/OpenInteraction';
+import { BeforeYouMeet } from '../components/BeforeYouMeet';
 import { PersonDialog } from '../components/PersonDialog';
 import { Segmented } from '../components/Segmented';
 import { birthday, daysAgo, duration, weekStart } from '../domain/format';
@@ -137,6 +138,8 @@ function Profile({ person }: { person: Person }) {
           </b>
         </div>
       </div>
+
+      <BeforeYouMeet person={person} interactions={items} today={today} />
 
       <div className={s.split}>
         <div className={s.stack}>
