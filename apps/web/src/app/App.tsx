@@ -67,7 +67,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
               <Route path="/goals" element={<commit.GoalsPage />} />
               <Route path="/goals/:id" element={<commit.GoalPage />} />
               <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
-              <Route path="/chronicle" element={<chronicle.ChroniclePage />} />
+              <Route path="/chronicle/*" element={<chronicle.ChroniclePage />} />
               <Route path="*" element={<Navigate to="/goals" replace />} />
             </Route>
           </Routes>

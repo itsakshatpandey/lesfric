@@ -1,0 +1,135 @@
+.layout {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 26px 28px 90px;
+}
+.side {
+  position: sticky;
+  top: 18px;
+  padding: 10px;
+  background: var(--surface);
+  border-radius: 30px;
+  box-shadow: var(--shadow);
+}
+.side nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--pill);
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background var(--fast),
+    color var(--fast),
+    transform 320ms var(--spring);
+}
+.link:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.link:active {
+  transform: scale(0.96);
+}
+.link[aria-current='page'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sub:empty {
+  display: none;
+}
+.sub .link {
+  min-height: 38px;
+  padding-left: 20px;
+  font-weight: 500;
+  font-size: 13.5px;
+}
+.sub i {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background: var(--color);
+  border-radius: 50%;
+}
+.sub span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  padding: 6px 4px 2px;
+  overflow-wrap: anywhere;
+}
+.title i {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+}
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px 16px 80px;
+  }
+  .side {
+    position: static;
+    padding: 6px;
+    border-radius: var(--pill);
+  }
+  .side nav {
+    flex-direction: row;
+  }
+  .link {
+    flex: 1 1 0;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .link svg {
+    flex: none;
+  }
+  /* On a small screen the categories are reached through their page. */
+  .sub {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .link svg {
+    display: none;
+  }
+}
