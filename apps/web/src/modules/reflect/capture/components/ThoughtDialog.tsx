@@ -4,9 +4,9 @@ import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
-import type { Thought } from '../api/connect-api';
+import type { Thought } from '../api/capture-api';
+import { useCaptureDeps } from '../hooks/capture-context';
 import { useDeleteThought, useSaveThought } from '../hooks/queries';
-import { PeoplePicker } from './PeoplePicker';
 import s from './feelings.module.css';
 
 interface Props {
@@ -17,6 +17,7 @@ interface Props {
 }
 
 export function ThoughtDialog({ thought, personIds: initialPeople, onClose }: Props) {
+  const { PeoplePicker } = useCaptureDeps();
   const save = useSaveThought();
   const remove = useDeleteThought();
   const [text, setText] = useState(thought?.text ?? '');

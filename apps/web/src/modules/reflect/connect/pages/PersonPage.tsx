@@ -1,42 +1,28 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Heart,
-  MessageSquare,
-  Pencil,
-  Plus,
-  Trash2,
-} from 'lucide-react';
-import { useState, type CSSProperties } from 'react';
+import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { addDays, shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
+import { addDays, shortDate, todayIn } from '../../../../shared/lib/dates';
 import { ApiError } from '../../../../shared/http/client';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
-import type { Feeling, Interaction, Person, Thought } from '../api/connect-api';
+import type { Interaction, Person } from '../api/connect-api';
 import { Avatar } from '../components/Avatar';
 import { Calendar } from '../components/Calendar';
 import { DocumentEditor } from '../components/DocumentEditor';
-import { FeelingDialog } from '../components/FeelingDialog';
 import { InteractionList } from '../components/InteractionList';
 import { OpenInteraction, openingFor, type Opened } from '../components/OpenInteraction';
 import { PersonDialog } from '../components/PersonDialog';
 import { Segmented } from '../components/Segmented';
-import { ThoughtDialog } from '../components/ThoughtDialog';
-import { toneLabel } from '../domain/feelings';
 import { birthday, daysAgo, duration, weekStart } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
 import {
   useDeletePerson,
-  useFeelings,
-  useFeelingTypes,
   useInteractionsWith,
   useNow,
   usePeople,
   usePerson,
   useTemplate,
-  useThoughts,
   useUpdatePerson,
 } from '../hooks/queries';
 import s from './connect-pages.module.css';
@@ -51,28 +37,17 @@ export function PersonPage() {
   return <Profile key={person.data.id} person={person.data} />;
 }
 
-type Impression =
-  | { kind: 'thought'; at: string; thought: Thought }
-  | { kind: 'feeling'; at: string; feeling: Feeling };
-
-type Editing =
-  | { kind: 'person' }
-  | { kind: 'delete' }
-  | { kind: 'thought'; thought?: Thought }
-  | { kind: 'feeling'; feeling?: Feeling };
+type Editing = 'person' | 'delete';
 
 const views = ['list', 'calendar'] as const;
 
 function Profile({ person }: { person: Person }) {
-  const { timezone } = useConnectDeps();
+  const { timezone, Impressions, UsualFeeling } = useConnectDeps();
   const navigate = useNavigate();
   const now = useNow(30_000);
   const today = todayIn(timezone);
   const people = usePeople();
   const interactions = useInteractionsWith(person.id);
-  const feelings = useFeelings(person.id);
-  const thoughts = useThoughts(person.id);
-  const types = useFeelingTypes();
   const template = useTemplate();
   const update = useUpdatePerson();
   const remove = useDeletePerson();
@@ -90,18 +65,6 @@ function Profile({ person }: { person: Person }) {
   const close = () => {
     setEditing(null);
   };
-
-  const impressions: Impression[] = [
-    ...(thoughts.data ?? []).map((t) => ({ kind: 'thought' as const, at: t.at, thought: t })),
-    ...(feelings.data ?? []).map((f) => ({ kind: 'feeling' as const, at: f.at, feeling: f })),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  const when = (iso: string) => {
-    const day = zonedParts(new Date(iso), timezone).date;
-    return day === today ? 'Today' : shortDate(day, today);
-  };
-  const typeOf = (typeId: string) => types.data?.find((t) => t.id === typeId);
-  const tones = (feelings.data ?? []).flatMap((f) => typeOf(f.feelingTypeId)?.tone ?? []);
-  const mood = tones.length > 0 ? tones.reduce((a, b) => a + b, 0) / tones.length : null;
 
   const monday = weekStart(date);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -133,7 +96,7 @@ function Profile({ person }: { person: Person }) {
         <div className={s.buttons}>
           <Button
             onClick={() => {
-              setEditing({ kind: 'person' });
+              setEditing('person');
             }}
           >
             <Pencil size={15} />
@@ -145,14 +108,14 @@ function Profile({ person }: { person: Person }) {
             aria-label={`Delete ${person.name}`}
             title="Delete"
             onClick={() => {
-              setEditing({ kind: 'delete' });
+              setEditing('delete');
             }}
           >
             <Trash2 size={17} />
           </Button>
         </div>
       </div>
-      <ErrorNote error={interactions.error ?? feelings.error ?? thoughts.error} />
+      <ErrorNote error={interactions.error} />
 
       <div className={`${s.tiles ?? ''} rise`}>
         <div className={s.tile} data-hero data-testid="tile-time">
@@ -169,7 +132,9 @@ function Profile({ person }: { person: Person }) {
         </div>
         <div className={s.tile}>
           <span>Usually feels</span>
-          <b>{mood === null ? 'No feelings yet' : toneLabel(mood)}</b>
+          <b>
+            <UsualFeeling personId={person.id} />
+          </b>
         </div>
       </div>
 
@@ -198,62 +163,7 @@ function Profile({ person }: { person: Person }) {
             }
           />
         </div>
-        <section className={`${s.panel ?? ''} rise`}>
-          <header>
-            <h3>Impressions</h3>
-            <div className={s.buttons}>
-              <Button
-                onClick={() => {
-                  setEditing({ kind: 'thought' });
-                }}
-              >
-                <MessageSquare size={15} />
-                Thought
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditing({ kind: 'feeling' });
-                }}
-              >
-                <Heart size={15} />
-                Feeling
-              </Button>
-            </div>
-          </header>
-          {impressions.length === 0 ? (
-            <p className={s.muted}>Thoughts and feelings about {person.name} will show up here.</p>
-          ) : (
-            <ul className={s.impressions}>
-              {impressions.map((item) => {
-                const type = item.kind === 'feeling' ? typeOf(item.feeling.feelingTypeId) : null;
-                const text = item.kind === 'thought' ? item.thought.text : item.feeling.note;
-                return (
-                  <li key={item.kind === 'thought' ? item.thought.id : item.feeling.id}>
-                    <button
-                      type="button"
-                      className={s.impression}
-                      data-testid="impression"
-                      onClick={() => {
-                        setEditing(
-                          item.kind === 'thought'
-                            ? { kind: 'thought', thought: item.thought }
-                            : { kind: 'feeling', feeling: item.feeling },
-                        );
-                      }}
-                    >
-                      <small>
-                        {type && <i style={{ '--color': type.color } as CSSProperties} />}
-                        <b>{type ? type.name : 'Thought'}</b>
-                        {when(item.at)}
-                      </small>
-                      {text && <p>{text}</p>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        <Impressions personId={person.id} name={person.name} />
       </div>
 
       <div className={s.toolbar}>
@@ -332,22 +242,8 @@ function Profile({ person }: { person: Person }) {
           }}
         />
       )}
-      {editing?.kind === 'person' && <PersonDialog person={person} onClose={close} />}
-      {editing?.kind === 'thought' && (
-        <ThoughtDialog
-          {...(editing.thought && { thought: editing.thought })}
-          personIds={[person.id]}
-          onClose={close}
-        />
-      )}
-      {editing?.kind === 'feeling' && (
-        <FeelingDialog
-          {...(editing.feeling && { feeling: editing.feeling })}
-          personIds={[person.id]}
-          onClose={close}
-        />
-      )}
-      {editing?.kind === 'delete' && (
+      {editing === 'person' && <PersonDialog person={person} onClose={close} />}
+      {editing === 'delete' && (
         <Dialog title={`Delete ${person.name}`} onClose={close}>
           <p>
             Their notes and any interactions that were only with them will be deleted. Time entries,

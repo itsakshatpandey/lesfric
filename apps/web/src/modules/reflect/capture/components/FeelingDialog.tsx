@@ -6,9 +6,9 @@ import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
-import type { Feeling } from '../api/connect-api';
+import type { Feeling } from '../api/capture-api';
 import { starterFeelings } from '../domain/feelings';
-import { useConnectDeps } from '../hooks/connect-context';
+import { useCaptureDeps } from '../hooks/capture-context';
 import {
   useDeleteFeeling,
   useFeelingTypes,
@@ -16,7 +16,6 @@ import {
   useSaveFeelingType,
 } from '../hooks/queries';
 import { FeelingTypeDialog } from './FeelingTypeDialog';
-import { PeoplePicker } from './PeoplePicker';
 import s from './feelings.module.css';
 
 interface Props {
@@ -28,7 +27,7 @@ interface Props {
 
 /** Logs how you feel about someone, using the user's own list of feelings. */
 export function FeelingDialog({ feeling, personIds: initialPeople, onClose }: Props) {
-  const { timezone } = useConnectDeps();
+  const { timezone, PeoplePicker } = useCaptureDeps();
   const types = useFeelingTypes();
   const addType = useSaveFeelingType();
   const save = useSaveFeeling();

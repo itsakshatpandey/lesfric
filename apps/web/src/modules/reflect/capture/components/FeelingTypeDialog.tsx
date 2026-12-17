@@ -4,7 +4,7 @@ import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextField } from '../../../../shared/ui/Field';
-import type { FeelingType } from '../api/connect-api';
+import type { FeelingType } from '../api/capture-api';
 import { feelingSwatches, tones } from '../domain/feelings';
 import { useSaveFeelingType } from '../hooks/queries';
 import s from './feelings.module.css';

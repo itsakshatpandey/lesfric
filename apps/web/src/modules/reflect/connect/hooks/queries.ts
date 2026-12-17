@@ -1,16 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type {
-  CreateFeelingRequest,
-  CreateFeelingTypeRequest,
   CreateInteractionRequest,
   CreatePersonRequest,
-  CreateThoughtRequest,
-  PatchFeelingRequest,
-  PatchFeelingTypeRequest,
   PatchInteractionRequest,
   PatchPersonRequest,
-  PatchThoughtRequest,
   StatsRange,
 } from '../api/connect-api';
 import { useConnectDeps } from './connect-context';
@@ -66,30 +60,6 @@ export function useStats(range: StatsRange) {
     queryKey: ['connect', 'stats', range],
     queryFn: () => api.getStats(range),
     placeholderData: keepPreviousData,
-  });
-}
-
-export function useFeelingTypes() {
-  const { api } = useConnectDeps();
-  return useQuery({
-    queryKey: ['connect', 'feeling-types'],
-    queryFn: () => api.listFeelingTypes(),
-  });
-}
-
-export function useFeelings(personId: string) {
-  const { api } = useConnectDeps();
-  return useQuery({
-    queryKey: ['connect', 'feelings', personId],
-    queryFn: () => api.listFeelings(personId),
-  });
-}
-
-export function useThoughts(personId: string) {
-  const { api } = useConnectDeps();
-  return useQuery({
-    queryKey: ['connect', 'thoughts', personId],
-    queryFn: () => api.listThoughts(personId),
   });
 }
 
@@ -153,40 +123,4 @@ export function useUpdateInteraction() {
 export function useDeleteInteraction() {
   const { api } = useConnectDeps();
   return useWrite((id: string) => api.deleteInteraction(id));
-}
-
-export function useSaveFeelingType() {
-  const { api } = useConnectDeps();
-  return useWrite(
-    (v: { id: string; patch: PatchFeelingTypeRequest } | { input: CreateFeelingTypeRequest }) =>
-      'id' in v ? api.updateFeelingType(v.id, v.patch) : api.createFeelingType(v.input),
-  );
-}
-export function useDeleteFeelingType() {
-  const { api } = useConnectDeps();
-  return useWrite((id: string) => api.deleteFeelingType(id));
-}
-
-export function useSaveFeeling() {
-  const { api } = useConnectDeps();
-  return useWrite(
-    (v: { id: string; patch: PatchFeelingRequest } | { input: CreateFeelingRequest }) =>
-      'id' in v ? api.updateFeeling(v.id, v.patch) : api.createFeeling(v.input),
-  );
-}
-export function useDeleteFeeling() {
-  const { api } = useConnectDeps();
-  return useWrite((id: string) => api.deleteFeeling(id));
-}
-
-export function useSaveThought() {
-  const { api } = useConnectDeps();
-  return useWrite(
-    (v: { id: string; patch: PatchThoughtRequest } | { input: CreateThoughtRequest }) =>
-      'id' in v ? api.updateThought(v.id, v.patch) : api.createThought(v.input),
-  );
-}
-export function useDeleteThought() {
-  const { api } = useConnectDeps();
-  return useWrite((id: string) => api.deleteThought(id));
 }

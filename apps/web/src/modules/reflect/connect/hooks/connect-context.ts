@@ -10,6 +10,10 @@ export interface ConnectDeps {
    * from a time entry is edited there. `date` is a local date the entry covers.
    */
   EntryEditor: ComponentType<{ id: string; date: string; onClose: () => void }>;
+  /** Thoughts and feelings about a person, which belong to Capture. */
+  Impressions: ComponentType<{ personId: string; name: string }>;
+  /** One line summing up the feelings logged about a person, also from Capture. */
+  UsualFeeling: ComponentType<{ personId: string }>;
 }
 
 export const ConnectContext = createContext<ConnectDeps | null>(null);

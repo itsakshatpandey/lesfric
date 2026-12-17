@@ -3,7 +3,6 @@ import type { HttpClient } from '../../../../shared/http/client';
 import type { ConnectApi } from './connect-api';
 
 const C = '/reflect/connect';
-const J = '/reflect/capture';
 
 export function createHttpConnectApi(http: HttpClient): ConnectApi {
   return {
@@ -25,20 +24,5 @@ export function createHttpConnectApi(http: HttpClient): ConnectApi {
     listTrackedEntries: (from, to) => http.get(`/reflect/chronicle/entries?from=${from}&to=${to}`),
 
     getStats: (range) => http.get(`${C}/stats?range=${range}`),
-
-    listFeelingTypes: () => http.get(`${J}/feeling-types`),
-    createFeelingType: (input) => http.post(`${J}/feeling-types`, input),
-    updateFeelingType: (id, patch) => http.patch(`${J}/feeling-types/${id}`, patch),
-    deleteFeelingType: (id) => http.delete(`${J}/feeling-types/${id}`),
-
-    listFeelings: (personId) => http.get(`${J}/feelings?personId=${personId}`),
-    createFeeling: (input) => http.post(`${J}/feelings`, input),
-    updateFeeling: (id, patch) => http.patch(`${J}/feelings/${id}`, patch),
-    deleteFeeling: (id) => http.delete(`${J}/feelings/${id}`),
-
-    listThoughts: (personId) => http.get(`${J}/thoughts?personId=${personId}`),
-    createThought: (input) => http.post(`${J}/thoughts`, input),
-    updateThought: (id, patch) => http.patch(`${J}/thoughts/${id}`, patch),
-    deleteThought: (id) => http.delete(`${J}/thoughts/${id}`),
   };
 }

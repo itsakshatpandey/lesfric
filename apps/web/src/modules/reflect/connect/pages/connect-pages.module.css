@@ -339,53 +339,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.impressions {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 460px;
-  overflow-y: auto;
-}
-.impression {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  padding: 10px 12px;
-  background: none;
-  border: 0;
-  border-radius: 20px;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--fast);
-}
-.impression:hover {
-  background: var(--raised);
-}
-.impression small {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.impression small b {
-  color: var(--text);
-  font-weight: 600;
-}
-.impression small i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--color);
-}
-.impression p {
-  font-size: 13.5px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .activities {
   list-style: none;
   padding: 0;
@@ -410,41 +363,6 @@
   min-width: 8px;
   background: var(--color);
   border-radius: 4px;
-}
-.feelingList {
-  list-style: none;
-  padding: 6px;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-}
-.feelingList li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 8px 8px 16px;
-  border-radius: 22px;
-  transition: background var(--fast);
-}
-.feelingList li:hover {
-  background: var(--raised);
-}
-.feelingList i {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  background: var(--color);
-  border-radius: 50%;
-}
-.feelingList b {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.feelingList small {
-  font-size: 12.5px;
-  color: var(--text-2);
 }
 @media (max-width: 1100px) {
   .split {
