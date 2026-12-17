@@ -34,6 +34,8 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":feature:identity"))
     implementation(project(":feature:reflect:commit"))
+    implementation(project(":feature:reflect:chronicle"))
+    implementation(libs.compose.icons)
     implementation(libs.activity.compose)
     implementation(libs.navigation.compose)
     implementation(libs.lifecycle.runtime.compose)

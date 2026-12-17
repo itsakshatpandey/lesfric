@@ -163,6 +163,7 @@ internal fun TaskList(repo: CommitRepository, goalId: String, tasks: List<Task>,
                     }
                     if (recurring) History(repo, task.id, today)
                 }
+                if (task.status !in listOf("completed", "cancelled")) LocalSlots.current.taskAction(task)
                 OverflowMenu(
                     "Actions for ${task.name}",
                     statusMoves(task.kind, task.status).map { (to, label) ->

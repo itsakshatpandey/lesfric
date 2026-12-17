@@ -36,7 +36,11 @@ import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 
 private val palette = listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFF00A888), Color(0xFFD28E05), Color(0xFFE24D8B))
 
-private fun hours(minutes: Int) = if (minutes < 60) "${minutes}m" else "${minutes / 60}h"
+private fun hours(minutes: Int) = when {
+    minutes < 60 -> "${minutes}m"
+    minutes % 60 == 0 -> "${minutes / 60}h"
+    else -> "${minutes / 60}h ${minutes % 60}m"
+}
 
 @Composable
 internal fun TimePanels(repo: CommitRepository, source: TimeStatsSource, goalId: String) {

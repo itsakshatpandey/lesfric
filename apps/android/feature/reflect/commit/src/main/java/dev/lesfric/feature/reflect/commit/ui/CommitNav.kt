@@ -4,6 +4,9 @@ import dev.lesfric.feature.reflect.commit.data.NoTimeStats
 import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import dev.lesfric.feature.reflect.commit.domain.Task
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -12,13 +15,30 @@ import dev.lesfric.core.network.Dates
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import kotlinx.serialization.Serializable
 
+/** A Chronicle category, as much of it as Commit needs to show. */
+data class CategoryOption(val id: String, val name: String, val archived: Boolean)
+
+internal class Slots(
+    val categories: (suspend () -> List<CategoryOption>)?,
+    val taskAction: @Composable (Task) -> Unit,
+)
+
+internal val LocalSlots = staticCompositionLocalOf { Slots(null) {} }
+
 @Serializable internal data object GoalsRoute
 @Serializable internal data class TreeRoute(val id: String)
 @Serializable internal data class GoalRoute(val id: String)
 
 /** The Commit screens: goals → a goal's tree → a goal from that tree. */
 @Composable
-fun CommitScreens(repo: CommitRepository, timezone: String, onSignOut: () -> Unit, timeStats: TimeStatsSource = NoTimeStats) {
+fun CommitScreens(
+    repo: CommitRepository,
+    timezone: String,
+    onSignOut: () -> Unit,
+    timeStats: TimeStatsSource = NoTimeStats,
+    categories: (suspend () -> List<CategoryOption>)? = null,
+    taskAction: @Composable (Task) -> Unit = {},
+) = CompositionLocalProvider(LocalSlots provides Slots(categories, taskAction)) {
     val nav = rememberNavController()
     val today = remember(timezone) { Dates.today(timezone) }
     NavHost(nav, startDestination = GoalsRoute) {
