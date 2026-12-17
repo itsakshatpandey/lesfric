@@ -524,3 +524,123 @@ select.input {
 .option[aria-selected='true']:focus-visible {
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.35);
 }
+
+/* ---------- date picker ---------- */
+.placeholder {
+  color: var(--text-3);
+}
+.calendar {
+  position: fixed;
+  inset: auto;
+  width: 328px;
+  margin: 0;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  box-shadow: var(--shadow-lift);
+}
+.calendar:popover-open {
+  animation: menuIn 260ms var(--spring);
+}
+.calHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.calNav {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: var(--raised);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform 260ms var(--spring),
+    background 160ms ease-out,
+    color 160ms ease-out;
+}
+.calNav:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+  transform: scale(1.08);
+}
+.calWeek,
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+}
+.calWeek {
+  padding-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.calGrid {
+  row-gap: 4px;
+}
+.day {
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background 140ms ease-out,
+    color 140ms ease-out,
+    transform 260ms var(--spring);
+}
+.day:hover {
+  background: var(--raised);
+  transform: scale(1.08);
+}
+.day[data-out] {
+  color: var(--text-3);
+}
+.day[data-today] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.day[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+  animation: pop 320ms var(--spring);
+}
+.calFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+.calAction {
+  height: 40px;
+  padding: 0 18px;
+  background: var(--raised);
+  border: 0;
+  border-radius: var(--pill);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 260ms var(--spring),
+    background 160ms ease-out;
+}
+.calAction:hover {
+  transform: translateY(-1px);
+}
+.calAccent {
+  margin-left: auto;
+  background: var(--ink);
+  color: var(--on-ink);
+}

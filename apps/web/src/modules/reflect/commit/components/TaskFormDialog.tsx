@@ -1,5 +1,6 @@
 import { useState, type SyntheticEvent } from 'react';
 import { Button } from '../../../../shared/ui/Button';
+import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
 import type { PatchTaskRequest, Task } from '../api/commit-api';
@@ -110,14 +111,11 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
                   { value: 'interval', label: 'Every few days' },
                 ]}
               />
-              <TextField
+              <DateField
                 label="Starting"
-                type="date"
                 required
                 value={startsOn}
-                onChange={(e) => {
-                  setStartsOn(e.target.value);
-                }}
+                onChange={setStartsOn}
               />
             </div>
             {type === 'weekly' && (
@@ -153,13 +151,10 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
             )}
           </>
         ) : (
-          <TextField
+          <DateField
             label="Deadline (optional)"
-            type="date"
             value={deadline}
-            onChange={(e) => {
-              setDeadline(e.target.value);
-            }}
+            onChange={setDeadline}
           />
         )}
         {task && goals.data && (
