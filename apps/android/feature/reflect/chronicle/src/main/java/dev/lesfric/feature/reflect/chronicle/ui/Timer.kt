@@ -56,6 +56,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.ZoneId
+import java.time.Instant
+import dev.lesfric.core.ui.ErrorNote
+import dev.lesfric.core.ui.LButton
+import dev.lesfric.feature.reflect.chronicle.data.Entry
+import dev.lesfric.feature.reflect.chronicle.domain.clock
+import dev.lesfric.feature.reflect.chronicle.domain.dateOf
+import dev.lesfric.feature.reflect.chronicle.domain.minutesOf
 
 /** The running timer, or a button to start one. Sits above the section switch, on every screen. */
 @Composable
@@ -68,7 +75,11 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
     val entry = running
     val now = rememberNow(1000, active = entry != null)
 
-    Box(modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))) {
+    Column(
+        modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (entry != null) PrevTime(repo, zone, entry)
         if (entry == null) {
             var draft by rememberSaveable { mutableStateOf("") }
             val focus = LocalFocusManager.current
@@ -193,4 +204,30 @@ fun StartTaskTimer(repo: ChronicleRepository, timezone: String, taskId: String, 
         }
     })
     sheet?.let { EntrySheet(repo, zone, it, { sheet = null }) }
+}
+
+/** Moves the running timer's start back to where the last finished entry of its day ended. */
+@Composable
+private fun PrevTime(repo: ChronicleRepository, zone: ZoneId, running: Entry) {
+    val day = dateOf(Instant.parse(running.start), zone)
+    val lastEnd = load(repo, day) { repo.entries(day, day) }.data.orEmpty()
+        .mapNotNull { e -> e.end?.let(Instant::parse) }
+        .filter { dateOf(it, zone) == day }
+        .maxOrNull()
+    if (lastEnd == null || lastEnd == Instant.parse(running.start)) return
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LButton("Prev time · ${clock(minutesOf(lastEnd, zone))}", {
+        error = null
+        scope.launch {
+            try {
+                repo.updateEntry(running.id, buildJsonObject { put("start", lastEnd.toString()) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = describe(e)
+            }
+        }
+    })
+    ErrorNote(error)
 }

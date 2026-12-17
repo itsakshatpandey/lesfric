@@ -1,10 +1,13 @@
-import { Play, Square, Trash2 } from 'lucide-react';
+import { History, Play, Square, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Entry } from '../api/chronicle-api';
-import { elapsed } from '../domain/entries';
+import { zonedParts } from '../../../../shared/lib/dates';
+import { clock, elapsed } from '../domain/entries';
+import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useDiscardTimer,
+  useEntries,
   useNow,
   useStartTimer,
   useStopTimer,
@@ -36,6 +39,17 @@ function Bar({ running }: { running: Entry | null }) {
   const update = useUpdateEntry();
   const discard = useDiscardTimer();
   const now = useNow(1000);
+  const { timezone } = useChronicleDeps();
+  const day = zonedParts(running ? new Date(running.start) : new Date(now), timezone).date;
+  const sameDay = useEntries(day, day);
+  // Where the last finished entry of the timer's day ended, if the timer doesn't start there.
+  const lastEnd = running
+    ? (sameDay.data ?? [])
+        .flatMap((e) =>
+          e.end && zonedParts(new Date(e.end), timezone).date === day ? [e.end] : [],
+        )
+        .sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+    : undefined;
   const [title, setTitle] = useState(running?.title ?? '');
   // While a timer runs the server holds these; before that they are just the draft.
   const [draftTask, setDraftTask] = useState<TaskChoice>({ kind: 'none' });
@@ -157,6 +171,19 @@ function Bar({ running }: { running: Entry | null }) {
           </button>
         </div>
       </div>
+      {running && lastEnd && Date.parse(lastEnd) !== Date.parse(running.start) && (
+        <button
+          type="button"
+          className={s.prev}
+          disabled={update.isPending}
+          onClick={() => {
+            update.mutate({ id: running.id, patch: { start: lastEnd } });
+          }}
+        >
+          <History size={15} />
+          Prev time · {clock(zonedParts(new Date(lastEnd), timezone).minutes)}
+        </button>
+      )}
       <ErrorNote error={start.error ?? update.error ?? discard.error} />
       {form && (
         <EntryDialog
