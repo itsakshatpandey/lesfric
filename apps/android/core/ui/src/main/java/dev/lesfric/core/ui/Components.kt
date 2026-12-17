@@ -4,6 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -174,11 +177,11 @@ fun Modifier.dotGrid(spacing: Float, offset: Offset = Offset.Zero, color: Color 
 
 @Composable
 fun Tabs(options: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, counts: Map<String, Int> = emptyMap()) {
-    Row(modifier.fillMaxWidth().hairline(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(modifier.fillMaxWidth().hairline().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         options.forEach { option ->
             val on = option == selected
             Column(
-                Modifier.clickable { onSelect(option) }.semantics { contentDescription = "Show $option" },
+                Modifier.width(IntrinsicSize.Max).clickable { onSelect(option) }.semantics { contentDescription = "Show $option" },
             ) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
                     Text(option.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = if (on) Tokens.text else Tokens.text2))
