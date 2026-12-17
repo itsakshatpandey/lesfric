@@ -1,0 +1,191 @@
+package dev.lesfric.feature.reflect.connect.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.lesfric.core.ui.ErrorNote
+import dev.lesfric.core.ui.LButton
+import dev.lesfric.core.ui.Pill
+import dev.lesfric.core.ui.Segmented
+import dev.lesfric.core.ui.Tokens
+import dev.lesfric.core.ui.Type
+import dev.lesfric.core.ui.card
+import dev.lesfric.feature.reflect.connect.data.ConnectRepository
+import dev.lesfric.feature.reflect.connect.data.Stats
+import dev.lesfric.feature.reflect.connect.domain.minutesLabel
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val days = mapOf("week" to 7, "month" to 30, "year" to 365)
+
+private val categoryColors = mapOf(
+    "slate" to Color(0xFF7C8591),
+    "blue" to Color(0xFF6F8FB5),
+    "teal" to Color(0xFF5F9E9A),
+    "green" to Color(0xFF7F9F74),
+    "amber" to Color(0xFFC3A15C),
+    "orange" to Color(0xFFC9855F),
+    "rose" to Color(0xFFBF7A8A),
+    "violet" to Color(0xFF9283B5),
+)
+
+private fun signed(value: Double) = (if (value > 0) "+" else "") + String.format(Locale.US, "%.1f", value)
+
+@Composable
+internal fun StatsView(repo: ConnectRepository, onOpen: (String) -> Unit) {
+    var range by rememberSaveable { mutableStateOf("month") }
+    val stats = load(repo, "stats-$range") { repo.stats(range) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Segmented(listOf("week", "month", "year"), range, { range = it })
+        stats.error?.let {
+            ErrorNote(it)
+            LButton("Try again", stats.retry)
+        }
+        stats.data?.let { Cards(it, days.getValue(range), onOpen) }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, hint: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().card().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = Type.heading)
+        Text(hint, style = Type.bodySmall)
+        content()
+    }
+}
+
+@Composable
+private fun Bar(name: String, value: String, fraction: Float, detail: String? = null, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LButton(name, onClick, Modifier.weight(1f, fill = false))
+            Box(Modifier.weight(1f))
+            Text(value, style = Type.mono.copy(color = Tokens.text))
+        }
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(Pill).background(Tokens.raised)) {
+            Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(10.dp).background(Tokens.signal, Pill))
+        }
+        if (detail != null) Text(detail, style = Type.label)
+    }
+}
+
+@Composable
+private fun Cards(stats: Stats, days: Int, onOpen: (String) -> Unit) {
+    StatCard("Your people", "Time together, compared with the $days days before") {
+        if (stats.people.isEmpty()) Text("No timed interactions in this period.", style = Type.bodySmall)
+        val most = stats.people.maxOfOrNull { it.minutes } ?: 0.0
+        stats.people.forEach { p ->
+            val change = p.minutes - p.previousMinutes
+            val compared = when {
+                p.previousMinutes == 0.0 -> "new this period"
+                abs(change) < 1 -> "same as before"
+                change > 0 -> "↑ ${minutesLabel(change)} more"
+                else -> "↓ ${minutesLabel(-change)} less"
+            }
+            Bar(p.name, minutesLabel(p.minutes), if (most > 0) (p.minutes / most).toFloat() else 0f, compared) { onOpen(p.id) }
+        }
+    }
+    StatCard("Who lifts you up", "Average tone of the feelings you logged about each person, against your overall average") {
+        if (stats.mood.people.isEmpty()) {
+            Text("Needs at least ${stats.mood.minSamples} feelings about the same person in this period.", style = Type.bodySmall)
+        }
+        stats.mood.people.forEach { p ->
+            Bar(p.name, signed(p.average), ((p.average + 2) / 4).toFloat(), "${p.samples} feelings") { onOpen(p.id) }
+        }
+        stats.mood.baseline?.takeIf { stats.mood.people.isNotEmpty() }?.let {
+            Text("Your average across everything: ${signed(it)}", style = Type.label)
+        }
+    }
+    StatCard("Drifting", "People it has been more than twice your usual gap since you saw") {
+        if (stats.drifting.isEmpty()) Text("Nobody right now.", style = Type.bodySmall)
+        stats.drifting.forEach { p ->
+            Person(p.name, "${p.daysSince} days · usually every ${p.usualGapDays.roundToInt().coerceAtLeast(1)}") { onOpen(p.id) }
+        }
+    }
+    StatCard("On your mind, not in your week", "People you wrote about but interacted with once or not at all") {
+        if (stats.onYourMind.isEmpty()) Text("Nobody in this period.", style = Type.bodySmall)
+        stats.onYourMind.forEach { p ->
+            val wrote = listOfNotNull(
+                "${p.thoughts} ${if (p.thoughts == 1) "thought" else "thoughts"}".takeIf { p.thoughts > 0 },
+                "${p.feelings} ${if (p.feelings == 1) "feeling" else "feelings"}".takeIf { p.feelings > 0 },
+            ).joinToString(" · ")
+            Person(p.name, wrote) { onOpen(p.id) }
+        }
+    }
+    val t = stats.together
+    StatCard("Alone vs together", "How much of your tracked time had someone in it") {
+        if (t.trackedMinutes <= 0) {
+            Text("Nothing tracked in this period.", style = Type.bodySmall)
+        } else {
+            val share = (t.togetherMinutes / t.trackedMinutes).toFloat()
+            Text("${(share * 100).roundToInt()}% with people", style = Type.title.copy(fontSize = Type.title.fontSize * 0.75f))
+            Box(Modifier.fillMaxWidth().height(14.dp).clip(Pill).background(Tokens.raised)) {
+                Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(14.dp).background(Tokens.signal, Pill))
+            }
+            Text("${minutesLabel(t.togetherMinutes)} together · ${minutesLabel(t.trackedMinutes - t.togetherMinutes)} alone", style = Type.label)
+            MoodLine("Mood on days with people", t.moodWithPeople)
+            MoodLine("Mood on days alone", t.moodAlone)
+        }
+    }
+    StatCard("Who for what", "Time with each person, by the category it was tracked under") {
+        val data = stats.whoForWhat
+        if (data.people.isEmpty()) Text("Add people to your time entries and this fills in.", style = Type.bodySmall)
+        data.people.forEach { p ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(p.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight))
+                p.minutes.forEachIndexed { i, minutes ->
+                    val category = data.categories.getOrNull(i)
+                    if (minutes > 0 && category != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(10.dp).background(categoryColors[category.color] ?: Color(0xFFC4C7CC), CircleShape))
+                            Text(category.name, style = Type.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(minutesLabel(minutes), style = Type.mono.copy(color = Tokens.text))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Person(name: String, detail: String, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LButton(name, onClick)
+        Text(detail, style = Type.label, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun MoodLine(label: String, mood: Stats.DayMood) {
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Text(label, style = Type.bodySmall, modifier = Modifier.weight(1f))
+        Text(mood.average?.let { "${signed(it)} · ${mood.days}d" } ?: "no feelings logged", style = Type.label)
+    }
+}

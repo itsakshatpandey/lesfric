@@ -1,0 +1,248 @@
+package dev.lesfric.feature.reflect.connect.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.lesfric.core.network.Dates
+import dev.lesfric.core.ui.DateField
+import dev.lesfric.core.ui.ErrorNote
+import dev.lesfric.core.ui.IconTap
+import dev.lesfric.core.ui.LButton
+import dev.lesfric.core.ui.LTextField
+import dev.lesfric.core.ui.Sheet
+import dev.lesfric.core.ui.SheetActions
+import dev.lesfric.core.ui.Tokens
+import dev.lesfric.core.ui.Type
+import dev.lesfric.core.ui.Variant
+import dev.lesfric.core.ui.card
+import dev.lesfric.feature.reflect.connect.data.ConnectRepository
+import dev.lesfric.feature.reflect.connect.data.Person
+import dev.lesfric.feature.reflect.connect.domain.minutesLabel
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+private fun daysAgo(date: String, today: String): String {
+    val n = ChronoUnit.DAYS.between(LocalDate.parse(date), LocalDate.parse(today))
+    return when {
+        n <= 0 -> "today"
+        n == 1L -> "yesterday"
+        else -> "$n days ago"
+    }
+}
+
+@Composable
+internal fun PeopleList(repo: ConnectRepository, today: String, onOpen: (String) -> Unit) {
+    val people = load(repo, "people") { repo.people() }
+    var query by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        people.error?.let {
+            ErrorNote(it)
+            LButton("Try again", people.retry)
+        }
+        if (people.data?.isEmpty() == true) {
+            Text("Nobody here yet. Add the people in your life with + Person.", style = Type.bodySmall, modifier = Modifier.padding(vertical = 24.dp))
+        }
+        if (people.data.orEmpty().size > 6) LTextField("Search", query, { query = it })
+        people.data.orEmpty().filter { query.isBlank() || it.name.contains(query.trim(), true) }.forEach { person ->
+            Row(
+                Modifier.fillMaxWidth().card().clickable { onOpen(person.id) }
+                    .semantics { contentDescription = "Open ${person.name}" }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Avatar(person.name)
+                Column(Modifier.weight(1f)) {
+                    Text(person.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(person.group, person.lastSeen?.let { "seen ${daysAgo(it, today)}" } ?: "no interactions yet").joinToString(" · "),
+                        style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (person.recentMinutes > 0) Text(minutesLabel(person.recentMinutes), style = Type.mono.copy(color = Tokens.text))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PersonSheet(repo: ConnectRepository, person: Person?, onDismiss: () -> Unit, onSaved: (Person) -> Unit = {}) {
+    var name by remember { mutableStateOf(person?.name ?: "") }
+    var group by remember { mutableStateOf(person?.group ?: "") }
+    var from by remember { mutableStateOf(person?.from ?: "") }
+    var metAt by remember { mutableStateOf(person?.metAt ?: "") }
+    var dob by remember { mutableStateOf(person?.dob) }
+    val action = rememberAction()
+    Sheet(if (person == null) "New person" else "Edit ${person.name}", onDismiss) {
+        LTextField("Name", name, { name = it })
+        LTextField("Group (optional)", group, { group = it }, placeholder = "college")
+        LTextField("From (optional)", from, { from = it }, placeholder = "Lucknow")
+        LTextField("Met at (optional)", metAt, { metAt = it }, placeholder = "Orientation week")
+        DateField("Birthday (optional)", dob) { dob = it }
+        ErrorNote(action.error)
+        SheetActions(if (person == null) "Add person" else "Save", {
+            var saved: Person? = null
+            action.run(then = {
+                onDismiss()
+                saved?.let(onSaved)
+            }) {
+                saved = repo.savePerson(person?.id, buildJsonObject {
+                    put("name", name.trim())
+                    put("group", JsonPrimitive(group.trim().ifEmpty { null }))
+                    put("from", JsonPrimitive(from.trim().ifEmpty { null }))
+                    put("metAt", JsonPrimitive(metAt.trim().ifEmpty { null }))
+                    put("dob", JsonPrimitive(dob))
+                })
+            }
+        }, onDismiss, enabled = !action.busy && name.isNotBlank())
+    }
+}
+
+/** A markdown document that is read in place and edited in a sheet. */
+@Composable
+internal fun DocumentCard(title: String, value: String, empty: String, startFrom: String?, onSave: suspend (String) -> Unit) {
+    var draft by remember { mutableStateOf<String?>(null) }
+    val action = rememberAction()
+    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = Type.heading, modifier = Modifier.weight(1f))
+            IconTap(Icons.Rounded.Edit, "Edit $title", {
+                action.error = null
+                draft = value
+            })
+        }
+        if (value.isBlank()) Text(empty, style = Type.bodySmall) else Markdown(value)
+    }
+    draft?.let { text ->
+        Sheet(title, { draft = null }) {
+            LTextField("Markdown", text, { draft = it }, singleLine = false, minLines = 10)
+            if (text.isBlank() && !startFrom.isNullOrBlank()) LButton("Start from template", { draft = startFrom })
+            ErrorNote(action.error)
+            SheetActions("Save", {
+                action.run(then = { draft = null }) { onSave(text) }
+            }, { draft = null }, enabled = !action.busy)
+        }
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: String, modifier: Modifier) {
+    Column(modifier.card().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = Type.label, maxLines = 1)
+        Text(value, style = Type.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun PersonScreen(
+    repo: ConnectRepository,
+    id: String,
+    today: String,
+    onBack: () -> Unit,
+    impressions: @Composable (personId: String, name: String) -> Unit,
+    usualFeeling: @Composable (personId: String) -> String,
+    history: @Composable (personId: String) -> Unit,
+    onAddInteraction: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    var deleted by remember { mutableStateOf(false) }
+    // A deleted person must not be fetched again on the way out.
+    if (deleted) return
+    val loaded = load(repo, "person-$id") { repo.person(id) }
+    val template = load(repo, "template") { repo.template() }
+    var editing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val action = rememberAction()
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back to people", onBack)
+            Text("People", style = Type.label, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            if (loaded.data != null) {
+                IconTap(Icons.Rounded.Edit, "Edit person", { editing = true })
+                IconTap(Icons.Rounded.Delete, "Delete person", { deleting = !deleting })
+            }
+        }
+        loaded.error?.let {
+            ErrorNote(it)
+            LButton("Try again", loaded.retry)
+        }
+        val person = loaded.data ?: return@Column
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Avatar(person.name, 64.dp)
+            Column(Modifier.weight(1f)) {
+                Text(person.name, style = Type.title.copy(fontSize = Type.title.fontSize * 0.8f))
+                val birthday = person.dob?.let { "birthday " + LocalDate.parse(it).format(DateTimeFormatter.ofPattern("MMM d", Locale.US)) }
+                val facts = listOfNotNull(person.group, person.from?.let { "from $it" }, person.metAt?.let { "met: $it" }, birthday)
+                if (facts.isNotEmpty()) Text(facts.joinToString(" · "), style = Type.bodySmall)
+            }
+        }
+        if (deleting) {
+            Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Delete ${person.name}?", style = Type.heading)
+                Text("Their notes and any interactions that were only with them will be deleted. Time entries, thoughts and feelings stay, without their name on them. This can’t be undone.", style = Type.bodySmall)
+                ErrorNote(action.error)
+                SheetActions("Delete", {
+                    action.run(then = {
+                        deleted = true
+                        onBack()
+                    }) { repo.deletePerson(id) }
+                }, { deleting = false }, variant = Variant.Danger, enabled = !action.busy)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("Time together", minutesLabel(person.totalMinutes), Modifier.weight(1f))
+            Tile("Interactions", person.interactionCount.toString(), Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile("Last seen", person.lastSeen?.let { daysAgo(it, today) } ?: "Not yet", Modifier.weight(1f))
+            Tile("Usually feels", usualFeeling(id), Modifier.weight(1f))
+        }
+        DocumentCard("Notes", person.document, "Nothing written about them yet.", template.data) { text ->
+            repo.savePerson(id, buildJsonObject { put("document", text) })
+        }
+        impressions(id, person.name)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("History", style = Type.heading, modifier = Modifier.weight(1f))
+            LButton("+  Interaction", onAddInteraction, variant = Variant.Primary)
+        }
+        history(id)
+    }
+    if (editing) loaded.data?.let { PersonSheet(repo, it, { editing = false }) }
+}

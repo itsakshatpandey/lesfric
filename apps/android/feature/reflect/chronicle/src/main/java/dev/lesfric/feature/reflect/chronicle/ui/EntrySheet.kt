@@ -17,6 +17,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Label
+import dev.lesfric.core.ui.LocalPeopleSlots
+import dev.lesfric.core.ui.PeopleLink
 import dev.lesfric.core.ui.Shape
 import dev.lesfric.core.ui.Sheet
 import dev.lesfric.core.ui.SheetActions
@@ -51,6 +54,7 @@ import dev.lesfric.feature.reflect.chronicle.domain.minutesOf
 import dev.lesfric.feature.reflect.chronicle.domain.parseClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -95,6 +99,9 @@ internal fun EntrySheet(
 
     var title by remember { mutableStateOf(entry?.title ?: "") }
     var description by remember { mutableStateOf(entry?.description ?: "") }
+    var people by remember {
+        mutableStateOf(entry?.let { PeopleLink(it.personIds, it.medium, it.topic, it.reason) } ?: PeopleLink())
+    }
     var task by remember {
         mutableStateOf<TaskChoice>(entry?.task?.let { TaskChoice.Existing(it.id, it.name) } ?: TaskChoice.None)
     }
@@ -167,6 +174,10 @@ internal fun EntrySheet(
                     put("categoryId", JsonPrimitive(categoryId.ifEmpty { null }))
                 }
             }
+            put("personIds", JsonArray(people.personIds.map(::JsonPrimitive)))
+            put("medium", JsonPrimitive(people.medium))
+            put("topic", JsonPrimitive(people.topic))
+            put("reason", JsonPrimitive(people.reason))
             if (complete && task != TaskChoice.None && mode != EntryMode.Start) put("completeTask", true)
             if (hasStart) put("start", startAt.toString())
             when {
@@ -250,7 +261,11 @@ internal fun EntrySheet(
         if (mode is EntryMode.Stop && !endedEarlier) {
             LButton("It actually ended earlier", { endedEarlier = true }, variant = Variant.Ghost)
         }
-        LTextField("Notes (optional)", description, { description = it }, singleLine = false, minLines = 2)
+        LocalPeopleSlots.current?.EntryFields(people) { people = it }
+        LTextField(
+            if (people.personIds.isEmpty()) "Notes (optional)" else "Interaction summary (optional)",
+            description, { description = it }, singleLine = false, minLines = 2,
+        )
         if (task != TaskChoice.None && mode != EntryMode.Start && (mode is EntryMode.Stop || !running)) {
             val existing = entry?.task
             if (existing != null && existing.status == "completed" && (task as? TaskChoice.Existing)?.id == existing.id) {
@@ -365,5 +380,22 @@ private fun PickRow(name: String, detail: String?, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(name, style = Type.body)
         if (detail != null) Text(detail, style = Type.label)
+    }
+}
+
+/** The editor for one existing time entry, for features that only know its id and a day it covers. */
+@Composable
+fun EntryEditor(repo: ChronicleRepository, timezone: String, id: String, date: String, onDismiss: () -> Unit) {
+    val loaded = load(repo, id) { repo.entries(date, date) }
+    val entries = loaded.data
+    if (entries != null) {
+        val entry = entries.firstOrNull { it.id == id }
+        if (entry != null) {
+            EntrySheet(repo, remember(timezone) { ZoneId.of(timezone) }, EntryMode.Edit(entry), onDismiss)
+        } else {
+            LaunchedEffect(Unit) { onDismiss() }
+        }
+    } else {
+        loaded.error?.let { message -> Sheet("Time entry", onDismiss) { ErrorNote(message) } }
     }
 }
