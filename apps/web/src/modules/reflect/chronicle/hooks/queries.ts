@@ -134,3 +134,10 @@ export function useDiscardTimer() {
   const { api } = useChronicleDeps();
   return useWrite(() => api.discardTimer());
 }
+
+export function useSetGoalCategory() {
+  const { api } = useChronicleDeps();
+  return useWrite((v: { goalId: string; categoryId: string | null }) =>
+    api.setGoalCategory(v.goalId, v.categoryId),
+  );
+}

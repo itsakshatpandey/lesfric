@@ -5,18 +5,18 @@ import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
-import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
+import { TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Entry } from '../api/chronicle-api';
 import { clock, duration, parseClock } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
-  useCategories,
   useCreateEntry,
   useDiscardTimer,
   useStartTimer,
   useStopTimer,
   useUpdateEntry,
 } from '../hooks/queries';
+import { CategorySelect } from './CategorySelect';
 import { TaskPicker, type TaskChoice } from './TaskPicker';
 import s from './entry-form.module.css';
 
@@ -44,7 +44,6 @@ function choiceFor(entry: Entry | undefined): TaskChoice {
 /** One form for everything that writes a time entry: logging, editing, starting and stopping. */
 export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose: () => void }) {
   const { timezone } = useChronicleDeps();
-  const categories = useCategories();
   const create = useCreateEntry();
   const update = useUpdateEntry();
   const start = useStartTimer();
@@ -166,7 +165,6 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const error = create.error ?? update.error ?? start.error ?? stop.error ?? discard.error;
   const pending =
     create.isPending || update.isPending || start.isPending || stop.isPending || discard.isPending;
-  const usable = (categories.data ?? []).filter((c) => !c.archived || c.id === categoryId);
   const reason = error instanceof ApiError ? (error.details as { reason?: string }).reason : null;
 
   return (
@@ -188,17 +186,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
           }}
         />
         <TaskPicker value={task} onChange={setTask} />
-        {task.kind === 'none' && (
-          <Select
-            label="Category"
-            value={categoryId}
-            onChange={setCategoryId}
-            options={[
-              { value: '', label: 'No category' },
-              ...usable.map((c) => ({ value: c.id, label: c.name })),
-            ]}
-          />
-        )}
+        {task.kind === 'none' && <CategorySelect value={categoryId} onChange={setCategoryId} />}
         {hasStart && (
           <div className={s.when}>
             <DateField label="Starts" required value={startDate} onChange={setStartDate} />

@@ -25,6 +25,9 @@ export function createHttpChronicleApi(http: HttpClient): ChronicleApi {
 
     listOpenTasks: () => http.get('/reflect/commit/tasks?open=true'),
     listGoals: () => http.get('/reflect/commit/goals'),
+    setGoalCategory: async (goalId, categoryId) => {
+      await http.patch(`/reflect/commit/goals/${goalId}`, { categoryId });
+    },
   };
 }
 
