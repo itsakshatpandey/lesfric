@@ -95,7 +95,7 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
         if (nested) {
             Row(Modifier.clickable { isRoot = !isRoot }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(isRoot, { isRoot = it })
-                Text("Also show on the Goals page", style = Type.body)
+                Text("Also show on the Commit page", style = Type.body)
             }
         }
         WriteError(error, if (goal != null) ({ save(clamp = true) }) else null)

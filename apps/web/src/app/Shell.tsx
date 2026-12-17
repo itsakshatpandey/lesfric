@@ -37,7 +37,7 @@ export function Shell() {
         </div>
         <nav className={s.nav} aria-label="Sections">
           <NavLink to="/goals" className={s.link ?? ''}>
-            Goals
+            Commit
           </NavLink>
           <span className={s.soon} title="Coming later">
             Chronicle
