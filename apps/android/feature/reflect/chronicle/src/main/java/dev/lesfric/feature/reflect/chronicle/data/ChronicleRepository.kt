@@ -25,7 +25,10 @@ import retrofit2.http.Query
 data class Category(val id: String, val name: String, val color: String, val archived: Boolean)
 
 @Serializable
-data class EntryTask(val id: String, val name: String, val goalId: String, val goalName: String, val status: String)
+data class TaskTotal(val taskId: String, val minutes: Int)
+
+@Serializable
+data class EntryTask(val id: String, val name: String, val goalId: String?, val goalName: String, val status: String)
 
 @Serializable
 data class Entry(
@@ -40,6 +43,7 @@ data class Entry(
     val overlaps: Boolean = false,
     val personIds: List<String> = emptyList(),
     val medium: String? = null,
+    val initiatedBy: String? = null,
     val topic: String? = null,
     val reason: String? = null,
 )
@@ -85,6 +89,7 @@ internal interface ChronicleService {
     @POST("$H/timer/stop") suspend fun stopTimer(@Body body: JsonObject): Entry
     @DELETE("$H/timer") suspend fun discardTimer(): Response<Unit>
 
+    @GET("$H/task-totals") suspend fun taskTotals(): List<TaskTotal>
     @GET("$H/goals/{id}/stats") suspend fun goalStats(@Path("id") id: String, @Query("range") range: String): GoalStats
 
     @GET("reflect/commit/tasks?open=true") suspend fun openTasks(): List<OpenTask>
@@ -147,6 +152,7 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
         _timer.value = null
     }
 
+    suspend fun taskTotals() = api { service.taskTotals() }
     suspend fun goalStats(goalId: String, range: String) = api { service.goalStats(goalId, range) }
     suspend fun openTasks() = api { service.openTasks() }
     suspend fun goals() = api { service.goals() }

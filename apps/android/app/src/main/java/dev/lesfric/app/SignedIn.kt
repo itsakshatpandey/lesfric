@@ -78,6 +78,7 @@ private class ChronicleStats(private val repo: ChronicleRepository) : TimeStatsS
         repo.goalStats(goalId, range).series.map { TimePoint(it.label, it.minutes) }
     override suspend fun breakdown(goalId: String, range: String) =
         repo.goalStats(goalId, range).breakdown.map { TimeSlice(it.name, it.minutes) }
+    override suspend fun taskTotals() = repo.taskTotals().associate { it.taskId to it.minutes }
 }
 
 private enum class Section(val title: String) {

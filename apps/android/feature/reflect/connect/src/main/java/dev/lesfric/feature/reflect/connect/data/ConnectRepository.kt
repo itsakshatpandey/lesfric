@@ -53,6 +53,7 @@ data class Interaction(
     val end: String? = null,
     val summary: String? = null,
     val medium: String? = null,
+    val initiatedBy: String? = null,
     val topic: String? = null,
     val reason: String? = null,
     val timeEntry: LinkedEntry? = null,

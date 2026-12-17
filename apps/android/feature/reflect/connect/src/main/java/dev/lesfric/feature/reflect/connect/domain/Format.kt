@@ -17,6 +17,15 @@ internal val mediums = listOf(
     "other" to "Other",
 )
 
+internal val initiators = listOf("me" to "Me", "them" to "Them", "both" to "Both of us")
+
+internal fun initiatedLabel(initiatedBy: String?): String? = when (initiatedBy) {
+    "me" -> "You reached out"
+    "them" -> "They reached out"
+    "both" -> "You both reached out"
+    else -> null
+}
+
 internal fun mediumLabel(medium: String?): String? = mediums.firstOrNull { it.first == medium }?.second
 
 internal fun initials(name: String): String =

@@ -94,7 +94,7 @@ internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Ope
     var endDate by remember { mutableStateOf(dateOf(initialTo, zone)) }
     var endTime by remember { mutableStateOf(clock(minutesOf(initialTo, zone))) }
     var summary by remember { mutableStateOf(current?.summary ?: "") }
-    var details by remember { mutableStateOf(PeopleLink(medium = current?.medium, topic = current?.topic, reason = current?.reason)) }
+    var details by remember { mutableStateOf(PeopleLink(medium = current?.medium, topic = current?.topic, reason = current?.reason, initiatedBy = current?.initiatedBy)) }
     var keepLink by remember { mutableStateOf(true) }
     var linkTo by remember { mutableStateOf<String?>(null) }
     var alsoTrack by remember { mutableStateOf(false) }
@@ -148,6 +148,7 @@ internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Ope
             put("end", if (allDay) JsonNull else JsonPrimitive(endAt.toString()))
             put("summary", JsonPrimitive(summary.trim().ifEmpty { null }))
             put("medium", JsonPrimitive(details.medium))
+            put("initiatedBy", JsonPrimitive(details.initiatedBy))
             put("topic", JsonPrimitive(details.topic))
             put("reason", JsonPrimitive(details.reason))
             when {

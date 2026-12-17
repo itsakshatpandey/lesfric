@@ -40,6 +40,7 @@ import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.feature.reflect.connect.data.ConnectRepository
+import dev.lesfric.feature.reflect.connect.domain.initiators
 import dev.lesfric.feature.reflect.connect.domain.mediums
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -122,6 +123,14 @@ internal fun DetailFields(value: PeopleLink, onChange: (PeopleLink) -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             mediums.forEach { (id, label) ->
                 Chip(label, value.medium == id, { onChange(value.copy(medium = if (value.medium == id) null else id)) })
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Label("Initiated by")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            initiators.forEach { (id, label) ->
+                Chip(label, value.initiatedBy == id, { onChange(value.copy(initiatedBy = if (value.initiatedBy == id) null else id)) })
             }
         }
     }

@@ -43,7 +43,7 @@ fun CommitScreens(
     val today = remember(timezone) { Dates.today(timezone) }
     NavHost(nav, startDestination = GoalsRoute) {
         composable<GoalsRoute> {
-            GoalsScreen(repo, today, onOpen = { nav.navigate(TreeRoute(it)) }, onSignOut = onSignOut)
+            GoalsScreen(repo, timeStats, today, onOpen = { nav.navigate(TreeRoute(it)) }, onSignOut = onSignOut)
         }
         composable<TreeRoute> {
             TreeScreen(repo, it.toRoute<TreeRoute>().id, onBack = { nav.popBackStack() }, onOpenGoal = { id -> nav.navigate(GoalRoute(id)) })

@@ -100,7 +100,7 @@ internal fun EntrySheet(
     var title by remember { mutableStateOf(entry?.title ?: "") }
     var description by remember { mutableStateOf(entry?.description ?: "") }
     var people by remember {
-        mutableStateOf(entry?.let { PeopleLink(it.personIds, it.medium, it.topic, it.reason) } ?: PeopleLink())
+        mutableStateOf(entry?.let { PeopleLink(it.personIds, it.medium, it.topic, it.reason, it.initiatedBy) } ?: PeopleLink())
     }
     var task by remember {
         mutableStateOf<TaskChoice>(entry?.task?.let { TaskChoice.Existing(it.id, it.name) } ?: TaskChoice.None)
@@ -176,6 +176,7 @@ internal fun EntrySheet(
             }
             put("personIds", JsonArray(people.personIds.map(::JsonPrimitive)))
             put("medium", JsonPrimitive(people.medium))
+            put("initiatedBy", JsonPrimitive(people.initiatedBy))
             put("topic", JsonPrimitive(people.topic))
             put("reason", JsonPrimitive(people.reason))
             if (complete && task != TaskChoice.None && mode != EntryMode.Start) put("completeTask", true)
@@ -352,7 +353,7 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
                 LTextField("Search open tasks", query, { query = it })
                 Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                     if (needle.isEmpty()) PickRow("No task", null) { choose(TaskChoice.None) }
-                    shown.forEach { t -> PickRow(t.name, t.goalName) { choose(TaskChoice.Existing(t.id, t.name)) } }
+                    shown.forEach { t -> PickRow(t.name, t.goalName.ifEmpty { "No goal" }) { choose(TaskChoice.Existing(t.id, t.name)) } }
                     if (tasks.data != null && shown.isEmpty() && needle.isNotEmpty()) {
                         Text("No open task matches.", style = Type.bodySmall, modifier = Modifier.padding(10.dp))
                     }

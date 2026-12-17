@@ -12,10 +12,13 @@ interface TimeStatsSource {
     val available: Boolean
     suspend fun series(goalId: String, range: String): List<TimePoint>
     suspend fun breakdown(goalId: String, range: String): List<TimeSlice>
+    /** All the time ever tracked on each task, in minutes, by task id. */
+    suspend fun taskTotals(): Map<String, Int>
 }
 
 object NoTimeStats : TimeStatsSource {
     override val available = false
     override suspend fun series(goalId: String, range: String) = emptyList<TimePoint>()
     override suspend fun breakdown(goalId: String, range: String) = emptyList<TimeSlice>()
+    override suspend fun taskTotals() = emptyMap<String, Int>()
 }

@@ -32,7 +32,7 @@ object TimerNotification {
             ID,
             builder(context, manager)
                 .setContentTitle(entry.title ?: entry.task?.name ?: "Timer running")
-                .setContentText(entry.task?.goalName)
+                .setContentText(entry.task?.goalName?.ifEmpty { null })
                 .setWhen(Instant.parse(entry.start).toEpochMilli())
                 .setShowWhen(true)
                 .setUsesChronometer(true)

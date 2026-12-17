@@ -45,6 +45,7 @@ import dev.lesfric.feature.reflect.connect.data.Interaction
 import dev.lesfric.feature.reflect.connect.domain.clock
 import dev.lesfric.feature.reflect.connect.domain.day
 import dev.lesfric.feature.reflect.connect.domain.duration
+import dev.lesfric.feature.reflect.connect.domain.initiatedLabel
 import dev.lesfric.feature.reflect.connect.domain.mediumLabel
 import dev.lesfric.feature.reflect.connect.domain.mediums
 import dev.lesfric.feature.reflect.connect.domain.minutesOf
@@ -266,7 +267,7 @@ private fun Rows(items: List<Interaction>, zone: ZoneId, today: String, now: Lon
                     val start = item.start?.let(Instant::parse)
                     val end = item.end?.let(Instant::parse)
                     val time = if (start == null) "All day" else "${clock(minutesOf(start, zone))} – ${end?.let { clock(minutesOf(it, zone)) } ?: "now"}"
-                    Text(listOfNotNull(time, mediumLabel(item.medium), item.timeEntry?.label).joinToString(" · "), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(time, mediumLabel(item.medium), initiatedLabel(item.initiatedBy), item.timeEntry?.label).joinToString(" · "), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     item.summary?.let { Text(it, style = Type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
                 if (item.start != null) {

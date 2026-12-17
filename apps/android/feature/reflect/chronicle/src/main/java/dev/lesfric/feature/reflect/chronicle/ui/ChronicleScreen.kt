@@ -387,7 +387,7 @@ private fun ListView(
                         val start = clock(minutesOf(Instant.ofEpochMilli(entry.startMs()), zone))
                         val end = entry.end?.let { clock(minutesOf(Instant.parse(it), zone)) } ?: "now"
                         Text(
-                            listOfNotNull("$start – $end", entry.task?.goalName, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
+                            listOfNotNull("$start – $end", entry.task?.goalName?.ifEmpty { null }, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
                             style = Type.label.copy(color = if (entry.overlaps) Tokens.warn else Tokens.text2),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )

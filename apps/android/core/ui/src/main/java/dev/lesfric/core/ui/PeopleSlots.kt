@@ -9,6 +9,7 @@ data class PeopleLink(
     val medium: String? = null,
     val topic: String? = null,
     val reason: String? = null,
+    val initiatedBy: String? = null,
 )
 
 /**
