@@ -30,7 +30,7 @@
   flex: none;
   background: var(--ink);
   color: var(--on-ink);
-  border: 3px solid #fff;
+  border: 3px solid var(--solid);
   border-radius: 50%;
   box-shadow: var(--shadow);
   font-size: 15px;
@@ -63,7 +63,8 @@
   gap: 4px;
   margin: 0 auto;
   padding: 5px;
-  background: rgb(255 255 255 / 0.7);
+  background: rgb(var(--glass) / 0.6);
+  backdrop-filter: blur(18px) saturate(1.6);
   border-radius: var(--pill);
   box-shadow: var(--shadow);
 }
@@ -79,9 +80,13 @@
     background var(--fast),
     color var(--fast);
 }
+.link:hover:not(:global(.active)) {
+  background: var(--raised);
+}
 .link:global(.active) {
-  background: var(--ink);
+  background: var(--ink-fill);
   color: var(--on-ink);
+  box-shadow: var(--ink-glow);
 }
 .brand {
   display: inline-flex;

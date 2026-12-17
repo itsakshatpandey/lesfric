@@ -54,7 +54,7 @@
   left: 22px;
   bottom: 24px;
   padding: 9px 16px;
-  background: rgb(255 255 255 / 0.7);
+  background: rgb(var(--glass) / 0.7);
   border-radius: var(--pill);
   pointer-events: none;
   font-size: 13px;

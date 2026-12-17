@@ -12,7 +12,7 @@
   top: 18px;
   padding: 10px;
   background: var(--surface);
-  border-radius: 30px;
+  border-radius: 22px;
   box-shadow: var(--shadow);
 }
 .side nav {
@@ -260,7 +260,7 @@
   min-width: 0;
   padding: 16px 18px;
   background: var(--surface);
-  border-radius: 26px;
+  border-radius: 19px;
   box-shadow: var(--shadow);
   transition: transform 340ms var(--spring);
 }
@@ -326,7 +326,7 @@
   padding: 14px 16px;
   background: var(--raised);
   border: 0;
-  border-radius: 22px;
+  border-radius: 16px;
   outline: none;
   resize: vertical;
   font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;

@@ -63,7 +63,7 @@
   width: 34px;
   height: 34px;
   flex: none;
-  background: #fff;
+  background: var(--on-ink);
   color: var(--ink);
   border: 0;
   border-radius: 50%;

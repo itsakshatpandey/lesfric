@@ -3,7 +3,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-image: radial-gradient(rgb(22 22 22 / 0.13) 1.2px, transparent 1.2px);
+  background-image: radial-gradient(rgb(var(--shade) / 0.13) 1.2px, transparent 1.2px);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -24,7 +24,7 @@
 }
 .edge {
   fill: none;
-  stroke: rgb(22 22 22 / 0.2);
+  stroke: rgb(var(--shade) / 0.2);
   stroke-width: 1.8;
   stroke-linecap: round;
   transition:
@@ -42,9 +42,9 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 13px 16px 12px;
-  background: var(--surface);
+  background: var(--solid);
   border: 2px solid transparent;
-  border-radius: 24px;
+  border-radius: 18px;
   box-shadow: var(--shadow);
   cursor: pointer;
   animation: nodeIn 520ms var(--spring) both;
@@ -73,10 +73,10 @@
   color: var(--on-ink);
 }
 .node[data-root] .meta {
-  color: rgb(255 255 255 / 0.55);
+  color: color-mix(in srgb, var(--on-ink) 55%, transparent);
 }
 .node[data-root] .bar {
-  background: rgb(255 255 255 / 0.12);
+  background: color-mix(in srgb, var(--on-ink) 12%, transparent);
 }
 .node[data-drag='source'] {
   opacity: 0.4;
@@ -87,7 +87,7 @@
   opacity: 0.3;
 }
 .node[data-drag='target'] {
-  border: 2px dashed rgb(22 22 22 / 0.25);
+  border: 2px dashed rgb(var(--shade) / 0.25);
 }
 .node[data-drag='over'] {
   background: var(--signal);
@@ -97,7 +97,7 @@
   animation: wiggle 700ms ease-in-out infinite;
 }
 .node[data-drag='over'] .meta {
-  color: rgb(22 22 22 / 0.6);
+  color: rgb(var(--shade) / 0.6);
 }
 @keyframes wiggle {
   0%,
@@ -149,7 +149,7 @@
   transition: width 600ms var(--ease);
 }
 .node[data-root] .bar i {
-  background: #fff;
+  background: var(--on-ink);
 }
 
 .actions {
@@ -159,7 +159,7 @@
   display: flex;
   gap: 2px;
   padding: 4px;
-  background: var(--surface);
+  background: var(--solid);
   border-radius: var(--pill);
   box-shadow: var(--shadow-lift);
   opacity: 0;
@@ -225,7 +225,7 @@
   padding: 0 7px;
   display: grid;
   place-items: center;
-  background: var(--surface);
+  background: var(--solid);
   border: 0;
   border-radius: var(--pill);
   box-shadow: 0 0 0 1.5px rgb(22 22 22 / 0.14);
@@ -275,7 +275,7 @@
   align-items: center;
   gap: 2px;
   padding: 5px;
-  background: var(--surface);
+  background: var(--solid);
   border-radius: var(--pill);
   box-shadow: var(--shadow-lift);
   cursor: default;

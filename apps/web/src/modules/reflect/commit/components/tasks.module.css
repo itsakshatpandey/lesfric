@@ -28,7 +28,7 @@
   min-height: 72px;
   padding: 12px 10px 12px 16px;
   background: var(--surface);
-  border-radius: 24px;
+  border-radius: 18px;
   box-shadow: var(--shadow);
   transition:
     transform 340ms var(--spring),
@@ -46,7 +46,7 @@
   width: 34px;
   height: 34px;
   background: var(--raised);
-  border: 2px solid rgb(22 22 22 / 0.14);
+  border: 2px solid rgb(var(--shade) / 0.14);
   border-radius: 12px;
   color: transparent;
   cursor: pointer;
@@ -141,7 +141,7 @@
   transform: scaleY(1.25);
 }
 .strip i[data-day='scheduled'] {
-  background: rgb(22 22 22 / 0.12);
+  background: rgb(var(--shade) / 0.12);
 }
 .strip i[data-day='missed'] {
   background: #f6b9a8;
@@ -151,8 +151,8 @@
 }
 .empty {
   padding: 26px;
-  background: rgb(255 255 255 / 0.6);
-  border-radius: 24px;
+  background: rgb(var(--glass) / 0.6);
+  border-radius: 18px;
   color: var(--text-2);
 }
 @media (max-width: 1180px) {

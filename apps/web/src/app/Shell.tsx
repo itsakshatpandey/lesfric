@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { ProfileDialog, useAuth, useUser } from '../modules/identity';
 import { Button } from '../shared/ui/Button';
+import { ThemeToggle } from '../shared/ui/ThemeToggle';
 import { SectionBanner } from './SectionBanner';
 import s from './shell.module.css';
 
@@ -72,6 +73,7 @@ export function Shell({ actions }: { actions?: ReactNode }) {
           <i />
         </span>
         {actions}
+        <ThemeToggle />
         <Button icon aria-label="Sign out" title="Sign out" onClick={logout}>
           <LogOut size={17} />
         </Button>

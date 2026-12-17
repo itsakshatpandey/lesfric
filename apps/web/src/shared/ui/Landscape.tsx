@@ -214,6 +214,7 @@ export function Landscape({ place, fit = false }: { place: Place; fit?: boolean 
   return (
     <svg
       className={s.landscape}
+      data-place={place}
       viewBox="0 0 1200 240"
       preserveAspectRatio="xMaxYMax slice"
       aria-hidden="true"

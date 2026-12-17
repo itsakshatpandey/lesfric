@@ -1,38 +1,91 @@
-@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 
 :root {
-  /* Black and white: white cards on light grey, charcoal for anything that needs weight. */
-  --bg: #f1f2f4;
-  --surface: #ffffff;
-  --raised: #f3f4f6;
-  --ink: #2b2b2b;
+  /* Black and white, but glassy: translucent cards with hairline edges over a lit grey field. */
+  --bg: #e9ebef;
+  --glass: 255 255 255;
+  --shade: 15 20 30;
+  --dot: rgb(15 20 30 / 0.055);
+  --light-1: rgb(255 255 255 / 0.95);
+  --light-2: rgb(205 212 224 / 0.55);
+  --light-3: rgb(255 255 255 / 0.85);
+  --surface: rgb(255 255 255 / 0.78);
+  --solid: #ffffff;
+  --raised: rgb(15 20 30 / 0.045);
+  --ink: #111317;
   --on-ink: #ffffff;
-  --ink-2: #111111;
-  --line: rgb(20 20 20 / 0.07);
-  --line-strong: rgb(20 20 20 / 0.14);
-  --text: #222222;
-  --text-2: #6b6d72;
-  --text-3: #a3a6ab;
+  --ink-2: #000000;
+  --line: rgb(15 20 30 / 0.07);
+  --line-strong: rgb(15 20 30 / 0.13);
+  --text: #101216;
+  --text-2: #646a75;
+  --text-3: #9ba1ac;
   /* The soft accent: hovers and fills. Anything that must stand out on white uses --signal-strong. */
-  --signal: #e6e8eb;
-  --signal-strong: #2b2b2b;
-  --on-signal: #222222;
+  --signal: #e2e5ea;
+  --signal-strong: #111317;
+  --on-signal: #101216;
   --danger: #d9484d;
   --danger-soft: #fbe9e9;
   --warn: #c98a3a;
   --warn-soft: #f7efe3;
-  --radius: 18px;
-  --radius-lg: 28px;
+  --radius: 14px;
+  --radius-lg: 20px;
   --pill: 999px;
-  --shadow: 0 1px 2px rgb(20 20 25 / 0.04), 0 8px 24px -10px rgb(20 20 25 / 0.13);
-  --shadow-lift: 0 2px 6px rgb(20 20 25 / 0.06), 0 22px 44px -14px rgb(20 20 25 / 0.26);
-  --font-ui: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
-  --font-mono: var(--font-ui);
+  --shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.75), 0 0 0 1px rgb(15 20 30 / 0.055),
+    0 14px 34px -18px rgb(15 20 30 / 0.28);
+  --shadow-lift:
+    inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 1px rgb(15 20 30 / 0.07),
+    0 28px 60px -22px rgb(15 20 30 / 0.42);
+  --ink-fill: linear-gradient(180deg, #2b2f37 0%, #0c0d10 100%);
+  --ink-glow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.5),
+    0 10px 26px -10px rgb(10 12 18 / 0.6);
+  --font-ui: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
   --fast: 180ms ease-out;
   /* Overshoots a little, then settles: used for anything that moves into place. */
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #08090b;
+  --glass: 28 31 38;
+  --shade: 235 240 250;
+  --dot: rgb(235 240 250 / 0.055);
+  --light-1: rgb(70 78 94 / 0.28);
+  --light-2: rgb(90 100 122 / 0.16);
+  --light-3: rgb(55 62 76 / 0.24);
+  --surface: rgb(27 30 36 / 0.78);
+  --solid: #1a1d23;
+  --raised: rgb(235 240 250 / 0.06);
+  --ink: #eef0f4;
+  --on-ink: #0b0c0f;
+  --ink-2: #ffffff;
+  --line: rgb(235 240 250 / 0.09);
+  --line-strong: rgb(235 240 250 / 0.17);
+  --text: #eef0f4;
+  --text-2: #9aa1ae;
+  --text-3: #666e7c;
+  --signal: #2b3039;
+  --signal-strong: #eef0f4;
+  --on-signal: #eef0f4;
+  --danger-soft: #3a191b;
+  --warn-soft: #35291a;
+  --shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.045), 0 0 0 1px rgb(235 240 250 / 0.075),
+    0 16px 38px -18px rgb(0 0 0 / 0.9);
+  --shadow-lift:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(235 240 250 / 0.1),
+    0 30px 64px -22px rgb(0 0 0 / 0.95);
+  --ink-fill: linear-gradient(180deg, #ffffff 0%, #d6dae1 100%);
+  --ink-glow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.2),
+    0 8px 30px -8px rgb(210 222 245 / 0.35);
+  color-scheme: dark;
 }
 
 *,
@@ -49,7 +102,17 @@ body,
 }
 
 body {
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(var(--dot) 1px, transparent 1px),
+    radial-gradient(900px 520px at 12% -8%, var(--light-1), transparent 70%),
+    radial-gradient(800px 560px at 96% 12%, var(--light-2), transparent 70%),
+    radial-gradient(1000px 620px at 50% 112%, var(--light-3), transparent 70%);
+  background-size:
+    22px 22px,
+    auto,
+    auto,
+    auto;
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 14.5px;
@@ -87,6 +150,7 @@ a {
 }
 
 .mono {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
