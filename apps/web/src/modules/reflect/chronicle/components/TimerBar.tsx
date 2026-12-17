@@ -1,11 +1,9 @@
 import { Play, Square, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
-import { Select } from '../../../../shared/ui/Field';
 import type { Entry } from '../api/chronicle-api';
 import { elapsed } from '../domain/entries';
 import {
-  useCategories,
   useDiscardTimer,
   useNow,
   useStartTimer,
@@ -14,6 +12,7 @@ import {
   useUpdateEntry,
 } from '../hooks/queries';
 import { EntryDialog, type EntryDialogMode } from './EntryDialog';
+import { CategorySelect } from './CategorySelect';
 import { TaskPicker, type TaskChoice } from './TaskPicker';
 import s from './timer-bar.module.css';
 
@@ -32,7 +31,6 @@ function choiceFor(entry: Entry | null): TaskChoice {
 }
 
 function Bar({ running }: { running: Entry | null }) {
-  const categories = useCategories();
   const start = useStartTimer();
   const stop = useStopTimer();
   const update = useUpdateEntry();
@@ -97,15 +95,9 @@ function Bar({ running }: { running: Entry | null }) {
     }
   }
 
-  const usable = (categories.data ?? []).filter((c) => !c.archived || c.id === categoryId);
   return (
     <>
-      <form
-        className={s.bar}
-        data-running={running !== null || undefined}
-        data-testid="timer-bar"
-        onSubmit={submit}
-      >
+      <div className={s.bar} data-running={running !== null || undefined} data-testid="timer-bar">
         <input
           className={s.title}
           value={title}
@@ -117,26 +109,17 @@ function Bar({ running }: { running: Entry | null }) {
           }}
           onBlur={saveTitle}
           onKeyDown={(e) => {
-            // While running, Enter saves the name. It must not stop the timer.
-            if (e.key === 'Enter' && running) {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
+            if (e.key !== 'Enter') return;
+            // Enter starts the timer, and while one runs it only saves the name.
+            if (running) e.currentTarget.blur();
+            else submit(e);
           }}
         />
         <div className={s.chips}>
           <TaskPicker compact value={task} onChange={pickTask} />
           {task.kind === 'none' && (
             <div className={s.category}>
-              <Select
-                label="Category"
-                value={categoryId}
-                onChange={pickCategory}
-                options={[
-                  { value: '', label: 'No category' },
-                  ...usable.map((c) => ({ value: c.id, label: c.name })),
-                ]}
-              />
+              <CategorySelect value={categoryId} onChange={pickCategory} />
             </div>
           )}
         </div>
@@ -159,8 +142,9 @@ function Bar({ running }: { running: Entry | null }) {
             </button>
           )}
           <button
-            type="submit"
+            type="button"
             className={s.go}
+            onClick={submit}
             aria-label={running ? 'Stop timer' : 'Start timer'}
             title={running ? 'Stop timer' : 'Start timer'}
             disabled={pending}
@@ -172,7 +156,7 @@ function Bar({ running }: { running: Entry | null }) {
             )}
           </button>
         </div>
-      </form>
+      </div>
       <ErrorNote error={start.error ?? update.error ?? discard.error} />
       {form && (
         <EntryDialog

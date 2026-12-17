@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Plus, Tags } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { addDays, shortDate, todayIn, zonedInstant } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
@@ -7,7 +7,7 @@ import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Pills } from '../../../../shared/ui/Pills';
 import type { Entry } from '../api/chronicle-api';
-import { CategoriesDialog } from '../components/CategoriesDialog';
+import { CategoriesView } from '../components/CategoriesView';
 import { Timeline } from '../components/Timeline';
 import { TimerBar } from '../components/TimerBar';
 import { EntryDialog, type EntryDialogMode } from '../components/EntryDialog';
@@ -25,7 +25,7 @@ import {
 } from '../hooks/queries';
 import s from './chronicle.module.css';
 
-const views = ['day', 'week', 'list'] as const;
+const views = ['day', 'week', 'list', 'categories'] as const;
 type View = (typeof views)[number];
 
 const TOAST_MS = 9000;
@@ -38,7 +38,6 @@ export function ChroniclePage() {
   const [date, setDate] = useState(today);
   const [form, setForm] = useState<EntryDialogMode | null>(null);
   const [deleting, setDeleting] = useState<Entry | null>(null);
-  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; undoId: string | null } | null>(null);
 
   const categories = useCategories();
@@ -126,16 +125,6 @@ export function ChroniclePage() {
         </div>
         <div className={s.actions}>
           <Pills label="View" options={views} value={view} onChange={setView} />
-          <Button
-            icon
-            aria-label="Categories"
-            title="Categories"
-            onClick={() => {
-              setCategoriesOpen(true);
-            }}
-          >
-            <Tags size={17} />
-          </Button>
           <Button variant="primary" onClick={newEntry}>
             <Plus size={17} />
             Entry
@@ -149,7 +138,9 @@ export function ChroniclePage() {
         error={calendar.error ?? history.error ?? start.error ?? resolve.error ?? undo.error}
       />
 
-      {view !== 'list' ? (
+      {view === 'categories' ? (
+        <CategoriesView />
+      ) : view !== 'list' ? (
         <>
           <div className={s.dayBar}>
             <Button
@@ -233,13 +224,6 @@ export function ChroniclePage() {
           mode={form}
           onClose={() => {
             setForm(null);
-          }}
-        />
-      )}
-      {categoriesOpen && (
-        <CategoriesDialog
-          onClose={() => {
-            setCategoriesOpen(false);
           }}
         />
       )}

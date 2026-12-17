@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from './Button';
 import s from './ui.module.css';
 
@@ -16,13 +17,16 @@ export function Dialog({ title, onClose, children }: Props) {
     const el = ref.current;
     if (el && !el.open) el.showModal();
   }, []);
-  return (
+  // Rendered into <body>, so a dialog opened from inside another one's form isn't nested in it.
+  // React still bubbles events through the portal, so Esc is stopped here or it would close both.
+  return createPortal(
     <dialog
       ref={ref}
       className={s.dialog}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }}
       onClick={(e) => {
@@ -37,7 +41,8 @@ export function Dialog({ title, onClose, children }: Props) {
         </Button>
       </div>
       <div className={s.dialogBody}>{children}</div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 

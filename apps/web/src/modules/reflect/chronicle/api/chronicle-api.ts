@@ -16,7 +16,7 @@ export type Category = CategoryResponse;
 export type CategoryColor = Category['color'];
 export type Entry = EntryResponse;
 export type TaskOption = Pick<TaskResponse, 'id' | 'name' | 'goalName'>;
-export type GoalOption = Pick<GoalResponse, 'id' | 'name'>;
+export type GoalOption = Pick<GoalResponse, 'id' | 'name' | 'parentGoalId' | 'categoryId'>;
 export type {
   CreateCategoryRequest,
   CreateEntryRequest,
@@ -49,4 +49,6 @@ export interface ChronicleApi {
   listOpenTasks(): Promise<TaskOption[]>;
   /** Goals a new task can be created under. */
   listGoals(): Promise<GoalOption[]>;
+  /** Sets the category of a goal and everything below it. */
+  setGoalCategory(goalId: string, categoryId: string | null): Promise<void>;
 }
