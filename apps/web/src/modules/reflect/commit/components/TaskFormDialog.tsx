@@ -88,28 +88,28 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
           <Select
             label="Type"
             value={recurring ? 'recurring' : 'one_off'}
-            onChange={(e) => {
-              setRecurring(e.target.value === 'recurring');
+            onChange={(v) => {
+              setRecurring(v === 'recurring');
             }}
-          >
-            <option value="one_off">Once</option>
-            <option value="recurring">Repeats</option>
-          </Select>
+            options={[
+              { value: 'one_off', label: 'Once' },
+              { value: 'recurring', label: 'Repeats' },
+            ]}
+          />
         )}
         {recurring ? (
           <>
             <div className={s.row}>
-              <Select
+              <Select<RecurrenceType>
                 label="Repeats"
                 value={type}
-                onChange={(e) => {
-                  setType(e.target.value as RecurrenceType);
-                }}
-              >
-                <option value="daily">Every day</option>
-                <option value="weekly">On certain weekdays</option>
-                <option value="interval">Every few days</option>
-              </Select>
+                onChange={setType}
+                options={[
+                  { value: 'daily', label: 'Every day' },
+                  { value: 'weekly', label: 'On certain weekdays' },
+                  { value: 'interval', label: 'Every few days' },
+                ]}
+              />
               <TextField
                 label="Starting"
                 type="date"
@@ -165,17 +165,10 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
         {task && goals.data && (
           <Select
             label="Goal"
-            value={target}
-            onChange={(e) => {
-              setTarget(e.target.value);
-            }}
-          >
-            {goals.data.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </Select>
+            value={target ?? task.goalId}
+            onChange={setTarget}
+            options={goals.data.map((g) => ({ value: g.id, label: g.name }))}
+          />
         )}
         <WriteError
           error={task ? update.error : create.error}

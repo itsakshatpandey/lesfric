@@ -65,11 +65,14 @@ export function RegisterPage() {
           value={form.password}
           onChange={set('password')}
         />
-        <Select label="Timezone" value={form.timezone} onChange={set('timezone')}>
-          {zones.map((z) => (
-            <option key={z}>{z}</option>
-          ))}
-        </Select>
+        <Select
+          label="Timezone"
+          value={form.timezone}
+          onChange={(timezone) => {
+            setForm((f) => ({ ...f, timezone }));
+          }}
+          options={zones.map((z) => ({ value: z, label: z }))}
+        />
         <ErrorNote error={error} />
         <Button type="submit" variant="primary" disabled={busy}>
           {busy ? 'Creating…' : 'Create account'}
