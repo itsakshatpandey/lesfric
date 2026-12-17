@@ -21,6 +21,20 @@ pnpm dev                                  # web on http://localhost:5173, API on
 - Ready-made requests for the VS Code REST Client: [apps/api/api.http](apps/api/api.http)
 - Seeded users: `alice@dev.local` and `bob@dev.local`, password `password1234`
 
+## Android app
+
+The same app for Android, in [apps/android](apps/android) (Kotlin, Jetpack Compose). It talks to
+the same API, so keep `pnpm dev` running. With a phone connected over USB (USB debugging on):
+
+```sh
+adb reverse tcp:4000 tcp:4000
+cd apps/android
+JAVA_HOME=~/android-studio/jbr ./gradlew installDebug -PapiUrl=http://localhost:4000/api/v1
+```
+
+On an emulator, skip `adb reverse` and leave out `-PapiUrl`. Gradle needs JDK 17 or 21 (the one
+bundled with Android Studio works), and the Android SDK path in `apps/android/local.properties`.
+
 ## Scripts
 
 | Command                       | What it does                                     |
