@@ -1,5 +1,6 @@
 import { Play, Square } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation } from 'react-router';
 import { elapsed, entryLabel } from '../domain/entries';
 import { useNow, useStartTimer, useStopTimer, useTimer } from '../hooks/queries';
 import { EntryDialog, type EntryDialogMode } from './EntryDialog';
@@ -31,7 +32,9 @@ export function TimerWidget() {
     }
   }
 
-  if (timer.data === undefined) return null;
+  // The Chronicle page has the full timer bar.
+  const { pathname } = useLocation();
+  if (timer.data === undefined || pathname === '/chronicle') return null;
   return (
     <>
       {running ? (

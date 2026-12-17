@@ -156,3 +156,14 @@
   text-align: left;
   cursor: pointer;
 }
+.compact {
+  display: flex;
+  min-width: 0;
+}
+.compact > span:first-child {
+  display: none;
+}
+.compact > button {
+  width: 100%;
+  min-width: 0;
+}

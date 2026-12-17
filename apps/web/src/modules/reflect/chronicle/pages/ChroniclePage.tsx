@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Plus, Tags } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { addDays, todayIn, zonedInstant } from '../../../../shared/lib/dates';
+import { addDays, shortDate, todayIn, zonedInstant } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
@@ -8,10 +8,11 @@ import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Pills } from '../../../../shared/ui/Pills';
 import type { Entry } from '../api/chronicle-api';
 import { CategoriesDialog } from '../components/CategoriesDialog';
-import { DayTimeline } from '../components/DayTimeline';
+import { Timeline } from '../components/Timeline';
+import { TimerBar } from '../components/TimerBar';
 import { EntryDialog, type EntryDialogMode } from '../components/EntryDialog';
 import { History } from '../components/History';
-import { duration, entryLabel } from '../domain/entries';
+import { duration, entryLabel, timeWithin, weekStart } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useCategories,
@@ -24,7 +25,7 @@ import {
 } from '../hooks/queries';
 import s from './chronicle.module.css';
 
-const views = ['day', 'history'] as const;
+const views = ['day', 'week', 'list'] as const;
 type View = (typeof views)[number];
 
 const TOAST_MS = 9000;
@@ -41,7 +42,9 @@ export function ChroniclePage() {
   const [toast, setToast] = useState<{ text: string; undoId: string | null } | null>(null);
 
   const categories = useCategories();
-  const day = useEntries(date, date);
+  const monday = weekStart(date);
+  const dates = view === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(monday, i)) : [date];
+  const calendar = useEntries(dates[0] ?? date, dates.at(-1) ?? date);
   const history = useEntries(addDays(today, -29), today);
   const start = useStartTimer();
   const remove = useDeleteEntry();
@@ -58,14 +61,14 @@ export function ChroniclePage() {
     };
   }, [toast]);
 
-  const dayStart = zonedInstant(date, 0, timezone).getTime();
-  const dayEnd = zonedInstant(addDays(date, 1), 0, timezone).getTime();
-  const dayEntries = day.data ?? [];
-  const dayTotal = dayEntries.reduce((sum, e) => {
-    const from = Math.max(Date.parse(e.start), dayStart);
-    const to = Math.min(e.end ? Date.parse(e.end) : now, dayEnd);
-    return sum + Math.max(0, to - from);
-  }, 0);
+  const shown = calendar.data ?? [];
+  const total = dates.reduce(
+    (sum, d) => sum + shown.reduce((s2, e) => s2 + timeWithin(e, d, timezone, now), 0),
+    0,
+  );
+  const step = view === 'week' ? 7 : 1;
+  const unit = view === 'week' ? 'week' : 'day';
+  const atLatest = view === 'week' ? monday >= weekStart(today) : date >= today;
 
   function newEntry() {
     // The last half hour today; 9:00–10:00 on any other day.
@@ -140,49 +143,64 @@ export function ChroniclePage() {
         </div>
       </header>
 
-      <ErrorNote error={day.error ?? history.error ?? start.error ?? resolve.error ?? undo.error} />
+      <TimerBar />
 
-      {view === 'day' ? (
+      <ErrorNote
+        error={calendar.error ?? history.error ?? start.error ?? resolve.error ?? undo.error}
+      />
+
+      {view !== 'list' ? (
         <>
           <div className={s.dayBar}>
             <Button
               icon
-              aria-label="Previous day"
+              aria-label={`Previous ${unit}`}
               onClick={() => {
-                setDate(addDays(date, -1));
+                setDate(addDays(date, -step));
               }}
             >
               <ChevronLeft size={18} />
             </Button>
-            <div className={s.date}>
-              <DateField label="Day" required value={date} onChange={setDate} />
-            </div>
+            {view === 'week' ? (
+              <div className={s.week} data-testid="week-label">
+                {shortDate(monday, today)} – {shortDate(addDays(monday, 6), today)}
+              </div>
+            ) : (
+              <div className={s.date}>
+                <DateField label="Day" required value={date} onChange={setDate} />
+              </div>
+            )}
             <Button
               icon
-              aria-label="Next day"
-              disabled={date >= today}
+              aria-label={`Next ${unit}`}
+              disabled={atLatest}
               onClick={() => {
-                setDate(addDays(date, 1));
+                const next = addDays(date, step);
+                setDate(next > today ? today : next);
               }}
             >
               <ChevronRight size={18} />
             </Button>
             <div className={s.total}>
               <b className="mono" data-testid="day-total">
-                {duration(dayTotal)}
+                {duration(total)}
               </b>
               <span>tracked</span>
             </div>
           </div>
-          {dayEntries.some((e) => e.overlaps) && (
+          {shown.some((e) => e.overlaps) && (
             <p className={s.hint}>
-              Some entries cover the same time. Open History and choose “Keep this one” to fix that.
+              Some entries cover the same time. Open List and choose “Keep this one” to fix that.
             </p>
           )}
-          <DayTimeline
-            date={date}
+          <Timeline
+            dates={dates}
+            onPickDay={(d) => {
+              setDate(d);
+              setView('day');
+            }}
             today={today}
-            entries={dayEntries}
+            entries={shown}
             categories={categories.data ?? []}
             now={now}
             onCreate={(from, to) => {
