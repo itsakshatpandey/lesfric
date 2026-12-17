@@ -80,8 +80,24 @@ import dev.lesfric.feature.reflect.chronicle.domain.startMs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import androidx.compose.material.icons.rounded.PlayArrow
 import java.time.Instant
 import java.time.ZoneId
+
+/** The same thing again: same task if it is still open, otherwise same name and category. */
+private fun continuing(entry: Entry) = buildJsonObject {
+    val task = entry.task
+    if (task != null && task.status != "completed" && task.status != "cancelled") {
+        put("title", JsonPrimitive(entry.title))
+        put("taskId", task.id)
+    } else {
+        put("title", entry.label())
+        put("categoryId", JsonPrimitive(if (task == null) entry.categoryId else null))
+    }
+}
 
 private class Toast(val text: String, val undoId: String?)
 
@@ -102,11 +118,11 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
     var view by rememberSaveable { mutableStateOf("day") }
     var date by rememberSaveable { mutableStateOf(today) }
     var sheet by remember { mutableStateOf<EntryMode?>(null) }
-    var categoriesOpen by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf<Toast?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
+    val weekScroll = rememberScrollState()
     val categories = load(repo, "categories") { repo.categories() }.data.orEmpty()
 
     Box(Modifier.fillMaxSize()) {
@@ -119,12 +135,22 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
                     sheet = EntryMode.Create(end.minusSeconds(3600), end)
                 }, variant = Variant.Primary)
             }
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tabs(listOf("day", "history"), view, { view = it }, Modifier.weight(1f))
-                LButton("Categories", { categoriesOpen = true }, variant = Variant.Ghost)
-            }
+            Tabs(listOf("day", "week", "list", "categories"), view, { view = it }, Modifier.padding(start = 20.dp, top = 10.dp))
             error?.let { ErrorNote(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
-            if (view == "day") {
+            if (view == "categories") {
+                CategoriesView(repo)
+            } else if (view == "week") {
+                WeekView(
+                    repo, zone, date, today, now, categories, weekScroll,
+                    onDate = { date = it },
+                    onPickDay = {
+                        date = it
+                        view = "day"
+                    },
+                    onCreate = { start -> sheet = EntryMode.Create(start, start.plusSeconds(3600)) },
+                    onOpen = { sheet = EntryMode.Edit(it) },
+                )
+            } else if (view == "day") {
                 DayView(
                     repo, zone, date, today, now, categories, scroll,
                     onDate = { date = it },
@@ -132,7 +158,18 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
                     onOpen = { sheet = EntryMode.Edit(it) },
                 )
             } else {
-                HistoryView(repo, zone, today, now, categories) { sheet = EntryMode.Edit(it) }
+                ListView(repo, zone, today, now, categories, onOpen = { sheet = EntryMode.Edit(it) }, onContinue = { entry ->
+                    scope.launch {
+                        try {
+                            error = null
+                            repo.startTimer(continuing(entry))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = describe(e)
+                        }
+                    }
+                })
             }
         }
         AnimatedVisibility(
@@ -174,7 +211,6 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
     sheet?.let { mode ->
         EntrySheet(repo, zone, mode, { sheet = null }, onResolved = { toast = Toast(it.describe(), it.undoId) })
     }
-    if (categoriesOpen) CategoriesSheet(repo) { categoriesOpen = false }
 }
 
 private val hourHeight = 64.dp
@@ -292,13 +328,14 @@ private fun DayView(
 }
 
 @Composable
-private fun HistoryView(
+private fun ListView(
     repo: ChronicleRepository,
     zone: ZoneId,
     today: String,
     now: Long,
     categories: List<Category>,
     onOpen: (Entry) -> Unit,
+    onContinue: (Entry) -> Unit,
 ) {
     var days by rememberSaveable { mutableStateOf(30) }
     val from = Dates.addDays(today, -(days - 1L))
@@ -330,7 +367,7 @@ private fun HistoryView(
             }
             items(entries, key = { it.id }) { entry ->
                 Row(
-                    Modifier.fillMaxWidth().card().clickable { onOpen(entry) }.padding(horizontal = 18.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().card().clickable { onOpen(entry) }.padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -346,6 +383,7 @@ private fun HistoryView(
                         )
                     }
                     Text(duration(entry.endMs(now) - entry.startMs()), style = Type.mono.copy(color = Tokens.text))
+                    if (entry.end != null) IconTap(Icons.Rounded.PlayArrow, "Continue ${entry.label()}", { onContinue(entry) })
                 }
             }
         }

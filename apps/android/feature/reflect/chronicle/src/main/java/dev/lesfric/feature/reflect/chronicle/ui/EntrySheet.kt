@@ -99,6 +99,7 @@ internal fun EntrySheet(
         mutableStateOf<TaskChoice>(entry?.task?.let { TaskChoice.Existing(it.id, it.name) } ?: TaskChoice.None)
     }
     var categoryId by remember { mutableStateOf(if (entry?.task == null) entry?.categoryId ?: "" else "") }
+    var creatingCategory by remember { mutableStateOf(false) }
     var complete by remember { mutableStateOf(false) }
     var startDate by remember { mutableStateOf(dateOf(initialStart, zone)) }
     var startTime by remember { mutableStateOf(clock(minutesOf(initialStart, zone))) }
@@ -204,8 +205,10 @@ internal fun EntrySheet(
         if (task == TaskChoice.None) {
             val categories = load(repo, Unit) { repo.categories() }.data.orEmpty()
                 .filter { !it.archived || it.id == categoryId }
-            val options = listOf("" to "No category") + categories.map { it.id to it.name }
-            if (options.any { it.first == categoryId }) Choice("Category", options, categoryId) { categoryId = it }
+            val options = listOf("" to "No category") + categories.map { it.id to it.name } + ("new" to "+  New category")
+            if (options.any { it.first == categoryId }) {
+                Choice("Category", options, categoryId) { if (it == "new") creatingCategory = true else categoryId = it }
+            }
         }
         if (hasStart) {
             DateField("Starts", startDate) { if (it != null) startDate = it }
@@ -238,6 +241,7 @@ internal fun EntrySheet(
                 }
             }
         }
+        if (creatingCategory) CategorySheet(repo, null, onSaved = { categoryId = it.id }) { creatingCategory = false }
         ErrorNote(error)
         val valid = !busy && (task as? TaskChoice.New)?.name?.isBlank() != true
         SheetActions(
