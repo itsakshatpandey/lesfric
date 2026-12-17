@@ -25,11 +25,15 @@ export function Dialog({ title, onClose, children }: Props) {
         e.preventDefault();
         onClose();
       }}
+      onClick={(e) => {
+        // A click on the backdrop lands on the dialog element itself.
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className={s.dialogHead}>
         <h2 className={s.dialogTitle}>{title}</h2>
-        <Button variant="ghost" icon onClick={onClose} aria-label="Close">
-          <X size={16} />
+        <Button icon onClick={onClose} aria-label="Close">
+          <X size={18} />
         </Button>
       </div>
       <div className={s.dialogBody}>{children}</div>

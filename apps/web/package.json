@@ -10,8 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "5.3.1",
-    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@lesfric/contracts": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "d3-hierarchy": "3.1.3",

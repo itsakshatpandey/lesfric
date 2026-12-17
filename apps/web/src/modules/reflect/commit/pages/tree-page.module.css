@@ -5,32 +5,45 @@
 .head {
   position: absolute;
   z-index: 3;
-  left: 16px;
+  left: 22px;
   top: 14px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  max-width: calc(100% - 32px);
-  padding: 7px 14px 7px 8px;
+  gap: 14px;
+  max-width: calc(100% - 44px);
+  padding: 6px 22px 6px 6px;
   background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow);
+  animation: rise 500ms var(--ease) both;
 }
 .back {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  color: var(--text-2);
-  transition: color var(--fast);
+  width: 42px;
+  height: 42px;
+  flex: none;
+  background: var(--raised);
+  border-radius: 50%;
+  transition:
+    transform 320ms var(--spring),
+    background 160ms ease-out,
+    color 160ms ease-out;
 }
 .back:hover {
-  color: var(--signal);
+  background: var(--ink);
+  color: var(--on-ink);
+  transform: translateX(-3px);
+}
+.head :global(.label) {
+  font-size: 12.5px;
+  color: var(--text-3);
 }
 .title {
   min-width: 0;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -38,9 +51,13 @@
 .hint {
   position: absolute;
   z-index: 3;
-  left: 16px;
-  bottom: 18px;
+  left: 22px;
+  bottom: 24px;
+  padding: 9px 16px;
+  background: rgb(255 255 255 / 0.7);
+  border-radius: var(--pill);
   pointer-events: none;
+  font-size: 13px;
 }
 .state {
   padding: 48px;

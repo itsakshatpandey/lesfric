@@ -1,25 +1,39 @@
-@import '@fontsource-variable/archivo/wdth.css';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource-variable/plus-jakarta-sans';
 
 :root {
-  --bg: #0a0b0a;
-  --surface: #111311;
-  --raised: #171a17;
-  --line: #262a25;
-  --line-strong: #383e36;
-  --text: #ecede6;
-  --text-2: #9a9e93;
-  --text-3: #6c7167;
-  --signal: #c8f542;
-  --on-signal: #0a0b0a;
-  --danger: #ff5a36;
-  --warn: #e8a838;
-  --radius: 3px;
-  --font-ui: 'Archivo Variable', sans-serif;
-  --font-mono: 'IBM Plex Mono', monospace;
-  --fast: 160ms ease-out;
-  color-scheme: dark;
+  /* Surfaces: white cards floating over a soft peach-to-lilac wash. */
+  --bg: #f1ecee;
+  --surface: #ffffff;
+  --raised: #f7f3f5;
+  --ink: #161616;
+  --on-ink: #ffffff;
+  --ink-2: #2a2a2c;
+  --line: rgb(22 22 22 / 0.07);
+  --line-strong: rgb(22 22 22 / 0.14);
+  --text: #161616;
+  --text-2: #69646d;
+  --text-3: #a09aa5;
+  /* Lime, as a fill. On white, strokes and dots use --signal-strong. */
+  --signal: #cfe38a;
+  --signal-strong: #9cc23c;
+  --on-signal: #161616;
+  --danger: #e5484d;
+  --danger-soft: #fde8e8;
+  --warn: #e8913a;
+  --warn-soft: #fdebd6;
+  --good-soft: #e6f2c4;
+  --radius: 18px;
+  --radius-lg: 28px;
+  --pill: 999px;
+  --shadow: 0 1px 2px rgb(60 30 60 / 0.04), 0 8px 24px -10px rgb(60 30 60 / 0.14);
+  --shadow-lift: 0 2px 6px rgb(60 30 60 / 0.06), 0 22px 44px -14px rgb(60 30 60 / 0.26);
+  --font-ui: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --font-mono: var(--font-ui);
+  --fast: 180ms ease-out;
+  /* Overshoots a little, then settles: used for anything that moves into place. */
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
 }
 
 *,
@@ -36,10 +50,16 @@ body,
 }
 
 body {
-  background: var(--bg);
+  background:
+    radial-gradient(1100px 620px at 8% -12%, #f7d8c9 0%, transparent 62%),
+    radial-gradient(1000px 640px at 100% -6%, #e3cbf4 0%, transparent 60%),
+    radial-gradient(1100px 760px at 70% 115%, #ead0ee 0%, transparent 62%),
+    radial-gradient(900px 600px at 0% 100%, #f5dfd3 0%, transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 14.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -58,7 +78,7 @@ a {
 }
 
 :focus-visible {
-  outline: 1px solid var(--signal);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -68,16 +88,38 @@ a {
 }
 
 .label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
 }
 
 .mono {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Things that appear: they rise into place one after another (set --i for the order). */
+.rise {
+  animation: rise 520ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -86,5 +128,6 @@ a {
   *::after {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
   }
 }
