@@ -59,7 +59,6 @@ import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.Label
-import dev.lesfric.core.ui.Tabs
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
@@ -115,6 +114,7 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val now = rememberNow(30_000)
     val today = dateOf(Instant.ofEpochMilli(now), zone)
+    var section by rememberSaveable { mutableStateOf("tracker") }
     var view by rememberSaveable { mutableStateOf("day") }
     var date by rememberSaveable { mutableStateOf(today) }
     var sheet by remember { mutableStateOf<EntryMode?>(null) }
@@ -129,16 +129,21 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Chronicle", style = Type.title, modifier = Modifier.weight(1f))
-                LButton("+  Entry", {
+                if (section == "tracker") LButton("+  Entry", {
                     // The last hour when looking at today, a morning hour on any other day.
                     val end = if (date == today) Instant.ofEpochMilli(now) else dayStart(date, zone).plusSeconds(10 * 3600)
                     sheet = EntryMode.Create(end.minusSeconds(3600), end)
                 }, variant = Variant.Primary)
             }
-            Tabs(listOf("day", "week", "list", "categories"), view, { view = it }, Modifier.padding(start = 20.dp, top = 10.dp))
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Segmented(listOf("tracker", "statistics", "categories"), section, { section = it })
+                if (section == "tracker") Segmented(listOf("day", "week", "list"), view, { view = it })
+            }
             error?.let { ErrorNote(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
-            if (view == "categories") {
-                CategoriesView(repo)
+            if (section == "statistics") {
+                StatsView(repo, zone, today, now)
+            } else if (section == "categories") {
+                CategoriesView(repo, zone, today, now)
             } else if (view == "week") {
                 WeekView(
                     repo, zone, date, today, now, categories, weekScroll,

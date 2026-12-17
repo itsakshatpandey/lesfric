@@ -1,6 +1,10 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.time.ZoneId
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,8 +55,22 @@ import kotlinx.serialization.json.put
 
 /** Every category with the goals linked to it. */
 @Composable
-internal fun CategoriesView(repo: ChronicleRepository) {
+internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: String, now: Long) {
     val categories = load(repo, "categories") { repo.categories() }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    val opened = categories.data?.firstOrNull { it.id == openId }
+    if (opened != null) {
+        BackHandler { openId = null }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTap(Icons.AutoMirrored.Rounded.ArrowBack, "Back to categories", { openId = null })
+                Box(Modifier.padding(start = 10.dp).size(22.dp).background(categoryColors[opened.color] ?: noCategory, CircleShape))
+                Text(opened.name, style = Type.heading, modifier = Modifier.padding(start = 10.dp))
+            }
+            StatsView(repo, zone, today, now, opened.id)
+        }
+        return
+    }
     val goals = load(repo, "goals") { repo.goals() }
     /** Open sheet: `Result(null)` creates a category, `Result(c)` edits c. */
     var sheet by remember { mutableStateOf<Editing?>(null) }
@@ -97,6 +115,7 @@ internal fun CategoriesView(repo: ChronicleRepository) {
                     Text(category.name + if (category.archived) "  · archived" else "", style = Type.heading, modifier = Modifier.weight(1f))
                     IconTap(Icons.Rounded.Edit, "Edit ${category.name}", { sheet = Editing(category) })
                 }
+                LButton("See statistics", { openId = category.id }, Modifier.fillMaxWidth().semantics { contentDescription = "Statistics for ${category.name}" }, variant = Variant.Ghost)
                 val linked = free.filter { it.categoryId == category.id }
                 if (linked.isEmpty()) Text("No goals linked yet.", style = Type.bodySmall)
                 linked.forEach { goal ->
