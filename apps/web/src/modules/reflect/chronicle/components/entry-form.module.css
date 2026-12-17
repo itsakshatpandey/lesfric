@@ -167,3 +167,30 @@
   width: 100%;
   min-width: 0;
 }
+.prev {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: 38px;
+  padding: 0 16px;
+  background: var(--raised);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--pill);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--fast),
+    color var(--fast),
+    transform 300ms var(--spring);
+}
+.prev:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.prev:active {
+  transform: scale(0.94);
+}
