@@ -1,7 +1,6 @@
 import type { Goal } from './types.js';
 
-// Not used yet. These are the category rules from ADR-019, ready for when Chronicle
-// introduces categories: a goal's category is shared by its whole subtree.
+// The category rules from ADR-019: a goal's category is shared by its whole subtree.
 
 /** A category can only be set on a goal if no ancestor already has one. */
 export function canSetCategory(ancestors: readonly Pick<Goal, 'categoryId'>[]): boolean {

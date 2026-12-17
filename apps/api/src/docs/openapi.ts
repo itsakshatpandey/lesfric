@@ -20,8 +20,104 @@ const T = '/reflect/commit/tasks';
 const goal = c.GoalResponseSchema;
 const task = c.TaskResponseSchema;
 const conflict = c.DeadlineConflictQuerySchema;
+const H = '/reflect/chronicle';
+const entry = c.EntryResponseSchema;
+const category = c.CategoryResponseSchema;
+const tag = 'Chronicle';
+
+const chronicle: Route[] = [
+  {
+    method: 'get',
+    path: `${H}/categories`,
+    tag,
+    summary: 'List categories',
+    status: 200,
+    response: z.array(category),
+  },
+  {
+    method: 'post',
+    path: `${H}/categories`,
+    tag,
+    summary: 'Create a category',
+    body: c.CreateCategoryRequestSchema,
+    status: 201,
+    response: category,
+  },
+  {
+    method: 'patch',
+    path: `${H}/categories/{id}`,
+    tag,
+    summary: 'Rename, recolour or archive a category',
+    body: c.PatchCategoryRequestSchema,
+    status: 200,
+    response: category,
+  },
+  {
+    method: 'delete',
+    path: `${H}/categories/{id}`,
+    tag,
+    summary: 'Delete a category',
+    status: 204,
+  },
+  {
+    method: 'get',
+    path: `${H}/entries`,
+    tag,
+    summary: 'Entries overlapping a range of local dates',
+    query: c.EntryListQuerySchema,
+    status: 200,
+    response: z.array(entry),
+  },
+  {
+    method: 'post',
+    path: `${H}/entries`,
+    tag,
+    summary: 'Log a time entry',
+    body: c.CreateEntryRequestSchema,
+    status: 201,
+    response: entry,
+  },
+  {
+    method: 'patch',
+    path: `${H}/entries/{id}`,
+    tag,
+    summary: 'Edit a time entry',
+    body: c.PatchEntryRequestSchema,
+    status: 200,
+    response: entry,
+  },
+  { method: 'delete', path: `${H}/entries/{id}`, tag, summary: 'Delete a time entry', status: 204 },
+  {
+    method: 'get',
+    path: `${H}/timer`,
+    tag,
+    summary: 'The running timer, if any',
+    status: 200,
+    response: c.TimerResponseSchema,
+  },
+  {
+    method: 'post',
+    path: `${H}/timer`,
+    tag,
+    summary: 'Start a timer (stops the running one)',
+    body: c.StartTimerRequestSchema,
+    status: 201,
+    response: entry,
+  },
+  {
+    method: 'post',
+    path: `${H}/timer/stop`,
+    tag,
+    summary: 'Stop the running timer',
+    body: c.StopTimerRequestSchema,
+    status: 200,
+    response: entry,
+  },
+  { method: 'delete', path: `${H}/timer`, tag, summary: 'Discard the running timer', status: 204 },
+];
 
 const routes: Route[] = [
+  ...chronicle,
   {
     method: 'get',
     path: '/health',

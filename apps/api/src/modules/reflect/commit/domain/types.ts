@@ -12,7 +12,7 @@ export interface Goal {
   priority: number;
   isRoot: boolean;
   parentGoalId: string | null;
-  /** Reserved for Chronicle. Always null for now. */
+  /** A Chronicle category. If any ancestor has one, this is the same one. */
   categoryId: string | null;
   deadline: DateString | null;
   status: GoalStatus;

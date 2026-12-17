@@ -1,0 +1,153 @@
+import type { Tx } from '../../../../shared/db/unit-of-work.js';
+import { ConflictError, NotFoundError } from '../../../../shared/errors/app-error.js';
+import type { RequestContext } from '../../../../shared/http/request-context.js';
+import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
+import { toDateStringInZone } from '../../../../shared/time/dates.js';
+import type { CommitApi, GoalScope, TaskInfo } from '../commit.api.js';
+import { initialTaskStatus } from '../domain/status.js';
+import type { GoalRepository } from '../repositories/goal.repository.js';
+import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
+import type { TaskRepository } from '../repositories/task.repository.js';
+import type { ActivityService } from './activity.service.js';
+
+/** Implements what Commit offers to other modules. */
+export class PublicApiService implements CommitApi {
+  constructor(
+    private readonly goals: GoalRepository,
+    private readonly tasks: TaskRepository,
+    private readonly completions: TaskCompletionRepository,
+    private readonly activity: ActivityService,
+    private readonly ids: IdGenerator,
+  ) {}
+
+  recordActivity(ctx: RequestContext, taskId: string, at: Date, tx: Tx): Promise<void> {
+    return this.activity.recordForTask(ctx, taskId, at, tx);
+  }
+
+  async completeTask(
+    ctx: RequestContext,
+    taskId: string,
+    { at, note }: { at: Date; note: string | null },
+    tx: Tx,
+  ): Promise<void> {
+    const task = await this.tasks.findById(ctx.userId, taskId, tx);
+    if (!task) throw new NotFoundError('Task', taskId);
+    if (task.status === 'cancelled') {
+      throw new ConflictError('TASK_CANCELLED', 'This task is cancelled');
+    }
+    if (task.kind === 'one_off') {
+      if (task.status === 'completed') return;
+      await this.tasks.update(ctx.userId, taskId, { status: 'completed', completedAt: at }, tx);
+    } else {
+      const date = toDateStringInZone(at, ctx.timezone);
+      if (task.startsOn && date < task.startsOn) {
+        throw new ConflictError('DATE_BEFORE_START', 'That day is before the task starts');
+      }
+      // Checked first: a duplicate-key error would abort the whole transaction.
+      if ((await this.completions.existsOn(ctx.userId, [taskId], date, tx)).has(taskId)) return;
+      await this.completions.create(
+        { id: this.ids.next(), userId: ctx.userId, taskId, date, note },
+        tx,
+      );
+      const { count, lastDate } = await this.completions.stats(ctx.userId, taskId, tx);
+      await this.tasks.setCompletionCache(
+        ctx.userId,
+        taskId,
+        { completionCount: count, lastCompletedOn: lastDate },
+        tx,
+      );
+    }
+    await this.activity.recordForTask(ctx, taskId, at, tx);
+  }
+
+  async createTask(
+    ctx: RequestContext,
+    { name, goalId }: { name: string; goalId: string },
+    tx: Tx,
+  ): Promise<string> {
+    if (!(await this.goals.findById(ctx.userId, goalId, tx)))
+      throw new NotFoundError('Goal', goalId);
+    const task = await this.tasks.create(
+      {
+        id: this.ids.next(),
+        userId: ctx.userId,
+        goalId,
+        name,
+        description: null,
+        kind: 'one_off',
+        status: initialTaskStatus('one_off'),
+        completedAt: null,
+        recurrence: null,
+        startsOn: null,
+        completionCount: 0,
+        lastCompletedOn: null,
+        priority: ((await this.tasks.maxPriority(ctx.userId, goalId, tx)) ?? -1) + 1,
+        deadline: null,
+      },
+      tx,
+    );
+    return task.id;
+  }
+
+  async describeTasks(
+    ctx: RequestContext,
+    taskIds: readonly string[],
+    tx?: Tx,
+  ): Promise<Map<string, TaskInfo>> {
+    const out = new Map<string, TaskInfo>();
+    if (taskIds.length === 0) return out;
+    const tasks = await this.tasks.findByIds(ctx.userId, [...new Set(taskIds)], tx);
+    const goals = await this.goals.findByIds(
+      ctx.userId,
+      [...new Set(tasks.map((t) => t.goalId))],
+      tx,
+    );
+    const byId = new Map(goals.map((g) => [g.id, g]));
+    for (const task of tasks) {
+      const goal = byId.get(task.goalId);
+      out.set(task.id, {
+        id: task.id,
+        name: task.name,
+        kind: task.kind,
+        status: task.status,
+        goalId: task.goalId,
+        goalName: goal?.name ?? '',
+        categoryId: goal?.categoryId ?? null,
+      });
+    }
+    return out;
+  }
+
+  async goalScope(ctx: RequestContext, goalId: string): Promise<GoalScope> {
+    const subtree = await this.goals.getSubtree(ctx.userId, goalId);
+    if (!subtree.some((g) => g.id === goalId)) throw new NotFoundError('Goal', goalId);
+    const tasks = await this.tasks.listByGoals(
+      ctx.userId,
+      subtree.map((g) => g.id),
+    );
+    const parentOf = new Map(subtree.map((g) => [g.id, g.parentGoalId]));
+    /** The direct sub-goal of `goalId` that contains `id`. */
+    const branchOf = (id: string): string => {
+      let current = id;
+      for (let parent = parentOf.get(current); parent && parent !== goalId;) {
+        current = parent;
+        parent = parentOf.get(current);
+      }
+      return current;
+    };
+    const children = subtree
+      .filter((g) => g.parentGoalId === goalId)
+      .map((g) => ({ id: g.id, name: g.name, taskIds: [] as string[] }));
+    const byId = new Map(children.map((c) => [c.id, c]));
+    const direct: GoalScope['tasks'] = [];
+    for (const task of tasks) {
+      if (task.goalId === goalId) direct.push({ id: task.id, name: task.name });
+      else byId.get(branchOf(task.goalId))?.taskIds.push(task.id);
+    }
+    return { children, tasks: direct };
+  }
+
+  clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {
+    return this.goals.clearCategory(userId, categoryId, tx);
+  }
+}
