@@ -135,24 +135,6 @@
   align-items: center;
   gap: 2px;
 }
-.treeLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  font-size: 12.5px;
-  color: var(--text-2);
-  transition:
-    color var(--fast),
-    border-color var(--fast);
-}
-.treeLink:hover {
-  color: var(--signal);
-  border-color: var(--signal);
-}
 .empty {
   display: flex;
   flex-direction: column;
