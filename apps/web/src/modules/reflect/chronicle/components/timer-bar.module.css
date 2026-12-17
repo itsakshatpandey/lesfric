@@ -145,3 +145,28 @@
     text-align: left;
   }
 }
+.prev {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: 38px;
+  padding: 0 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 0;
+  border-radius: var(--pill);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  animation: rise 420ms var(--ease) both;
+  transition:
+    background var(--fast),
+    color var(--fast);
+}
+.prev:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+}

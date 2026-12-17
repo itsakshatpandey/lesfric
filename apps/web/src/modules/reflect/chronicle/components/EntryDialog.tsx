@@ -83,7 +83,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const [prevEnd, setPrevEnd] = useState<string | null>(null);
   const sameDay = useEntries(startDate, startDate);
   const lastEnd =
-    mode.kind === 'create'
+    mode.kind === 'create' || (mode.kind === 'edit' && running)
       ? (sameDay.data ?? [])
           .flatMap((e) =>
             e.end && zonedParts(new Date(e.end), timezone).date === startDate ? [e.end] : [],
@@ -96,6 +96,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     setPrevEnd(end);
     setStartTime(clock(from.minutes));
     setTimeError(null);
+    if (running) return;
     // An end that is now before the start moves along with it.
     const currentEnd = instant(endDate, endTime, null);
     if (!currentEnd || currentEnd.getTime() <= Date.parse(end)) {
@@ -132,7 +133,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     return zonedInstant(date, minutes, timezone);
   }
 
-  const startAt = instant(startDate, startTime, entry?.start ?? prevEnd);
+  const startAt = instant(startDate, startTime, prevEnd ?? entry?.start);
   const endAt = instant(endDate, endTime, entry?.end);
   const length =
     startAt && endAt && hasEnd

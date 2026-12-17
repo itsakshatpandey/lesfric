@@ -129,7 +129,7 @@ internal fun EntrySheet(
         return instantAt(date, minutes, zone)
     }
 
-    val startAt = instant(startDate, startTime, entry?.start ?: prevEnd)
+    val startAt = instant(startDate, startTime, prevEnd ?: entry?.start)
     val endAt = instant(endDate, endTime, entry?.end)
 
     fun run(block: suspend () -> Unit) {
@@ -216,7 +216,7 @@ internal fun EntrySheet(
             DateField("Starts", startDate) { if (it != null) startDate = it }
             LTextField("Start time", startTime, { startTime = it }, placeholder = "09:00")
         }
-        if (mode is EntryMode.Create) {
+        if (mode is EntryMode.Create || (mode is EntryMode.Edit && running)) {
             val lastEnd = load(repo, startDate) { repo.entries(startDate, startDate) }.data.orEmpty()
                 .mapNotNull { e -> e.end?.let(Instant::parse) }
                 .filter { dateOf(it, zone) == startDate }
@@ -227,7 +227,7 @@ internal fun EntrySheet(
                     startTime = clock(minutesOf(lastEnd, zone))
                     error = null
                     // An end that is now before the start moves along with it.
-                    if (endAt == null || endAt <= lastEnd) {
+                    if (!running && (endAt == null || endAt <= lastEnd)) {
                         val to = minOf(lastEnd.plusSeconds(1800), Instant.now())
                         endDate = dateOf(to, zone)
                         endTime = clock(minutesOf(to, zone))
