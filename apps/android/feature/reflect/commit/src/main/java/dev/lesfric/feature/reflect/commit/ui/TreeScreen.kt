@@ -119,7 +119,7 @@ internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, 
         }
         val root = tree.data
         if (root != null) {
-            Canvas(root, collapsed, onOpen = { onOpenGoal(it.id) }, onActions = { sheet = TreeSheet.Actions(it) }, onMove = { node, parent -> move(node.id, parent.id) })
+            TreeCanvas(root, collapsed, onOpen = { onOpenGoal(it.id) }, onActions = { sheet = TreeSheet.Actions(it) }, onMove = { node, parent -> move(node.id, parent.id) })
         } else if (tree.error != null) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ErrorNote(tree.error)
@@ -164,12 +164,13 @@ internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, 
 }
 
 @Composable
-private fun Canvas(
+internal fun TreeCanvas(
     root: GoalTree,
     collapsed: Set<String>,
     onOpen: (GoalTree) -> Unit,
-    onActions: (GoalTree) -> Unit,
-    onMove: (GoalTree, GoalTree) -> Unit,
+    onActions: ((GoalTree) -> Unit)?,
+    onMove: ((GoalTree, GoalTree) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val w = with(density) { NodeW.toPx() }
@@ -225,13 +226,16 @@ private fun Canvas(
     }
     val target = drag?.let(::targetOf)
 
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val viewW = constraints.maxWidth.toFloat()
         var scale by remember { mutableFloatStateOf(0f) }
         var pan by remember { mutableStateOf(Offset.Zero) }
         val top = with(density) { 28.dp.toPx() }
         fun fit() {
-            scale = minOf(1f, viewW / (layout.width + top)).coerceAtLeast(0.4f)
+            scale = minOf(1f, viewW / (layout.width + top))
+            // The preview on the goal page can't be panned, so all of it has to fit.
+            if (onMove == null) scale = minOf(scale, constraints.maxHeight / (layout.height + 2 * top))
+            scale = scale.coerceAtLeast(if (onMove == null) 0.15f else 0.4f)
             val rootX = layout.positions.getValue(root.id).x + w / 2
             val x = if (layout.width * scale <= viewW) (viewW - layout.width * scale) / 2 else viewW / 2 - rootX * scale
             pan = Offset(x, top)
@@ -242,6 +246,7 @@ private fun Canvas(
             Modifier.fillMaxSize()
                 .dotGrid(with(density) { 26.dp.toPx() } * scale, pan)
                 .pointerInput(Unit) {
+                    if (onMove == null) return@pointerInput // let the page scroll
                     detectTransformGestures { centroid, panChange, zoom, _ ->
                         val next = (scale * zoom).coerceIn(0.3f, 2f)
                         pan = centroid + panChange - (centroid - pan) * (next / scale)
@@ -292,12 +297,12 @@ private fun Canvas(
                     hidden = if (n.id in collapsed) summarise(n).subgoals else 0,
                     dragging = drag?.node?.id == n.id,
                     targeted = target?.id == n.id,
-                    onActions = { onActions(n) },
+                    onActions = onActions?.let { { it(n) } },
                     modifier = Modifier
                         .offset { positionOf(n.id).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                         .size(NodeW, NodeH)
                         .pointerInput(n.id) {
-                            if (n.id == root.id) return@pointerInput
+                            if (n.id == root.id || onMove == null) return@pointerInput
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { at ->
                                     val p = currentLayout.positions.getValue(n.id)
@@ -309,7 +314,7 @@ private fun Canvas(
                                     drag = drag?.let { Drag(it.node, it.pointer + amount) }
                                 },
                                 onDragEnd = {
-                                    drag?.let { d -> targetOf(d)?.let { onMove(d.node, it) } }
+                                    drag?.let { d -> targetOf(d)?.let { onMove?.invoke(d.node, it) } }
                                     drag = null
                                 },
                                 onDragCancel = { drag = null },
@@ -330,6 +335,7 @@ private fun Canvas(
                 ) { Text(d.node.name, style = Type.bodySmall.copy(color = Tokens.text), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
+        if (onMove == null) return@BoxWithConstraints
         LButton("Fit", ::fit, Modifier.align(Alignment.BottomEnd).padding(16.dp))
         Label(
             if (drag != null) (target?.let { "Release to move under ${it.name}" } ?: "Drop onto another goal") else "Hold and drag to move a goal",
@@ -347,7 +353,7 @@ private fun NodeCard(
     hidden: Int,
     dragging: Boolean,
     targeted: Boolean,
-    onActions: () -> Unit,
+    onActions: (() -> Unit)?,
     modifier: Modifier,
 ) {
     val border = when {
@@ -369,6 +375,6 @@ private fun NodeCard(
                 Text(detail, style = Type.label.copy(color = Tokens.text2), maxLines = 1)
             }
         }
-        IconTap("⋯", "Actions for ${node.name}", onActions)
+        if (onActions != null) IconTap("⋯", "Actions for ${node.name}", onActions)
     }
 }
