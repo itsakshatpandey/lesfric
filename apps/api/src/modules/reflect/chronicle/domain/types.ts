@@ -13,6 +13,8 @@ export interface Category {
 
 export type NewCategory = Omit<Category, 'createdAt' | 'updatedAt'>;
 
+export type Medium = 'in_person' | 'call' | 'video_call' | 'text' | 'other';
+
 export type EntrySource = 'manual' | 'timer' | 'toggl' | 'auto';
 export type ReviewState = 'accepted' | 'proposed' | 'rejected';
 
@@ -27,8 +29,11 @@ export interface TimeEntry {
   taskId: string | null;
   /** Only meaningful while `taskId` is null: an entry on a task has its goal's category. */
   categoryId: string | null;
-  /** Reserved for Connect. */
-  personIds: string[] | null;
+  /** An entry with people on it is also an interaction with them. */
+  personIds: string[];
+  medium: Medium | null;
+  topic: string | null;
+  reason: string | null;
   source: EntrySource;
   /** Reserved for imports: the record's id in the system it came from. */
   externalId: string | null;

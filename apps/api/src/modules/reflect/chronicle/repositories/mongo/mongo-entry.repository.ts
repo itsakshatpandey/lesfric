@@ -17,7 +17,11 @@ function toEntry(doc: TimeEntryDoc): TimeEntry {
     end: doc.end,
     taskId: doc.taskId,
     categoryId: doc.categoryId,
-    personIds: doc.personIds ? [...doc.personIds] : null,
+    // Entries from before Connect have `null` or nothing in these.
+    personIds: [...((doc.personIds as string[] | null | undefined) ?? [])],
+    medium: doc.medium ?? null,
+    topic: doc.topic ?? null,
+    reason: doc.reason ?? null,
     source: doc.source,
     externalId: doc.externalId,
     reviewState: doc.reviewState,
@@ -85,6 +89,32 @@ export class MongoEntryRepository implements EntryRepository {
       .find({ userId, taskId: { $in: taskIds }, reviewState: 'accepted', ...overlapping(from, to) })
       .lean<TimeEntryDoc[]>();
     return docs.map(toEntry);
+  }
+
+  async listAccepted(
+    userId: string,
+    { from, to, withPerson }: { from?: Date; to?: Date; withPerson?: string | true },
+  ) {
+    const docs = await this.model
+      .find({
+        userId,
+        reviewState: 'accepted',
+        ...(from && overlapping(from, to ?? null)),
+        ...(withPerson === true
+          ? { 'personIds.0': { $exists: true } }
+          : withPerson && { personIds: withPerson }),
+      })
+      .sort({ start: -1, _id: -1 })
+      .lean<TimeEntryDoc[]>();
+    return docs.map(toEntry);
+  }
+
+  async detachPerson(userId: string, personId: string, tx: Tx): Promise<void> {
+    await this.model.updateMany(
+      { userId, personIds: personId },
+      { $pull: { personIds: personId } },
+      { session: sessionOf(tx) },
+    );
   }
 
   async create(entry: NewTimeEntry, tx?: Tx): Promise<TimeEntry> {

@@ -1,0 +1,77 @@
+.markdown {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.markdown h1 {
+  font-size: 21px;
+}
+.markdown h2 {
+  font-size: 17px;
+  margin-top: 8px;
+}
+.markdown h3 {
+  font-size: 15px;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 22px;
+}
+.markdown li:has(> input) {
+  list-style: none;
+  margin-left: -20px;
+}
+.markdown input[type='checkbox'] {
+  accent-color: var(--ink);
+  margin-right: 6px;
+}
+.markdown a {
+  text-decoration: underline;
+}
+.markdown blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--text-2);
+}
+.markdown code {
+  padding: 1px 5px;
+  background: var(--raised);
+  border-radius: 6px;
+  font-size: 0.92em;
+}
+.markdown pre {
+  padding: 12px;
+  background: var(--raised);
+  border-radius: 16px;
+  overflow-x: auto;
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.markdown table {
+  border-collapse: collapse;
+}
+.markdown th,
+.markdown td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.markdown img {
+  max-width: 100%;
+  border-radius: 16px;
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}

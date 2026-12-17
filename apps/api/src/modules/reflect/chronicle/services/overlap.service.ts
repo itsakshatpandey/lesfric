@@ -24,6 +24,9 @@ function snapshot(entry: TimeEntry): NewTimeEntry {
     taskId: entry.taskId,
     categoryId: entry.categoryId,
     personIds: entry.personIds,
+    medium: entry.medium,
+    topic: entry.topic,
+    reason: entry.reason,
     source: entry.source,
     externalId: entry.externalId,
     reviewState: entry.reviewState,
@@ -153,6 +156,8 @@ export class OverlapService {
         const orphaned = entry.taskId !== null && !tasks.has(entry.taskId);
         await this.entries.create(
           {
+            // An undo recorded before Connect has none of the interaction fields.
+            ...{ personIds: [], medium: null, topic: null, reason: null },
             ...entry,
             ...(orphaned && { taskId: null, title: entry.title ?? 'Untitled' }),
           },

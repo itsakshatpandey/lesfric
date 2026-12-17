@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, LoginPage, RegisterPage, useAuth, type AuthApi } from '../modules/identity';
-import { chronicle, commit } from '../modules/reflect';
+import { chronicle, commit, connect } from '../modules/reflect';
 import { Button } from '../shared/ui/Button';
 import { ErrorNote } from '../shared/ui/ErrorNote';
 import { Shell } from './Shell';
@@ -11,6 +11,14 @@ import s from './shell.module.css';
 type Modules = {
   commit: Pick<commit.CommitDeps, 'api' | 'timeStats' | 'categories'>;
   chronicle: Pick<chronicle.ChronicleDeps, 'api'>;
+  connect: Pick<connect.ConnectDeps, 'api'>;
+};
+
+// Chronicle and Connect each show a bit of the other's UI, and are joined up here.
+const peopleSlots: chronicle.PeopleSlots = {
+  Picker: connect.PeoplePicker,
+  Details: connect.InteractionFields as chronicle.PeopleSlots['Details'],
+  TrackerAction: connect.NewInteractionButton,
 };
 
 function AppRoutes({ modules }: { modules: Modules }) {
@@ -25,8 +33,12 @@ function AppRoutes({ modules }: { modules: Modules }) {
     [modules.commit, timezone],
   );
   const chronicleDeps = useMemo(
-    () => ({ ...modules.chronicle, timezone }),
+    () => ({ ...modules.chronicle, timezone, people: peopleSlots }),
     [modules.chronicle, timezone],
+  );
+  const connectDeps = useMemo(
+    () => ({ ...modules.connect, timezone, EntryEditor: chronicle.EntryEditor }),
+    [modules.connect, timezone],
   );
   // A new cache per signed-in user, so nothing of one account is shown to the next.
   const [queries] = useState(
@@ -60,19 +72,22 @@ function AppRoutes({ modules }: { modules: Modules }) {
   }
   return (
     <QueryClientProvider client={queries}>
-      <chronicle.ChronicleContext value={chronicleDeps}>
-        <commit.CommitContext value={commitDeps}>
-          <Routes>
-            <Route element={<Shell actions={<chronicle.TimerWidget />} />}>
-              <Route path="/goals" element={<commit.GoalsPage />} />
-              <Route path="/goals/:id" element={<commit.GoalPage />} />
-              <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
-              <Route path="/chronicle/*" element={<chronicle.ChroniclePage />} />
-              <Route path="*" element={<Navigate to="/goals" replace />} />
-            </Route>
-          </Routes>
-        </commit.CommitContext>
-      </chronicle.ChronicleContext>
+      <connect.ConnectContext value={connectDeps}>
+        <chronicle.ChronicleContext value={chronicleDeps}>
+          <commit.CommitContext value={commitDeps}>
+            <Routes>
+              <Route element={<Shell actions={<chronicle.TimerWidget />} />}>
+                <Route path="/goals" element={<commit.GoalsPage />} />
+                <Route path="/goals/:id" element={<commit.GoalPage />} />
+                <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
+                <Route path="/chronicle/*" element={<chronicle.ChroniclePage />} />
+                <Route path="/connect/*" element={<connect.ConnectPage />} />
+                <Route path="*" element={<Navigate to="/goals" replace />} />
+              </Route>
+            </Routes>
+          </commit.CommitContext>
+        </chronicle.ChronicleContext>
+      </connect.ConnectContext>
     </QueryClientProvider>
   );
 }

@@ -18,6 +18,7 @@ import { addDays, startOfDayInZone } from '../../../../shared/time/dates.js';
 import type { CommitApi, TaskInfo } from '../../commit/index.js';
 import { checkTimes, MAX_ENTRY_MS, overlappingIds, type TimeProblem } from '../domain/rules.js';
 import type { TimeEntry } from '../domain/types.js';
+import type { PeoplePort } from '../ports.js';
 import type { CategoryRepository } from '../repositories/category.repository.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
 
@@ -44,6 +45,25 @@ function assertTitled(title: string | null, taskId: string | null): void {
   }
 }
 
+type InteractionInput = {
+  personIds?: string[] | undefined;
+  medium?: TimeEntry['medium'] | undefined;
+  topic?: string | null | undefined;
+  reason?: string | null | undefined;
+};
+
+/** The interaction fields that `input` sets. */
+function interactionPatch(input: InteractionInput) {
+  return {
+    ...(input.personIds !== undefined && { personIds: input.personIds }),
+    ...(input.medium !== undefined && { medium: input.medium }),
+    ...(input.topic !== undefined && { topic: input.topic }),
+    ...(input.reason !== undefined && { reason: input.reason }),
+  };
+}
+
+const noInteraction = { personIds: [], medium: null, topic: null, reason: null };
+
 type LinkInput = {
   taskId?: string | null | undefined;
   categoryId?: string | null | undefined;
@@ -55,6 +75,7 @@ export class EntryService {
     private readonly entries: EntryRepository,
     private readonly categories: CategoryRepository,
     private readonly commit: CommitApi,
+    private readonly people: PeoplePort,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -74,6 +95,7 @@ export class EntryService {
     const end = new Date(input.end);
     assertTimes(start, end, this.clock.now());
     const entry = await this.uow.run(async (tx) => {
+      await this.assertPeople(ctx, input, tx);
       const link = await this.resolveLink(ctx, input, null, tx);
       const title = input.title ?? null;
       assertTitled(title, link.taskId);
@@ -86,7 +108,8 @@ export class EntryService {
           start,
           end,
           ...link,
-          personIds: null,
+          ...noInteraction,
+          ...interactionPatch(input),
           source: 'manual',
           externalId: null,
           reviewState: 'accepted',
@@ -105,6 +128,7 @@ export class EntryService {
       const start = input.start ? new Date(input.start) : current.start;
       const end = input.end ? new Date(input.end) : current.end;
       assertTimes(start, end, this.clock.now());
+      await this.assertPeople(ctx, input, tx);
       const link = await this.resolveLink(ctx, input, current, tx);
       const title = input.title !== undefined ? input.title : current.title;
       // A running timer may still be anonymous. It needs a name by the time it stops.
@@ -117,6 +141,7 @@ export class EntryService {
           end,
           title,
           ...link,
+          ...interactionPatch(input),
           ...(input.description !== undefined && { description: input.description }),
         },
         tx,
@@ -158,6 +183,7 @@ export class EntryService {
         const now = this.clock.now();
         const running = await this.entries.findRunning(ctx.userId, tx);
         if (running) await this.stopForReplacement(ctx, running, now, tx);
+        await this.assertPeople(ctx, input, tx);
         const link = await this.resolveLink(ctx, input, null, tx);
         const created = await this.entries.create(
           {
@@ -168,7 +194,8 @@ export class EntryService {
             start: now,
             end: null,
             ...link,
-            personIds: null,
+            ...noInteraction,
+            ...interactionPatch(input),
             source: 'timer',
             externalId: null,
             reviewState: 'accepted',
@@ -197,6 +224,7 @@ export class EntryService {
       if (!input.at && now.getTime() - running.start.getTime() > MAX_ENTRY_MS) throw tooLong();
       const end = input.at ? new Date(input.at) : now;
       assertTimes(running.start, end, now);
+      await this.assertPeople(ctx, input, tx);
       const link = await this.resolveLink(ctx, input, running, tx);
       const title = input.title !== undefined ? input.title : running.title;
       assertTitled(title, link.taskId);
@@ -207,6 +235,7 @@ export class EntryService {
           end,
           title,
           ...link,
+          ...interactionPatch(input),
           ...(input.description !== undefined && { description: input.description }),
         },
         tx,
@@ -266,6 +295,10 @@ export class EntryService {
         tx,
       );
     }
+  }
+
+  private async assertPeople(ctx: RequestContext, input: InteractionInput, tx: Tx) {
+    if (input.personIds?.length) await this.people.assertExist(ctx.userId, input.personIds, tx);
   }
 
   /** Works out the task and category an entry will have after `input` is applied. */

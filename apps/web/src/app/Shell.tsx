@@ -43,6 +43,9 @@ export function Shell({ actions }: { actions?: ReactNode }) {
           <NavLink to="/chronicle" className={s.link ?? ''}>
             Chronicle
           </NavLink>
+          <NavLink to="/connect" className={s.link ?? ''}>
+            Connect
+          </NavLink>
           <span className={s.soon} title="Coming later">
             Capture
           </span>

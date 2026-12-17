@@ -1,0 +1,212 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.hint {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.rows {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -10px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 20px;
+  transition: background var(--fast);
+}
+.row:hover {
+  background: var(--raised);
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.body b {
+  font-size: 13.5px;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.track {
+  height: 8px;
+  display: flex;
+}
+.track i {
+  min-width: 4px;
+  background: var(--ink);
+  border-radius: 0 4px 4px 0;
+  animation: grow 700ms var(--ease) both;
+  transform-origin: left;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.delta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 66px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.axis {
+  position: relative;
+  height: 8px;
+  background: var(--raised);
+  border-radius: 4px;
+}
+.axis::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--line-strong);
+}
+/* A diverging pair: cool above the average, warm below it. */
+.axis i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  background: #4f7fb0;
+  border-radius: 0 4px 4px 0;
+}
+.axis i[data-down] {
+  background: #c9744f;
+  border-radius: 4px 0 0 4px;
+}
+.share {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+}
+.share i {
+  flex-basis: 0;
+  min-width: 4px;
+  background: var(--signal);
+  border-radius: 6px;
+}
+.share i[data-together] {
+  background: var(--ink);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend b {
+  color: var(--text);
+  font-weight: 600;
+}
+.legend i {
+  width: 11px;
+  height: 11px;
+  background: var(--signal);
+  border-radius: 50%;
+}
+.legend i[data-together] {
+  background: var(--ink);
+}
+.moods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mood {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--raised);
+  border-radius: 22px;
+}
+.mood span {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.mood b {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.mood small {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.scroll {
+  overflow-x: auto;
+}
+.heat {
+  border-collapse: separate;
+  border-spacing: 2px;
+  width: 100%;
+  font-size: 12.5px;
+}
+.heat thead th {
+  padding: 0 6px 6px;
+  font-weight: 500;
+  color: var(--text-2);
+  min-width: 82px;
+}
+.heat tbody th {
+  padding-right: 10px;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.heat tbody td {
+  height: 40px;
+  padding: 0 6px;
+  text-align: center;
+  background: color-mix(in srgb, var(--ink) var(--strength), var(--raised));
+  border-radius: 12px;
+}
+.heat tbody td[data-strong] {
+  color: var(--on-ink);
+}
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

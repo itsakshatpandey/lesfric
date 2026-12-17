@@ -30,7 +30,7 @@ type View = (typeof views)[number];
 const TOAST_MS = 9000;
 
 export function TrackerPage() {
-  const { timezone } = useChronicleDeps();
+  const { timezone, people } = useChronicleDeps();
   const now = useNow(30_000);
   const today = todayIn(timezone);
   const [view, setView] = useState<View>('day');
@@ -82,6 +82,8 @@ export function TrackerPage() {
   function continueEntry(entry: Entry) {
     start.mutate({
       title: entry.title,
+      personIds: entry.personIds,
+      medium: entry.medium,
       ...(entry.task && entry.task.status !== 'completed' && entry.task.status !== 'cancelled'
         ? { taskId: entry.task.id }
         : {
@@ -167,6 +169,7 @@ export function TrackerPage() {
               <span>tracked</span>
             </div>
           )}
+          <people.TrackerAction date={view === 'list' ? today : date} />
           <Button variant="primary" onClick={newEntry}>
             <Plus size={17} />
             Entry

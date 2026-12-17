@@ -1,0 +1,44 @@
+import type { Tx } from '../../../shared/db/unit-of-work.js';
+import type { RequestContext } from '../../../shared/http/request-context.js';
+import type { CategoryColor, TimeEntry } from './domain/types.js';
+
+/** A time entry as other modules see it. */
+export interface EntryInfo {
+  id: string;
+  /** Its title, or its task's name. */
+  label: string;
+  description: string | null;
+  start: Date;
+  end: Date | null;
+  personIds: string[];
+  medium: TimeEntry['medium'];
+  topic: string | null;
+  reason: string | null;
+  /** The category that applies: the goal's when a task is linked. */
+  categoryId: string | null;
+}
+
+export interface CategoryInfo {
+  id: string;
+  name: string;
+  color: CategoryColor;
+}
+
+/** Chronicle's surface for other Reflect submodules. */
+export interface ChronicleApi {
+  /** Accepted entries covering any part of [from, to), or all of them without a range. */
+  listEntries(
+    ctx: RequestContext,
+    filter: { from?: Date; to?: Date; withPerson?: string | true },
+  ): Promise<EntryInfo[]>;
+  findEntries(ctx: RequestContext, ids: string[], tx?: Tx): Promise<EntryInfo[]>;
+  /** Logs a finished, titled entry and returns its id. */
+  logEntry(
+    ctx: RequestContext,
+    input: { title: string; start: Date; end: Date },
+    tx: Tx,
+  ): Promise<string>;
+  categories(ctx: RequestContext): Promise<CategoryInfo[]>;
+  /** Takes a deleted person off every entry. */
+  detachPerson(userId: string, personId: string, tx: Tx): Promise<void>;
+}

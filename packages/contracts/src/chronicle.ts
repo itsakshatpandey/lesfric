@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DateStringSchema, IdSchema, IsoDateTimeSchema } from './common.js';
 import { TaskStatusSchema } from './commit/tasks.js';
+import { interactionDetails, MediumSchema, PersonIdsSchema } from './people-links.js';
 
 // Categories
 
@@ -52,6 +53,9 @@ const text = {
     .transform((v) => v || null)
     .nullable(),
   description: z.string().max(5000).nullable(),
+  /** An entry with people on it is also an interaction with them. */
+  personIds: PersonIdsSchema,
+  ...interactionDetails,
 };
 
 const links = {
@@ -108,6 +112,10 @@ export const EntryResponseSchema = z.object({
   id: IdSchema,
   title: z.string().nullable(),
   description: z.string().nullable(),
+  personIds: z.array(IdSchema),
+  medium: MediumSchema.nullable(),
+  topic: z.string().nullable(),
+  reason: z.string().nullable(),
   start: IsoDateTimeSchema,
   /** `null` while the timer is running. */
   end: IsoDateTimeSchema.nullable(),

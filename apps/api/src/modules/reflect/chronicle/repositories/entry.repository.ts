@@ -2,7 +2,19 @@ import type { Tx } from '../../../../shared/db/unit-of-work.js';
 import type { NewTimeEntry, TimeEntry } from '../domain/types.js';
 
 export type EntryPatch = Partial<
-  Pick<TimeEntry, 'title' | 'description' | 'start' | 'end' | 'taskId' | 'categoryId'>
+  Pick<
+    TimeEntry,
+    | 'title'
+    | 'description'
+    | 'start'
+    | 'end'
+    | 'taskId'
+    | 'categoryId'
+    | 'personIds'
+    | 'medium'
+    | 'topic'
+    | 'reason'
+  >
 >;
 
 export interface EntryRepository {
@@ -24,4 +36,13 @@ export interface EntryRepository {
     tx: Tx,
   ): Promise<void>;
   clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void>;
+  /**
+   * Accepted entries, optionally only those covering part of [from, to), and optionally
+   * only those with a given person (or, with `true`, with anyone).
+   */
+  listAccepted(
+    userId: string,
+    filter: { from?: Date; to?: Date; withPerson?: string | true },
+  ): Promise<TimeEntry[]>;
+  detachPerson(userId: string, personId: string, tx: Tx): Promise<void>;
 }

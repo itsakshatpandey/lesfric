@@ -18,6 +18,10 @@ export function toEntryResponse(view: EntryView): EntryResponse {
     id: view.id,
     title: view.title,
     description: view.description,
+    personIds: view.personIds,
+    medium: view.medium,
+    topic: view.topic,
+    reason: view.reason,
     start: view.start.toISOString(),
     end: view.end?.toISOString() ?? null,
     task: view.task && {

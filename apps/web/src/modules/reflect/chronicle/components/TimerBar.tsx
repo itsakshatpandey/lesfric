@@ -39,7 +39,7 @@ function Bar({ running }: { running: Entry | null }) {
   const update = useUpdateEntry();
   const discard = useDiscardTimer();
   const now = useNow(1000);
-  const { timezone } = useChronicleDeps();
+  const { timezone, people } = useChronicleDeps();
   const day = zonedParts(running ? new Date(running.start) : new Date(now), timezone).date;
   const sameDay = useEntries(day, day);
   // Where the last finished entry of the timer's day ended, if the timer doesn't start there.
@@ -54,10 +54,12 @@ function Bar({ running }: { running: Entry | null }) {
   // While a timer runs the server holds these; before that they are just the draft.
   const [draftTask, setDraftTask] = useState<TaskChoice>({ kind: 'none' });
   const [draftCategory, setDraftCategory] = useState('');
+  const [draftPeople, setDraftPeople] = useState<string[]>([]);
   const [form, setForm] = useState<EntryDialogMode | null>(null);
 
   const task = running ? choiceFor(running) : draftTask;
   const categoryId = running ? (running.categoryId ?? '') : draftCategory;
+  const personIds = running ? running.personIds : draftPeople;
   const name = title.trim() || null;
   const pending = start.isPending || stop.isPending || discard.isPending;
 
@@ -82,12 +84,18 @@ function Bar({ running }: { running: Entry | null }) {
     else update.mutate({ id: running.id, patch: { categoryId: next || null } });
   }
 
+  function pickPeople(next: string[]) {
+    if (!running) setDraftPeople(next);
+    else update.mutate({ id: running.id, patch: { personIds: next } });
+  }
+
   function submit(e: SyntheticEvent) {
     e.preventDefault();
     if (pending) return;
     if (!running) {
       start.mutate({
         title: name,
+        personIds,
         ...(task.kind === 'task' ? { taskId: task.id } : { categoryId: categoryId || null }),
       });
       return;
@@ -136,6 +144,7 @@ function Bar({ running }: { running: Entry | null }) {
               <CategorySelect value={categoryId} onChange={pickCategory} />
             </div>
           )}
+          <people.Picker compact value={personIds} onChange={pickPeople} />
         </div>
         <div className={s.right}>
           <output className={`${s.time ?? ''} mono`} data-testid="timer-bar-time">

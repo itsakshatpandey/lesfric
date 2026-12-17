@@ -46,7 +46,7 @@ function choiceFor(entry: Entry | undefined): TaskChoice {
 
 /** One form for everything that writes a time entry: logging, editing, starting and stopping. */
 export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose: () => void }) {
-  const { timezone } = useChronicleDeps();
+  const { timezone, people } = useChronicleDeps();
   const create = useCreateEntry();
   const update = useUpdateEntry();
   const start = useStartTimer();
@@ -74,6 +74,12 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const [task, setTask] = useState<TaskChoice>(() => choiceFor(source));
   const [categoryId, setCategoryId] = useState(source?.task ? '' : (source?.categoryId ?? ''));
   const [completeTask, setCompleteTask] = useState(false);
+  const [personIds, setPersonIds] = useState(source?.personIds ?? []);
+  const [details, setDetails] = useState({
+    medium: source?.medium ?? null,
+    topic: source?.topic ?? null,
+    reason: source?.reason ?? null,
+  });
   const [startDate, setStartDate] = useState(initialStart.date);
   const [startTime, setStartTime] = useState(clock(initialStart.minutes));
   const [endDate, setEndDate] = useState(initialEnd.date);
@@ -144,6 +150,8 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     return {
       title: title.trim() || null,
       description: description.trim() || null,
+      personIds,
+      ...details,
       ...(task.kind === 'new'
         ? { newTask: { name: task.name.trim(), goalId: task.goalId } }
         : task.kind === 'task'
@@ -301,14 +309,16 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
             It actually ended earlier
           </button>
         )}
+        <people.Picker value={personIds} onChange={setPersonIds} />
         <TextArea
-          label="Notes (optional)"
+          label={personIds.length > 0 ? 'Interaction summary (optional)' : 'Notes (optional)'}
           maxLength={5000}
           value={description}
           onChange={(e) => {
             setDescription(e.target.value);
           }}
         />
+        {personIds.length > 0 && <people.Details value={details} onChange={setDetails} />}
         {task.kind !== 'none' && mode.kind !== 'start' && (mode.kind === 'stop' || !running) && (
           <>
             {entry?.task?.status === 'completed' &&
