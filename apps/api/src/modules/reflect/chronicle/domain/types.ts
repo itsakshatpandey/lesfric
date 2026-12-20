@@ -13,10 +13,8 @@ export interface Category {
 
 export type NewCategory = Omit<Category, 'createdAt' | 'updatedAt'>;
 
-export type Medium = 'in_person' | 'call' | 'video_call' | 'text' | 'other';
-
-/** Who reached out first. */
-export type Initiator = 'me' | 'them' | 'both';
+/** A built-in way ('call', 'text', …) or the id of one the user added in Connect. */
+export type Medium = string;
 
 export type EntrySource = 'manual' | 'timer' | 'toggl' | 'auto';
 export type ReviewState = 'accepted' | 'proposed' | 'rejected';
@@ -35,7 +33,8 @@ export interface TimeEntry {
   /** An entry with people on it is also an interaction with them. */
   personIds: string[];
   medium: Medium | null;
-  initiatedBy: Initiator | null;
+  /** Who reached out: 'me' for the user, and ids from `personIds`. */
+  initiatedBy: string[];
   topic: string | null;
   reason: string | null;
   source: EntrySource;

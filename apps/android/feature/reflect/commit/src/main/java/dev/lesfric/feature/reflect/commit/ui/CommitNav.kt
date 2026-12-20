@@ -21,9 +21,10 @@ data class CategoryOption(val id: String, val name: String, val archived: Boolea
 internal class Slots(
     val categories: (suspend () -> List<CategoryOption>)?,
     val taskAction: @Composable (Task) -> Unit,
+    val goalExtra: @Composable (String) -> Unit,
 )
 
-internal val LocalSlots = staticCompositionLocalOf { Slots(null) {} }
+internal val LocalSlots = staticCompositionLocalOf { Slots(null, {}, {}) }
 
 @Serializable internal data object GoalsRoute
 @Serializable internal data class TreeRoute(val id: String)
@@ -34,19 +35,19 @@ internal val LocalSlots = staticCompositionLocalOf { Slots(null) {} }
 fun CommitScreens(
     repo: CommitRepository,
     timezone: String,
-    onSignOut: () -> Unit,
     timeStats: TimeStatsSource = NoTimeStats,
     categories: (suspend () -> List<CategoryOption>)? = null,
     taskAction: @Composable (Task) -> Unit = {},
-) = CompositionLocalProvider(LocalSlots provides Slots(categories, taskAction)) {
+    goalExtra: @Composable (String) -> Unit = {},
+) = CompositionLocalProvider(LocalSlots provides Slots(categories, taskAction, goalExtra)) {
     val nav = rememberNavController()
     val today = remember(timezone) { Dates.today(timezone) }
     NavHost(nav, startDestination = GoalsRoute) {
         composable<GoalsRoute> {
-            GoalsScreen(repo, timeStats, today, onOpen = { nav.navigate(TreeRoute(it)) }, onSignOut = onSignOut)
+            GoalsScreen(repo, timeStats, today, onOpen = { nav.navigate(TreeRoute(it)) })
         }
         composable<TreeRoute> {
-            TreeScreen(repo, it.toRoute<TreeRoute>().id, onBack = { nav.popBackStack() }, onOpenGoal = { id -> nav.navigate(GoalRoute(id)) })
+            TreeScreen(repo, timeStats, it.toRoute<TreeRoute>().id, onBack = { nav.popBackStack() }, onOpenGoal = { id -> nav.navigate(GoalRoute(id)) })
         }
         composable<GoalRoute> {
             GoalScreen(

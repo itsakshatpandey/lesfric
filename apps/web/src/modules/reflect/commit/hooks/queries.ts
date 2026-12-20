@@ -223,3 +223,19 @@ export function useAllTasks() {
   const { api } = useCommitDeps();
   return useQuery({ queryKey: ['commit', 'every-task'], queryFn: () => api.listAllTasks() });
 }
+
+/** Open tasks that can still be planned: none under an achieved or abandoned goal. */
+export function useSchedulableTasks() {
+  const open = useOpenTasks();
+  const goals = useAllGoals();
+  const byId = new Map((goals.data ?? []).map((g) => [g.id, g]));
+  const over = (goalId: string | null): boolean => {
+    const goal = goalId ? byId.get(goalId) : undefined;
+    if (!goal) return false;
+    return goal.status === 'achieved' || goal.status === 'abandoned' || over(goal.parentGoalId);
+  };
+  return {
+    data: goals.data && open.data?.filter((t) => !over(t.goalId)),
+    error: open.error ?? goals.error,
+  };
+}

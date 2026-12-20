@@ -7,6 +7,12 @@ export interface PeoplePort {
   assertExist(userId: string, personIds: readonly string[], tx?: Tx): Promise<void>;
 }
 
+/** What Capture needs to know about interactions. Implemented by Connect and Chronicle. */
+export interface InteractionsPort {
+  /** Throws `NotFoundError` unless every id is one of the user's interactions. */
+  assertExist(ctx: RequestContext, ids: readonly string[]): Promise<void>;
+}
+
 /** What Capture needs to know about goals. Implemented by Commit. */
 export interface GoalsPort {
   /** Throws `NotFoundError` unless every id is one of the user's goals. */

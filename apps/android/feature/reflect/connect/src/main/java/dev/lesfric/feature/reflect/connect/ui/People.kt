@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import kotlinx.serialization.json.JsonArray
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -165,6 +166,41 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
     }
 }
 
+/** What you last talked about with someone, and what you want to bring up next time. */
+@Composable
+private fun BeforeYouMeet(repo: ConnectRepository, person: Person, today: String) {
+    val talked = load(repo, "talked-${person.id}") { repo.interactionsWith(person.id) }.data.orEmpty()
+        .filter { !it.topic.isNullOrBlank() || !it.summary.isNullOrBlank() }.take(3)
+    var text by remember(person.id) { mutableStateOf("") }
+    val action = rememberAction()
+    fun save(items: List<String>, then: () -> Unit = {}) = action.run(then = then) {
+        repo.savePerson(person.id, buildJsonObject { put("askNext", JsonArray(items.map(::JsonPrimitive))) })
+    }
+    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Last time", style = Type.heading)
+        if (talked.isEmpty()) Text("Add a topic or summary to an interaction and it shows up here.", style = Type.bodySmall)
+        talked.forEach {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                it.date?.let { date -> Text(dev.lesfric.core.network.Dates.short(date, today), style = Type.label) }
+                it.topic?.let { topic -> Text(topic, style = Type.body) }
+                it.summary?.let { summary -> Text(summary, style = Type.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("To ask next time", style = Type.heading)
+        person.askNext.forEachIndexed { index, item ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(item, style = Type.body, modifier = Modifier.weight(1f))
+                LButton("Done", { save(person.askNext.filterIndexed { i, _ -> i != index }) }, variant = Variant.Ghost, enabled = !action.busy)
+            }
+        }
+        LTextField("Something to bring up", text, { text = it.take(300) }, placeholder = "How did the move go?")
+        ErrorNote(action.error)
+        LButton("+  Add", { save(person.askNext + text.trim()) { text = "" } }, enabled = text.isNotBlank() && !action.busy)
+    }
+}
+
 @Composable
 internal fun PersonScreen(
     repo: ConnectRepository,
@@ -237,6 +273,7 @@ internal fun PersonScreen(
         DocumentCard("Notes", person.document, "Nothing written about them yet.", template.data) { text ->
             repo.savePerson(id, buildJsonObject { put("document", text) })
         }
+        BeforeYouMeet(repo, person, today)
         impressions(id, person.name)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("History", style = Type.heading, modifier = Modifier.weight(1f))

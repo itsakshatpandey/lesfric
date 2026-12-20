@@ -1,7 +1,11 @@
-export type Medium = 'in_person' | 'call' | 'video_call' | 'text' | 'other';
+/** A built-in way ('call', 'text', …) or the id of one the user added in Connect. */
+export type Medium = string;
 
-/** Who reached out first. */
-export type Initiator = 'me' | 'them' | 'both';
+export interface CustomMedium {
+  id: string;
+  userId: string;
+  name: string;
+}
 
 export interface Person {
   id: string;
@@ -33,7 +37,8 @@ export interface Interaction {
   end: Date | null;
   summary: string | null;
   medium: Medium | null;
-  initiatedBy: Initiator | null;
+  /** Who reached out: 'me' for the user, and ids from `personIds`. */
+  initiatedBy: string[];
   topic: string | null;
   reason: string | null;
   /** The time entry it happened during. May point at an entry that has since been deleted. */

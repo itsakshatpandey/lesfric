@@ -18,7 +18,7 @@ import type { Clock } from '../../../../shared/time/clock.js';
 import { addDays, startOfDayInZone } from '../../../../shared/time/dates.js';
 import type { EventRepository } from '../repositories/records.repository.js';
 import type { Feeling, FeelingType, Thought } from '../domain/types.js';
-import type { PeoplePort } from '../ports.js';
+import type { InteractionsPort, PeoplePort } from '../ports.js';
 import type {
   FeelingRepository,
   FeelingTypeRepository,
@@ -32,6 +32,7 @@ export class CaptureService {
     private readonly thoughts: ThoughtRepository,
     private readonly events: EventRepository,
     private readonly people: PeoplePort,
+    private readonly interactions: InteractionsPort,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
   ) {}
@@ -78,6 +79,8 @@ export class CaptureService {
     await this.assertPeople(ctx, personIds);
     const eventIds = input.eventIds ?? [];
     await this.assertEvents(ctx, eventIds);
+    const interactionIds = input.interactionIds ?? [];
+    await this.assertInteractions(ctx, interactionIds);
     return this.feelings.create({
       id: this.ids.next(),
       userId: ctx.userId,
@@ -87,6 +90,7 @@ export class CaptureService {
       at: input.at ? this.past(input.at) : this.clock.now(),
       personIds,
       eventIds,
+      interactionIds,
       moment: input.moment ?? 'day',
     });
   }
@@ -99,7 +103,18 @@ export class CaptureService {
     if (input.feelingTypeId) await this.assertType(ctx, input.feelingTypeId);
     if (input.personIds) await this.assertPeople(ctx, input.personIds);
     if (input.eventIds) await this.assertEvents(ctx, input.eventIds);
+    if (input.interactionIds) {
+      // Only what is being added: an interaction deleted since must not block the edit.
+      const current = await this.feelings.findById(ctx.userId, id);
+      if (!current) throw new NotFoundError('Feeling', id);
+      const had = new Set(current.interactionIds);
+      await this.assertInteractions(
+        ctx,
+        input.interactionIds.filter((i) => !had.has(i)),
+      );
+    }
     const updated = await this.feelings.update(ctx.userId, id, {
+      ...(input.interactionIds !== undefined && { interactionIds: input.interactionIds }),
       ...(input.moment !== undefined && { moment: input.moment }),
       ...(input.eventIds !== undefined && { eventIds: input.eventIds }),
       ...(input.feelingTypeId !== undefined && { feelingTypeId: input.feelingTypeId }),
@@ -125,6 +140,8 @@ export class CaptureService {
     await this.assertPeople(ctx, personIds);
     const eventIds = input.eventIds ?? [];
     await this.assertEvents(ctx, eventIds);
+    const interactionIds = input.interactionIds ?? [];
+    await this.assertInteractions(ctx, interactionIds);
     return this.thoughts.create({
       id: this.ids.next(),
       userId: ctx.userId,
@@ -132,6 +149,7 @@ export class CaptureService {
       at: input.at ? this.past(input.at) : this.clock.now(),
       personIds,
       eventIds,
+      interactionIds,
       moment: input.moment ?? 'day',
     });
   }
@@ -143,7 +161,18 @@ export class CaptureService {
   ): Promise<Thought> {
     if (input.personIds) await this.assertPeople(ctx, input.personIds);
     if (input.eventIds) await this.assertEvents(ctx, input.eventIds);
+    if (input.interactionIds) {
+      // Only what is being added: an interaction deleted since must not block the edit.
+      const current = await this.thoughts.findById(ctx.userId, id);
+      if (!current) throw new NotFoundError('Thought', id);
+      const had = new Set(current.interactionIds);
+      await this.assertInteractions(
+        ctx,
+        input.interactionIds.filter((i) => !had.has(i)),
+      );
+    }
     const updated = await this.thoughts.update(ctx.userId, id, {
+      ...(input.interactionIds !== undefined && { interactionIds: input.interactionIds }),
       ...(input.moment !== undefined && { moment: input.moment }),
       ...(input.eventIds !== undefined && { eventIds: input.eventIds }),
       ...(input.text !== undefined && { text: input.text }),
@@ -188,6 +217,10 @@ export class CaptureService {
     if ((await this.events.countByIds(ctx.userId, eventIds)) !== eventIds.length) {
       throw new NotFoundError('Event');
     }
+  }
+
+  private async assertInteractions(ctx: RequestContext, ids: string[]): Promise<void> {
+    if (ids.length > 0) await this.interactions.assertExist(ctx, ids);
   }
 
   private async assertPeople(ctx: RequestContext, personIds: string[]): Promise<void> {

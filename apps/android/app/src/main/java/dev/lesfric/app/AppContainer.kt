@@ -8,6 +8,7 @@ import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.capture.data.CaptureRepository
 import dev.lesfric.feature.reflect.connect.data.ConnectRepository
+import dev.lesfric.feature.reflect.day.DayRepository
 
 /** Composition root: the only place where concrete implementations are chosen and wired. */
 class AppContainer(context: Context, val baseUrl: String) {
@@ -21,4 +22,9 @@ class AppContainer(context: Context, val baseUrl: String) {
     val connect: ConnectRepository = ConnectRepository(createRetrofit(baseUrl, auth), onWrite = { chronicle.invalidate() })
     // Feelings and thoughts feed Connect's statistics.
     val capture = CaptureRepository(createRetrofit(baseUrl, auth), onWrite = connect::invalidate)
+    // The day page writes tasks and feelings itself.
+    val day = DayRepository(createRetrofit(baseUrl, auth), onWrite = {
+        commit.invalidate()
+        connect.invalidate()
+    })
 }

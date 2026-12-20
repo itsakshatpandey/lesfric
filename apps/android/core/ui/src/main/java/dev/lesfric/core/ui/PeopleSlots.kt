@@ -9,7 +9,8 @@ data class PeopleLink(
     val medium: String? = null,
     val topic: String? = null,
     val reason: String? = null,
-    val initiatedBy: String? = null,
+    /** "me" and ids from [personIds]. */
+    val initiatedBy: List<String> = emptyList(),
 )
 
 /**
@@ -23,6 +24,14 @@ interface PeopleSlots {
     /** The people on a time entry, plus the interaction details once someone is chosen. */
     @Composable
     fun EntryFields(value: PeopleLink, onChange: (PeopleLink) -> Unit)
+
+    /** Chooses which interactions a thought or feeling is about, narrowed to those with [personIds] if any. */
+    @Composable
+    fun InteractionPicker(personIds: List<String>, value: List<String>, onChange: (List<String>) -> Unit)
+
+    /** The interactions of one local date, each with its feelings and thoughts. */
+    @Composable
+    fun DayInteractions(date: String)
 
     /** A button that records a standalone interaction on the given local date. */
     @Composable

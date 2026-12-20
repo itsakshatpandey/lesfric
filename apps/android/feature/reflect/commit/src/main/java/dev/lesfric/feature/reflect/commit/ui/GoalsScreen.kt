@@ -1,5 +1,12 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -31,6 +38,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.lesfric.core.ui.Place
+import dev.lesfric.core.ui.SceneTitle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -50,6 +60,8 @@ import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import dev.lesfric.feature.reflect.commit.domain.TreeSummary
 import dev.lesfric.feature.reflect.commit.domain.hours
 import dev.lesfric.feature.reflect.commit.domain.summarise
+import dev.lesfric.feature.reflect.commit.domain.summariseAll
+import dev.lesfric.feature.reflect.commit.domain.nestGoals
 
 private sealed interface GoalsSheet {
     data class Form(val goal: Goal?, val parent: Goal?) : GoalsSheet
@@ -57,7 +69,7 @@ private sealed interface GoalsSheet {
 }
 
 @Composable
-internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, today: String, onOpen: (String) -> Unit, onSignOut: () -> Unit) {
+internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, today: String, onOpen: (String) -> Unit) {
     val goals = load(repo, Unit) { repo.rootGoals() }
     var filter by remember { mutableStateOf("all") }
     var sheet by remember { mutableStateOf<GoalsSheet?>(null) }
@@ -65,40 +77,50 @@ internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, tod
     val filters = listOf("all", "active", "paused", "achieved", "abandoned")
     val shown = if (filter == "all") all else all.filter { it.status == filter }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("lesfric", Modifier.weight(1f), color = Tokens.signal)
-            OverflowMenu("Account", listOf(Action("Sign out", run = onSignOut)))
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Commit", style = Type.title, modifier = Modifier.weight(1f))
-            LButton("+  New goal", { sheet = GoalsSheet.Form(null, null) }, variant = Variant.Primary)
-        }
-        val sums = load(repo, all.map { it.id }) { all.map { summarise(repo.tree(it.id)) } }.data.orEmpty()
-        val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
-        val allMinutes = totals?.let { by -> sums.sumOf { sum -> sum.taskIds.sumOf { by[it] ?: 0 } } } ?: 0
-        if (all.isNotEmpty()) Overview(repo, all, sums, totals)
-        Tabs(filters, filter, { filter = it }, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp))
-        goals.error?.let {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ErrorNote(it)
-                LButton("Try again", goals.retry)
-            }
-        }
-        if (goals.data != null && shown.isEmpty()) {
-            Text(
-                if (all.isEmpty()) "Start with something big you want to get to. You can break it down after." else "No $filter goals.",
-                style = Type.bodySmall,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 32.dp),
-            )
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(shown, key = { it.id }) { goal ->
-                GoalRow(repo, goal, today, totals, allMinutes, { onOpen(goal.id) }, { sheet = it })
+    var view by rememberSaveable { mutableStateOf("goals") }
+    val trees = load(repo, all.map { it.id }) { all.map { repo.tree(it.id) } }.data
+    val overall = trees?.let(::summariseAll)
+    val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
+    val allMinutes = totals?.let { by -> overall?.taskIds?.sumOf { by[it] ?: 0 } } ?: 0
+    LazyColumn(
+        Modifier.fillMaxSize().safeDrawingPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { SceneTitle(Place.Mountains, "Commit", "What you’re climbing towards") }
+        item { Tabs(listOf("goals", "focus now", "calendar", "tasks"), view, { view = it }) }
+        when (view) {
+            "focus now" -> item { FocusView(repo, timeStats, today, onOpen) }
+            "calendar" -> item { CalendarView(repo, today) }
+            "tasks" -> item { AllTasks(repo, today) }
+            else -> {
+                item { LButton("+  New goal", { sheet = GoalsSheet.Form(null, null) }, Modifier.fillMaxWidth(), variant = Variant.Primary) }
+                if (all.isNotEmpty()) {
+                    item { Overview(all, overall, totals) }
+                    item { Tabs(filters, filter, { filter = it }) }
+                }
+                goals.error?.let {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ErrorNote(it)
+                            LButton("Try again", goals.retry)
+                        }
+                    }
+                }
+                if (goals.data != null && shown.isEmpty()) {
+                    item {
+                        Text(
+                            if (all.isEmpty()) "Start with something big you want to get to. You can break it down after." else "No $filter goals.",
+                            style = Type.bodySmall,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
+                items(nestGoals(shown, trees.orEmpty()), key = { it.goal.id }) { (goal, rails) ->
+                    Box(Modifier.folderLines(rails).padding(start = Indent * rails.size)) {
+                        GoalRow(repo, goal, today, totals, allMinutes, { onOpen(goal.id) }, { sheet = it })
+                    }
+                }
             }
         }
     }
@@ -109,11 +131,29 @@ internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, tod
     }
 }
 
+internal val Indent = 22.dp
+
+/** Joins a nested goal to the one it sits in, reaching up across the list's spacing. */
+internal fun Modifier.folderLines(rails: List<Boolean>) = drawBehind {
+    val step = Indent.toPx()
+    val top = -12.dp.toPx()
+    val elbow = 36.dp.toPx()
+    val width = 2.dp.toPx()
+    rails.forEachIndexed { level, carriesOn ->
+        val x = step * level + step / 2
+        val own = level == rails.lastIndex
+        if (own || carriesOn) {
+            drawLine(Tokens.lineStrong, Offset(x, top), Offset(x, if (carriesOn) size.height else elbow), width)
+        }
+        if (own) drawLine(Tokens.lineStrong, Offset(x, elbow), Offset(step * rails.size, elbow), width)
+    }
+}
+
 @Composable
-private fun Overview(repo: CommitRepository, goals: List<Goal>, sums: List<TreeSummary>, totals: Map<String, Int>?) {
-    val minutes = totals?.let { by -> sums.sumOf { sum -> sum.taskIds.sumOf { by[it] ?: 0 } } }
+private fun Overview(goals: List<Goal>, overall: TreeSummary?, totals: Map<String, Int>?) {
+    val minutes = totals?.let { by -> overall?.taskIds?.sumOf { by[it] ?: 0 } }
     Column(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().card(Tokens.signal).padding(20.dp),
+        Modifier.fillMaxWidth().card(Tokens.signal).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column {
@@ -121,12 +161,12 @@ private fun Overview(repo: CommitRepository, goals: List<Goal>, sums: List<TreeS
             Text("given to your goals", style = Type.bodySmall.copy(color = Tokens.onSignal.copy(alpha = 0.6f)))
         }
         OverviewStat(goals.count { it.status == "active" || it.status == "paused" }, "goals in play")
-        OverviewStat(sums.sumOf { it.completed }, "tasks completed")
+        OverviewStat(overall?.completed ?: 0, "tasks completed")
     }
 }
 
 @Composable
-private fun OverviewStat(value: Int, label: String) {
+internal fun OverviewStat(value: Int, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("$value", style = Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, color = Tokens.onSignal))
         Text(label, style = Type.bodySmall.copy(color = Tokens.onSignal.copy(alpha = 0.6f)))
@@ -146,6 +186,8 @@ private fun GoalRow(
     val tree = load(repo, goal.id) { repo.tree(goal.id) }
     val sum = tree.data?.let(::summarise)
     val minutes = if (sum != null && totals != null) sum.taskIds.sumOf { totals[it] ?: 0 } else null
+    val scope = rememberCoroutineScope()
+    var pinError by remember { mutableStateOf<Throwable?>(null) }
     val source = remember { MutableInteractionSource() }
     val ratio by animateFloatAsState(
         if (minutes != null && allMinutes > 0) minutes.toFloat() / allMinutes else 0f,
@@ -158,6 +200,7 @@ private fun GoalRow(
     ) {
         Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(goal.name, style = Type.name)
+            WriteError(pinError)
             Box(Modifier.fillMaxWidth().height(8.dp).background(Tokens.raised, Pill)) {
                 if (ratio > 0f) Box(Modifier.fillMaxWidth(ratio).height(8.dp).background(Tokens.signal, Pill))
             }
@@ -175,6 +218,18 @@ private fun GoalRow(
             "Actions for ${goal.name}",
             listOf(
                 Action("Edit") { show(GoalsSheet.Form(goal, null)) },
+                Action(if (goal.isFocused) "Unpin from focus" else "Pin to focus") {
+                    scope.launch {
+                        try {
+                            pinError = null
+                            repo.updateGoal(goal.id, buildJsonObject { put("isFocused", !goal.isFocused) })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            pinError = e
+                        }
+                    }
+                },
                 Action("Add sub-goal") { show(GoalsSheet.Form(null, goal)) },
                 Action("Delete", danger = true) { show(GoalsSheet.Delete(goal)) },
             ),

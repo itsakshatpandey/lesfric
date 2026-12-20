@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Flag, GripVertical, Plus, Repeat2 } from 'lu
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { addDays, shortDate } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
+import { DayCard } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Pills } from '../../../../shared/ui/Pills';
 import type { Calendar, ScheduledTask, Task } from '../api/commit-api';
@@ -14,6 +15,8 @@ import s from './calendar.module.css';
 type View = 'week' | 'month';
 const views = ['week', 'month'] as const;
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Monday is 0, as in [weekdays]. */
+const weekdayOf = (date: string) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 
 const HOUR_PX = 48;
 const SNAP = 15;
@@ -327,17 +330,24 @@ function Week({
   const minuteAt = (e: { clientY: number; currentTarget: Element }) =>
     ((e.clientY - e.currentTarget.getBoundingClientRect().top) / HOUR_PX) * 60;
   return (
-    <div ref={scroller} className={`${s.week ?? ''} rise`}>
+    <div
+      ref={scroller}
+      className={`${s.week ?? ''} rise`}
+      data-single={dates.length === 1 || undefined}
+      style={{ '--days': dates.length } as CSSProperties}
+    >
       <div className={s.weekTop}>
-        <div className={s.weekHeads}>
-          <span />
-          {dates.map((date, i) => (
-            <div key={date} className={s.weekHead} data-today={date === today || undefined}>
-              <span>{weekdays[i]}</span>
-              <b>{Number(date.slice(8))}</b>
-            </div>
-          ))}
-        </div>
+        {dates.length > 1 && (
+          <div className={s.weekHeads}>
+            <span />
+            {dates.map((date) => (
+              <div key={date} className={s.weekHead} data-today={date === today || undefined}>
+                <span>{weekdays[weekdayOf(date)]}</span>
+                <b>{Number(date.slice(8))}</b>
+              </div>
+            ))}
+          </div>
+        )}
         <div className={s.allDay}>
           <span className={s.allDayLabel}>Any time</span>
           {dates.map((date) => (
@@ -397,6 +407,31 @@ function Week({
         ))}
       </div>
     </div>
+  );
+}
+
+/** One day of the calendar, for the Reflect day page. */
+export function DayCalendar({ date }: { date: string }) {
+  const today = useToday();
+  const calendar = useCalendar(date, date);
+  const data = calendar.data ?? { scheduled: [], deadlines: [], recurring: [] };
+  const drops = useDrops(data.scheduled);
+  const [target, setTarget] = useState<ScheduleTarget | null>(null);
+  return (
+    <DayCard title="Calendar">
+      <ErrorNote error={calendar.error ?? drops.error} />
+      <div className={s.dayView}>
+        <Week dates={[date]} today={today} data={data} drops={drops} open={setTarget} />
+      </div>
+      {target && (
+        <ScheduleDialog
+          target={target}
+          onClose={() => {
+            setTarget(null);
+          }}
+        />
+      )}
+    </DayCard>
   );
 }
 

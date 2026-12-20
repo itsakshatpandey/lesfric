@@ -18,6 +18,8 @@ const fields = {
   description: z.string().max(5000).nullable(),
   priority: PrioritySchema,
   isRoot: z.boolean(),
+  /** Pinned to the "Focus now" view. */
+  isFocused: z.boolean(),
   parentGoalId: IdSchema.nullable(),
   /** A Chronicle category. It is shared by the goal's whole subtree. */
   categoryId: IdSchema.nullable(),
@@ -58,7 +60,11 @@ export const CreateGoalRequestSchema = z
 export type CreateGoalRequest = z.infer<typeof CreateGoalRequestSchema>;
 
 export const ReplaceGoalRequestSchema = z
-  .strictObject({ ...fields, categoryId: fields.categoryId.optional() })
+  .strictObject({
+    ...fields,
+    categoryId: fields.categoryId.optional(),
+    isFocused: fields.isFocused.optional(),
+  })
   .superRefine(checkAutoPause);
 export type ReplaceGoalRequest = z.infer<typeof ReplaceGoalRequestSchema>;
 

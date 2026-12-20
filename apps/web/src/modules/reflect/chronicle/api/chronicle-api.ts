@@ -37,6 +37,8 @@ export interface ChronicleApi {
   createEntry(input: CreateEntryRequest): Promise<Entry>;
   updateEntry(id: string, patch: PatchEntryRequest): Promise<Entry>;
   deleteEntry(id: string): Promise<void>;
+  /** Cuts an entry in two at the instant `at`. */
+  splitEntry(id: string, at: string): Promise<Entry[]>;
   resolveOverlaps(keepId: string): Promise<ResolveOverlapsResponse>;
   undoResolve(undoId: string): Promise<void>;
 

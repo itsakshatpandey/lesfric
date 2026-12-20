@@ -14,6 +14,7 @@ export function toGoalResponse(view: GoalView): GoalResponse {
     description: view.description,
     priority: view.priority,
     isRoot: view.isRoot,
+    isFocused: view.isFocused,
     parentGoalId: view.parentGoalId,
     categoryId: view.categoryId,
     deadline: view.deadline,

@@ -164,7 +164,7 @@
 .weekHeads,
 .allDay {
   display: grid;
-  grid-template-columns: 58px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 58px repeat(var(--days, 7), minmax(0, 1fr));
 }
 .weekHead {
   display: flex;
@@ -213,7 +213,7 @@
 .hours {
   position: relative;
   display: grid;
-  grid-template-columns: 58px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 58px repeat(var(--days, 7), minmax(0, 1fr));
   min-width: 720px;
 }
 .gutter {
@@ -291,6 +291,24 @@
   border-radius: var(--pill);
   background: currentColor;
   opacity: 0.35;
+}
+
+/* ---------- one day, inside a card ---------- */
+.week[data-single] .weekTop,
+.week[data-single] .hours {
+  min-width: 0;
+}
+.week[data-single] .allDay {
+  padding-top: 6px;
+}
+.dayView {
+  margin-top: 10px;
+}
+.dayView .week {
+  max-height: 420px;
+  border: 1px solid rgb(var(--shade) / 0.08);
+  border-radius: 14px;
+  box-shadow: none;
 }
 
 /* ---------- task shelf ---------- */

@@ -88,3 +88,26 @@ export function subtreeIds(node: GoalTreeNodeResponse): Set<string> {
   visit(node);
   return out;
 }
+
+/** How many levels a tree shows before its branches start out collapsed, the root being the first. */
+export const OPEN_DEPTH = 5;
+
+/**
+ * The goals whose branches are collapsed: by default those on the last open level or deeper,
+ * except where the user has `toggled` one.
+ */
+export function collapsedIds(
+  root: GoalTreeNodeResponse,
+  toggled: ReadonlySet<string>,
+): Set<string> {
+  const out = new Set<string>();
+  const visit = (node: GoalTreeNodeResponse, depth: number) => {
+    const byDefault = depth >= OPEN_DEPTH && node.children.length > 0;
+    if (byDefault !== toggled.has(node.id)) out.add(node.id);
+    node.children.forEach((child) => {
+      visit(child, depth + 1);
+    });
+  };
+  visit(root, 1);
+  return out;
+}

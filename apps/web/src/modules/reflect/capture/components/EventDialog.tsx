@@ -1,13 +1,14 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
+import { todayIn, zonedInstant, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
+import { DateField } from '../../../../shared/ui/DateField';
 import type { CaptureEvent } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useDeleteEvent, useSaveEvent } from '../hooks/queries';
-import { useWhen, WhenFields } from './When';
 import s from './feelings.module.css';
 
 interface Props {
@@ -23,7 +24,11 @@ export function EventDialog({ event, onClose, onDeleted, preset }: Props) {
   const { timezone } = useCaptureDeps();
   const save = useSaveEvent();
   const remove = useDeleteEvent();
-  const when = useWhen(event?.at, timezone, preset);
+  const today = todayIn(timezone);
+  const [firstDate] = useState(() =>
+    event ? zonedParts(new Date(event.at), timezone).date : (preset?.date ?? today),
+  );
+  const [date, setDate] = useState(firstDate);
   const [description, setDescription] = useState(event?.description ?? '');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -34,12 +39,20 @@ export function EventDialog({ event, onClose, onDeleted, preset }: Props) {
       setProblem('Say what happened');
       return;
     }
-    const at = when.resolve();
-    if ('problem' in at) {
-      setProblem(at.problem);
+    if (date > today) {
+      setProblem('That hasn’t happened yet');
       return;
     }
     setProblem(null);
+    // An event belongs to a day. Noon keeps it on that day; today's is stamped by the server.
+    const untouched = event ? date === firstDate : date === today;
+    const at = untouched
+      ? {}
+      : {
+          at: new Date(
+            Math.min(zonedInstant(date, 720, timezone).getTime(), Date.now()),
+          ).toISOString(),
+        };
     const fields = { description: description.trim(), ...at };
     save.mutate(event ? { id: event.id, patch: fields } : { input: fields }, {
       onSuccess: onClose,
@@ -61,7 +74,7 @@ export function EventDialog({ event, onClose, onDeleted, preset }: Props) {
             setDescription(e.target.value);
           }}
         />
-        <WhenFields when={when} />
+        <DateField label="On" required value={date} onChange={setDate} />
         {problem && (
           <p className={s.problem} role="alert">
             {problem}

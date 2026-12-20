@@ -11,6 +11,9 @@ const EventIdsSchema = z
   .max(100)
   .refine((ids) => new Set(ids).size === ids.length, { error: 'ids must be unique' });
 
+/** Interactions a thought or feeling is about: standalone ones, or time entries with people. */
+const InteractionIdsSchema = EventIdsSchema;
+
 // The user's own list of feelings
 
 const feelingTypeFields = {
@@ -56,6 +59,7 @@ const feelingFields = {
   personIds: PersonIdsSchema,
   moment: MomentSchema,
   eventIds: EventIdsSchema,
+  interactionIds: InteractionIdsSchema,
   /** Written later: how the thing the feeling was about turned out. */
   outcome: z
     .string()
@@ -86,6 +90,7 @@ export const FeelingResponseSchema = z.object({
   personIds: z.array(IdSchema),
   moment: MomentSchema,
   eventIds: z.array(IdSchema),
+  interactionIds: z.array(IdSchema),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -99,6 +104,7 @@ const thoughtFields = {
   personIds: PersonIdsSchema,
   moment: MomentSchema,
   eventIds: EventIdsSchema,
+  interactionIds: InteractionIdsSchema,
 };
 
 export const CreateThoughtRequestSchema = z
@@ -120,6 +126,7 @@ export const ThoughtResponseSchema = z.object({
   personIds: z.array(IdSchema),
   moment: MomentSchema,
   eventIds: z.array(IdSchema),
+  interactionIds: z.array(IdSchema),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -266,3 +273,19 @@ export const ProgressListQuerySchema = z
   .refine(bothEnds, bothEndsError)
   .refine(ordered, orderedError);
 export type ProgressListQuery = z.infer<typeof ProgressListQuerySchema>;
+
+// Looking back, so that the day page doesn't have to fetch whole days or years to do it.
+export const OnThisDayQuerySchema = z.strictObject({ date: DateStringSchema });
+export type OnThisDayQuery = z.infer<typeof OnThisDayQuerySchema>;
+
+/** What was recorded on this date some months earlier. */
+export const OnThisDayResponseSchema = z.array(
+  z.object({ months: z.number(), date: z.string(), lines: z.array(z.string()) }),
+);
+export type OnThisDayResponse = z.infer<typeof OnThisDayResponseSchema>;
+
+/** Bad feelings at least 90 days old that nobody has written an ending for, newest first. */
+export const WorriesResponseSchema = z.array(
+  z.object({ id: IdSchema, at: z.string(), name: z.string(), note: z.string() }),
+);
+export type WorriesResponse = z.infer<typeof WorriesResponseSchema>;

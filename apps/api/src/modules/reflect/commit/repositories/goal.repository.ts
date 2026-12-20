@@ -15,6 +15,7 @@ export type GoalPatch = Partial<
     | 'description'
     | 'priority'
     | 'isRoot'
+    | 'isFocused'
     | 'deadline'
     | 'status'
     | 'statusChangedAt'

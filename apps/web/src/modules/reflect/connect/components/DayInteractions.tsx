@@ -4,24 +4,35 @@ import { zonedParts } from '../../../../shared/lib/dates';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Interaction } from '../api/connect-api';
-import { clock, initiatedLabel, mediumLabel, nameList } from '../domain/format';
+import { clock, initiatedLabel, nameList } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
-import { useInteractions, usePeople } from '../hooks/queries';
+import { useInteractions, usePeople, useMediums } from '../hooks/queries';
 import { OpenInteraction, openingFor, type Opened } from './OpenInteraction';
 
-/** The people you interacted with on one day. */
+/** The interactions of one day, each with the feelings and thoughts about it. */
 export function DayInteractions({ date }: { date: string }) {
-  const { timezone } = useConnectDeps();
+  const mediums = useMediums();
+  const { timezone, Linked } = useConnectDeps();
   const feed = useInteractions(date, date);
   const people = usePeople();
   const [opened, setOpened] = useState<Opened | null>(null);
   const namesOf = (ids: string[]) =>
     ids.flatMap((id) => people.data?.find((p) => p.id === id)?.name ?? []);
+  const time = (iso: string) => clock(zonedParts(new Date(iso), timezone).minutes);
   const line = (i: Interaction) =>
-    [mediumLabel(i.medium), initiatedLabel(i.initiatedBy), i.topic].filter(Boolean).join(' · ');
+    [
+      i.start ? `${time(i.start)} – ${i.end ? time(i.end) : 'now'}` : 'All day',
+      i.kind === 'entry' ? `with ${nameList(namesOf(i.personIds))}` : null,
+      mediums.label(i.medium),
+      initiatedLabel(i.initiatedBy, namesOf),
+      i.topic,
+      i.kind === 'interaction' && i.timeEntry ? `in ${i.timeEntry.label}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   return (
     <DayCard
-      title="People"
+      title="Interactions"
       action={
         <button
           type="button"
@@ -37,7 +48,7 @@ export function DayInteractions({ date }: { date: string }) {
     >
       <ErrorNote error={feed.error ?? people.error} />
       {feed.data?.length === 0 ? (
-        <p className={d.empty}>Nobody logged.</p>
+        <p className={d.empty}>No interactions recorded.</p>
       ) : (
         <ul className={d.list}>
           {feed.data?.map((item) => (
@@ -50,16 +61,16 @@ export function DayInteractions({ date }: { date: string }) {
                 }}
               >
                 <span className={d.body}>
-                  <b>{nameList(namesOf(item.personIds))}</b>
-                  {line(item) && <small>{line(item)}</small>}
+                  <b>
+                    {item.kind === 'entry'
+                      ? item.timeEntry?.label
+                      : nameList(namesOf(item.personIds))}
+                  </b>
+                  <small>{line(item)}</small>
                   {item.summary && <span className={d.clamp}>{item.summary}</span>}
                 </span>
-                {item.start && (
-                  <span className={d.when}>
-                    {clock(zonedParts(new Date(item.start), timezone).minutes)}
-                  </span>
-                )}
               </button>
+              <Linked interactionId={item.id} personIds={item.personIds} />
             </li>
           ))}
         </ul>

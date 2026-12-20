@@ -1,5 +1,8 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.feature.reflect.commit.domain.collapsedIds
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
 import dev.lesfric.core.ui.IconTap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -90,7 +93,16 @@ internal fun GoalScreen(
                         }
                     }
                 }) else emptyList()
-                OverflowMenu("More actions", convert + Action("Delete goal", danger = true) { sheet = GoalSheet.Delete })
+                val pin = Action(if (goal.isFocused) "Unpin from focus" else "Pin to focus") {
+                    scope.launch {
+                        try {
+                            repo.updateGoal(id, buildJsonObject { put("isFocused", !goal.isFocused) })
+                        } catch (e: Exception) {
+                            error = e
+                        }
+                    }
+                }
+                OverflowMenu("More actions", listOf(pin) + convert + Action("Delete goal", danger = true) { sheet = GoalSheet.Delete })
             }
         }
         if (goal == null) {
@@ -118,6 +130,7 @@ internal fun GoalScreen(
             Readout(goal, tree.data, today)
             Box(Modifier.height(6.dp))
             tree.data?.let { TaskList(repo, id, it.tasks, today) }
+            LocalSlots.current.goalExtra(id)
             Box(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label("Tree", Modifier.weight(1f))
@@ -127,7 +140,7 @@ internal fun GoalScreen(
                 // Re-keyed on resize, so it fits itself to the new height.
                 key(expanded) {
                     Box(Modifier.fillMaxWidth().height(if (expanded) 420.dp else 210.dp).card().clip(Shape)) {
-                        TreeCanvas(root, emptySet(), onOpen = { if (it.id != id) onOpenGoal(it.id) }, onActions = null, onMove = null)
+                        TreeCanvas(root, collapsedIds(root, emptySet()), totals = null, onOpen = { if (it.id != id) onOpenGoal(it.id) }, onActions = null, onMove = null)
                     }
                 }
                 if (root.children.isNotEmpty()) LButton(if (expanded) "Show less" else "Expand", { expanded = !expanded })

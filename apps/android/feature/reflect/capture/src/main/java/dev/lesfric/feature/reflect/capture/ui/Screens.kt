@@ -19,9 +19,16 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.lesfric.core.ui.CaptureRequest
+import dev.lesfric.core.ui.LTextField
+import dev.lesfric.core.ui.Place
+import dev.lesfric.core.ui.SceneTitle
+import dev.lesfric.core.ui.Tabs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -44,45 +51,119 @@ import dev.lesfric.feature.reflect.capture.data.Thought
 import java.time.Instant
 import java.time.ZoneId
 
-/** Capture. For now it holds the user's list of feelings. */
+private val tabs = listOf("feelings", "thoughts", "events", "journal", "plans", "progress", "categories")
+
+private class Row2(val key: String, val date: String, val title: String, val text: String?, val color: String?, val open: CaptureRequest)
+
+/** Capture: feelings, thoughts, events, the category journal, plans and progress. */
 @Composable
-fun CaptureScreen(repo: CaptureRepository) {
+fun CaptureScreen(repo: CaptureRepository, timezone: String) {
+    val zone = remember(timezone) { ZoneId.of(timezone) }
+    val today = Dates.today(timezone)
+    val from = Dates.addDays(today, -364)
+    var tab by rememberSaveable { mutableStateOf(tabs.first()) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var request by remember { mutableStateOf<CaptureRequest?>(null) }
+    val slots = remember(repo, timezone) { captureSlots(repo, timezone) }
+    fun dayOf(at: String) = Instant.parse(at).atZone(zone).toLocalDate().toString()
+
+    val loaded = load(repo, tab) {
+        when (tab) {
+            "feelings" -> {
+                val types = repo.feelingTypes().associateBy { it.id }
+                repo.feelingsIn(from, today).sortedByDescending { Instant.parse(it.at) }.map {
+                    val type = types[it.feelingTypeId]
+                    val text = listOfNotNull(it.note, it.outcome?.let { o -> "How it turned out: $o" }).joinToString("\n")
+                    Row2(it.id, dayOf(it.at), type?.name ?: "Feeling", text, type?.color, CaptureRequest("feeling", it.id, dayOf(it.at)))
+                }
+            }
+            "thoughts" -> repo.thoughtsIn(from, today).sortedByDescending { Instant.parse(it.at) }
+                .map { Row2(it.id, dayOf(it.at), "Thought", it.text, null, CaptureRequest("thought", it.id, dayOf(it.at))) }
+            "events" -> repo.events(from, today).sortedByDescending { Instant.parse(it.at) }
+                .map { Row2(it.id, dayOf(it.at), "Event", it.description, null, CaptureRequest("event", it.id, dayOf(it.at))) }
+            "journal" -> {
+                val names = repo.categories().associate { it.id to it.name }
+                repo.journals(from, today).sortedByDescending { it.date }
+                    .map { Row2(it.id, it.date, names[it.categoryId] ?: "Journal", it.text, null, CaptureRequest("journal", it.categoryId, it.date)) }
+            }
+            "plans" -> repo.plans(from, today).sortedByDescending { it.date }
+                .map { Row2(it.id, it.date, "Plan", it.text, null, CaptureRequest("plan", date = it.date)) }
+            "progress" -> {
+                val names = repo.goals().associate { it.id to it.name }
+                repo.progress(from, today).sortedByDescending { it.date }.map {
+                    val goals = it.goalIds.mapNotNull(names::get).joinToString(", ")
+                    Row2(it.id, it.date, goals.ifEmpty { "Progress" }, it.text, null, CaptureRequest("progress", it.id, it.date))
+                }
+            }
+            else -> emptyList()
+        }
+    }
+    val kind = mapOf("feelings" to "feeling", "thoughts" to "thought", "events" to "event", "journal" to "journal", "plans" to "plan", "progress" to "progress")[tab]
+    val rows = loaded.data.orEmpty().filter { search.isBlank() || it.text.orEmpty().contains(search.trim(), true) || it.title.contains(search.trim(), true) }
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SceneTitle(Place.Lake, "Capture", "What it was like")
+        Tabs(tabs, tab, {
+            tab = it
+            search = ""
+        })
+        if (tab == "categories") {
+            FeelingCategories(repo)
+        } else {
+            LButton("+  New ${kind.orEmpty()}", { request = CaptureRequest(kind.orEmpty()) }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+            if (loaded.data.orEmpty().size > 6) LTextField("Search", search, { search = it })
+            ErrorNote(loaded.error)
+            if (loaded.data?.isEmpty() == true) Text("Nothing here yet.", style = Type.bodySmall, modifier = Modifier.padding(8.dp))
+            rows.forEach { row -> key(row.key) {
+                Column(
+                    Modifier.fillMaxWidth().card().clickable { request = row.open }.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.color?.let { Dot(it, 11.dp) }
+                        Text(row.title, style = Type.label.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
+                        Text(if (row.date == today) "Today" else Dates.short(row.date, today), style = Type.label)
+                    }
+                    if (!row.text.isNullOrBlank()) Text(row.text, style = Type.body, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                }
+                if (tab == "events") slots.Linked(row.key, null, emptyList())
+            } }
+        }
+    }
+    request?.let { slots.Form(it) { request = null } }
+}
+
+@Composable
+private fun FeelingCategories(repo: CaptureRepository) {
     val types = load(repo, "types") { repo.feelingTypes() }
     var editing by remember { mutableStateOf<FeelingType?>(null) }
     var creating by remember { mutableStateOf(false) }
     val action = rememberAction()
-
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Capture", style = Type.title, modifier = Modifier.weight(1f))
-            LButton("+  Feeling", { creating = true }, variant = Variant.Primary)
+    LButton("+  New category", { creating = true }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+    ErrorNote(types.error ?: action.error)
+    types.data.orEmpty().forEach { type ->
+        Row(
+            Modifier.fillMaxWidth().card().clickable { editing = type }
+                .semantics { contentDescription = "Edit ${type.name}" }
+                .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Dot(type.color, 22.dp)
+            Text(type.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
+            Text(toneLabel(type.tone.toDouble()), style = Type.label)
+            IconTap(Icons.Rounded.Delete, "Delete ${type.name}", { action.run { repo.deleteFeelingType(type.id) } }, filled = false)
         }
-        Label("Your feelings", Modifier.padding(start = 6.dp, top = 8.dp))
-        ErrorNote(types.error ?: action.error)
-        types.data.orEmpty().forEach { type ->
-            Row(
-                Modifier.fillMaxWidth().card().clickable { editing = type }
-                    .semantics { contentDescription = "Edit ${type.name}" }
-                    .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Dot(type.color, 22.dp)
-                Text(type.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
-                Text(toneLabel(type.tone.toDouble()), style = Type.label)
-                IconTap(Icons.Rounded.Delete, "Delete ${type.name}", { action.run { repo.deleteFeelingType(type.id) } }, filled = false)
-            }
-        }
-        if (types.data?.isEmpty() == true) {
-            Text("You have no feelings yet. Tap any of these to add it, or make your own.", style = Type.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                starterFeelings.forEach { starter ->
-                    Chip(starter.name, false, { action.run { repo.saveFeelingType(null, starter.body()) } }, starter.color)
-                }
+    }
+    if (types.data?.isEmpty() == true) {
+        Text("You have no feeling categories yet. Tap any of these to add it, or make your own.", style = Type.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            starterFeelings.forEach { starter ->
+                Chip(starter.name, false, { action.run { repo.saveFeelingType(null, starter.body()) } }, starter.color)
             }
         }
     }
@@ -142,10 +223,10 @@ fun Impressions(repo: CaptureRepository, timezone: String, personId: String, nam
             }
         }
     }
-    if (addingThought) ThoughtSheet(repo, null, listOf(personId)) { addingThought = false }
-    if (addingFeeling) FeelingSheet(repo, zone, null, listOf(personId)) { addingFeeling = false }
-    editingThought?.let { ThoughtSheet(repo, it, listOf(personId)) { editingThought = null } }
-    editingFeeling?.let { FeelingSheet(repo, zone, it, listOf(personId)) { editingFeeling = null } }
+    if (addingThought) ThoughtSheet(repo, zone, null, listOf(personId), onDismiss = { addingThought = false })
+    if (addingFeeling) FeelingSheet(repo, zone, null, listOf(personId), onDismiss = { addingFeeling = false })
+    editingThought?.let { ThoughtSheet(repo, zone, it, listOf(personId), onDismiss = { editingThought = null }) }
+    editingFeeling?.let { FeelingSheet(repo, zone, it, listOf(personId), onDismiss = { editingFeeling = null }) }
 }
 
 /** How the feelings logged about a person average out, in words. */

@@ -7,7 +7,7 @@ import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Interaction, TrackedEntry } from '../api/connect-api';
-import { clock, duration, mediumLabel, nameList, parseClock } from '../domain/format';
+import { clock, duration, nameList, parseClock } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
 import {
   useCreateInteraction,
@@ -15,6 +15,7 @@ import {
   usePeople,
   useTrackedEntries,
   useUpdateInteraction,
+  useMediums,
 } from '../hooks/queries';
 import { InteractionFields, type InteractionDetails } from './InteractionFields';
 import { PeoplePicker } from './PeoplePicker';
@@ -42,6 +43,7 @@ export function InteractionDialog({
   mode: InteractionDialogMode;
   onClose: () => void;
 }) {
+  const mediums = useMediums();
   const { timezone } = useConnectDeps();
   const people = usePeople();
   const create = useCreateInteraction();
@@ -101,7 +103,7 @@ export function InteractionDialog({
   const [summary, setSummary] = useState(current?.summary ?? '');
   const [details, setDetails] = useState<InteractionDetails>({
     medium: current?.medium ?? null,
-    initiatedBy: current?.initiatedBy ?? null,
+    initiatedBy: current?.initiatedBy ?? [],
     topic: current?.topic ?? null,
     reason: current?.reason ?? null,
   });
@@ -143,7 +145,7 @@ export function InteractionDialog({
   const free = overlapping?.length === 0;
 
   const names = personIds.flatMap((id) => people.data?.find((p) => p.id === id)?.name ?? []);
-  const suggestedTitle = `${mediumLabel(details.medium) ?? 'Time'} with ${nameList(names)}`;
+  const suggestedTitle = `${mediums.label(details.medium) ?? 'Time'} with ${nameList(names)}`;
   const span = (e: TrackedEntry) =>
     `${clock(zonedParts(new Date(e.start), timezone).minutes)} – ${
       e.end ? clock(zonedParts(new Date(e.end), timezone).minutes) : 'now'
@@ -180,7 +182,8 @@ export function InteractionDialog({
       ...when,
       summary: summary.trim() || null,
       medium: details.medium,
-      initiatedBy: details.initiatedBy,
+      // Someone taken off the interaction can't be left as having started it.
+      initiatedBy: details.initiatedBy.filter((id) => id === 'me' || personIds.includes(id)),
       topic: details.topic,
       reason: details.reason,
       ...link,
@@ -263,7 +266,7 @@ export function InteractionDialog({
             setSummary(e.target.value);
           }}
         />
-        <InteractionFields value={details} onChange={setDetails} />
+        <InteractionFields personIds={personIds} value={details} onChange={setDetails} />
 
         {linked && !allDay && (
           <label className={s.check}>

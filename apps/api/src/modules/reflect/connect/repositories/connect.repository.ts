@@ -1,5 +1,11 @@
 import type { Tx } from '../../../../shared/db/unit-of-work.js';
-import type { Interaction, NewInteraction, NewPerson, Person } from '../domain/types.js';
+import type {
+  CustomMedium,
+  Interaction,
+  NewInteraction,
+  NewPerson,
+  Person,
+} from '../domain/types.js';
 
 export type PersonPatch = Partial<
   Pick<Person, 'name' | 'group' | 'from' | 'metAt' | 'dob' | 'document' | 'askNext'>
@@ -20,6 +26,8 @@ export type InteractionPatch = Partial<
 >;
 
 export interface InteractionRepository {
+  /** Which of `ids` are interactions of the user's. */
+  idsAmong(userId: string, ids: readonly string[]): Promise<string[]>;
   findById(userId: string, id: string, tx?: Tx): Promise<Interaction | null>;
   /**
    * Without a range, everything. With one: timed interactions covering part of
@@ -43,4 +51,12 @@ export interface TemplateRepository {
   /** `null` if the user has never saved one. */
   get(userId: string): Promise<string | null>;
   set(userId: string, template: string): Promise<void>;
+}
+
+export interface MediumRepository {
+  /** In the order they were added. */
+  list(userId: string): Promise<CustomMedium[]>;
+  exists(userId: string, id: string, tx?: Tx): Promise<boolean>;
+  create(medium: CustomMedium): Promise<CustomMedium>;
+  rename(userId: string, id: string, name: string): Promise<CustomMedium | null>;
 }

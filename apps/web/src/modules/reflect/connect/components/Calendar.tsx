@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { addDays, zonedInstant } from '../../../../shared/lib/dates';
 import type { Interaction } from '../api/connect-api';
 import { inColumns } from '../domain/calendar';
-import { clock, duration, mediumLabel, nameList } from '../domain/format';
+import { clock, duration, nameList } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
+import { useMediums } from '../hooks/queries';
 import { Avatars } from './Avatar';
 import s from './calendar.module.css';
 
@@ -39,6 +40,7 @@ export function Calendar({
   onCreateAllDay,
   onOpen,
 }: Props) {
+  const mediums = useMediums();
   const { timezone } = useConnectDeps();
   const scroller = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ date: string; anchor: number; head: number } | null>(null);
@@ -96,7 +98,7 @@ export function Calendar({
   const describe = (item: Interaction) =>
     item.kind === 'entry' ? (item.timeEntry?.label ?? '') : nameList(namesOf(item.personIds));
   const detail = (item: Interaction) =>
-    [mediumLabel(item.medium), item.summary ?? item.topic].filter(Boolean).join(' · ');
+    [mediums.label(item.medium), item.summary ?? item.topic].filter(Boolean).join(' · ');
 
   return (
     <div className={`${s.calendar ?? ''} rise`} data-many={many || undefined}>

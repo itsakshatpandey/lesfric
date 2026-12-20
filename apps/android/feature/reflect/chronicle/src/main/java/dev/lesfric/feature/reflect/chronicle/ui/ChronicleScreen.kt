@@ -1,5 +1,8 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import androidx.compose.ui.unit.sp
+import dev.lesfric.feature.reflect.chronicle.domain.drawnEnd
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -74,6 +77,7 @@ import dev.lesfric.feature.reflect.chronicle.domain.dateOf
 import dev.lesfric.feature.reflect.chronicle.domain.dayStart
 import dev.lesfric.feature.reflect.chronicle.domain.duration
 import dev.lesfric.feature.reflect.chronicle.domain.endMs
+import dev.lesfric.feature.reflect.chronicle.domain.gapAt
 import dev.lesfric.feature.reflect.chronicle.domain.label
 import dev.lesfric.feature.reflect.chronicle.domain.minutesOf
 import dev.lesfric.feature.reflect.chronicle.domain.placeDay
@@ -129,19 +133,19 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Chronicle", style = Type.title, modifier = Modifier.weight(1f))
-                if (section == "tracker") LButton("+  Entry", {
-                    // The last hour when looking at today, a morning hour on any other day.
-                    val end = if (date == today) Instant.ofEpochMilli(now) else dayStart(date, zone).plusSeconds(10 * 3600)
-                    sheet = EntryMode.Create(end.minusSeconds(3600), end)
-                }, variant = Variant.Primary)
-            }
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            dev.lesfric.core.ui.SceneTitle(dev.lesfric.core.ui.Place.Sea, "Chronicle", "Where your time goes", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), height = 92.dp)
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Segmented(listOf("tracker", "statistics", "categories"), section, { section = it })
                 if (section == "tracker") {
                     Segmented(listOf("day", "week", "list"), view, { view = it })
-                    LocalPeopleSlots.current?.TrackerAction(if (view == "list") today else date)
+                    LButton("+  New entry", {
+                        // The last hour when looking at today, a morning hour on any other day.
+                        val end = if (date == today) Instant.ofEpochMilli(now) else dayStart(date, zone).plusSeconds(10 * 3600)
+                        sheet = EntryMode.Create(end.minusSeconds(3600), end)
+                    }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+                    CaptureActions(if (view == "list") today else date) {
+                        LocalPeopleSlots.current?.TrackerAction(if (view == "list") today else date)
+                    }
                 }
             }
             error?.let { ErrorNote(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
@@ -157,14 +161,14 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
                         date = it
                         view = "day"
                     },
-                    onCreate = { start -> sheet = EntryMode.Create(start, start.plusSeconds(3600)) },
+                    onCreate = { start, end -> sheet = EntryMode.Create(start, end) },
                     onOpen = { sheet = EntryMode.Edit(it) },
                 )
             } else if (view == "day") {
                 DayView(
                     repo, zone, date, today, now, categories, scroll,
                     onDate = { date = it },
-                    onCreate = { start -> sheet = EntryMode.Create(start, start.plusSeconds(3600)) },
+                    onCreate = { start, end -> sheet = EntryMode.Create(start, end) },
                     onOpen = { sheet = EntryMode.Edit(it) },
                 )
             } else {
@@ -240,7 +244,7 @@ private fun DayView(
     categories: List<Category>,
     scroll: ScrollState,
     onDate: (String) -> Unit,
-    onCreate: (Instant) -> Unit,
+    onCreate: (Instant, Instant) -> Unit,
     onOpen: (Entry) -> Unit,
 ) {
     val day = load(repo, date) { repo.entries(date, date) }
@@ -280,12 +284,18 @@ private fun DayView(
                 .drawBehind {
                     for (i in 0..hours) drawLine(Tokens.line, Offset(gutter.toPx(), i * hourPx), Offset(size.width, i * hourPx))
                 }
-                .pointerInput(from, to) {
+                .pointerInput(from, to, day.data) {
                     detectTapGestures { at ->
+                        // A tap between two entries fills the whole gap.
+                        val gap = gapAt(placed.map { it.entry }, from + (at.y / hourPx * HOUR_MS).toLong(), System.currentTimeMillis())
+                        if (gap != null) {
+                            create(Instant.ofEpochMilli(gap.first), Instant.ofEpochMilli(gap.second))
+                            return@detectTapGestures
+                        }
                         // Snapped to the quarter hour that was tapped.
                         val quarter = (at.y / (hourPx / 4)).toLong()
                         val start = from + quarter * 15 * 60_000
-                        if (start < System.currentTimeMillis()) create(Instant.ofEpochMilli(start))
+                        if (start < System.currentTimeMillis()) create(Instant.ofEpochMilli(start), Instant.ofEpochMilli(start + HOUR_MS))
                     }
                 },
         ) {
@@ -299,12 +309,13 @@ private fun DayView(
             val lane = maxWidth - gutter
             placed.forEach { block ->
                 val top = hourHeight * ((block.start - from).toFloat() / HOUR_MS)
-                val height = (hourHeight * ((block.end - block.start).toFloat() / HOUR_MS)).coerceAtLeast(22.dp)
+                val drawn = drawnEnd(block, placed, (HOUR_MS * (22.dp / hourHeight)).toLong())
+                val height = (hourHeight * ((drawn - block.start).toFloat() / HOUR_MS)).coerceAtLeast(8.dp)
                 val width = lane / block.cols
                 val running = block.entry.end == null
                 Row(
                     Modifier.offset(x = gutter + width * block.col, y = top).width(width).height(height)
-                        .padding(horizontal = 2.dp, vertical = 1.dp)
+                        .padding(horizontal = 2.dp, vertical = if (height < 22.dp) 0.dp else 1.dp)
                         .card(if (running) Tokens.signal else Tokens.surface, RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onOpen(block.entry) }
@@ -314,7 +325,8 @@ private fun DayView(
                     Column(Modifier.padding(horizontal = 8.dp, vertical = if (height < 40.dp) 0.dp else 6.dp)) {
                         Text(
                             block.entry.label(),
-                            style = Type.bodySmall.copy(color = if (running) Tokens.onSignal else Tokens.text, fontWeight = Type.heading.fontWeight),
+                            style = Type.bodySmall.copy(color = if (running) Tokens.onSignal else Tokens.text, fontWeight = Type.heading.fontWeight)
+                                .let { if (height < 18.dp) it.copy(fontSize = 9.sp, lineHeight = 9.sp) else it },
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         if (height >= 48.dp) {
@@ -401,4 +413,21 @@ private fun ListView(
             item { LButton("Show older", { days = (days + 60).coerceAtMost(360) }, Modifier.fillMaxWidth()) }
         }
     }
+}
+
+/** Buttons to record a feeling, thought or event without leaving the tracker. */
+@Composable
+private fun CaptureActions(date: String, first: @Composable () -> Unit) {
+    val slots = dev.lesfric.core.ui.LocalCaptureSlots.current
+    var request by remember { mutableStateOf<dev.lesfric.core.ui.CaptureRequest?>(null) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        first()
+        if (slots != null) listOf("feeling" to "Feeling", "thought" to "Thought", "event" to "Event").forEach { (kind, label) ->
+            LButton("+  $label", { request = dev.lesfric.core.ui.CaptureRequest(kind, date = date) })
+        }
+    }
+    request?.let { current -> slots?.Form(current) { request = null } }
 }

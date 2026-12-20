@@ -1,3 +1,10 @@
+.slot {
+  display: flex;
+  flex: none;
+}
+.slot[data-hidden] {
+  visibility: hidden;
+}
 .idle,
 .running {
   display: flex;

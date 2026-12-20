@@ -32,47 +32,50 @@ export function TimerWidget() {
     }
   }
 
-  // The Chronicle page has the full timer bar.
-  const { pathname } = useLocation();
-  if (timer.data === undefined || pathname === '/chronicle') return null;
+  // The Chronicle page has the full timer bar. The widget keeps its place there, unseen, so
+  // that the header's tabs don't move sideways.
+  const hidden = useLocation().pathname === '/chronicle';
+  if (timer.data === undefined) return null;
   return (
     <>
-      {running ? (
-        <div className={s.running} data-testid="timer-running">
+      <div className={s.slot} data-hidden={hidden || undefined} inert={hidden}>
+        {running ? (
+          <div className={s.running} data-testid="timer-running">
+            <button
+              type="button"
+              className={s.what}
+              title="Edit the running timer"
+              onClick={() => {
+                setForm({ kind: 'edit', entry: running });
+              }}
+            >
+              <b className="mono">{elapsed(now - Date.parse(running.start))}</b>
+              <span>{running.title || running.task ? entryLabel(running) : 'Running'}</span>
+            </button>
+            <button
+              type="button"
+              className={s.stop}
+              aria-label="Stop timer"
+              title="Stop timer"
+              disabled={stop.isPending}
+              onClick={onStop}
+            >
+              <Square size={14} fill="currentColor" />
+            </button>
+          </div>
+        ) : (
           <button
             type="button"
-            className={s.what}
-            title="Edit the running timer"
+            className={s.idle}
             onClick={() => {
-              setForm({ kind: 'edit', entry: running });
+              setForm({ kind: 'start' });
             }}
           >
-            <b className="mono">{elapsed(now - Date.parse(running.start))}</b>
-            <span>{running.title || running.task ? entryLabel(running) : 'Running'}</span>
+            <Play size={15} fill="currentColor" />
+            <span>Start timer</span>
           </button>
-          <button
-            type="button"
-            className={s.stop}
-            aria-label="Stop timer"
-            title="Stop timer"
-            disabled={stop.isPending}
-            onClick={onStop}
-          >
-            <Square size={14} fill="currentColor" />
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className={s.idle}
-          onClick={() => {
-            setForm({ kind: 'start' });
-          }}
-        >
-          <Play size={15} fill="currentColor" />
-          <span>Start timer</span>
-        </button>
-      )}
+        )}
+      </div>
       {form && (
         <EntryDialog
           mode={form}

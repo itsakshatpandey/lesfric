@@ -2,6 +2,7 @@ import type {
   CreateEntryRequest,
   EntryListQuery,
   PatchEntryRequest,
+  SplitEntryRequest,
   StartTimerRequest,
   StopTimerRequest,
 } from '@lesfric/contracts';
@@ -12,13 +13,15 @@ import {
   ValidationError,
 } from '../../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
+import { initiatorsAfter } from '../../../../shared/initiators.js';
 import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import { addDays, startOfDayInZone } from '../../../../shared/time/dates.js';
 import type { CommitApi, TaskInfo } from '../../commit/index.js';
 import { checkTimes, MAX_ENTRY_MS, overlappingIds, type TimeProblem } from '../domain/rules.js';
+import { snapshot } from '../domain/snapshot.js';
 import type { TimeEntry } from '../domain/types.js';
-import type { PeoplePort } from '../ports.js';
+import type { MediumPort, PeoplePort } from '../ports.js';
 import type { CategoryRepository } from '../repositories/category.repository.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
 
@@ -48,7 +51,7 @@ function assertTitled(title: string | null, taskId: string | null): void {
 type InteractionInput = {
   personIds?: string[] | undefined;
   medium?: TimeEntry['medium'] | undefined;
-  initiatedBy?: TimeEntry['initiatedBy'] | undefined;
+  initiatedBy?: string[] | undefined;
   topic?: string | null | undefined;
   reason?: string | null | undefined;
 };
@@ -58,16 +61,23 @@ function interactionPatch(input: InteractionInput) {
   return {
     ...(input.personIds !== undefined && { personIds: input.personIds }),
     ...(input.medium !== undefined && { medium: input.medium }),
-    ...(input.initiatedBy !== undefined && { initiatedBy: input.initiatedBy }),
     ...(input.topic !== undefined && { topic: input.topic }),
     ...(input.reason !== undefined && { reason: input.reason }),
   };
 }
 
+/** Who reached out, once `input` is applied to an entry. */
+function initiators(input: InteractionInput, current: TimeEntry | null): string[] {
+  return initiatorsAfter(
+    input.initiatedBy,
+    current?.initiatedBy ?? [],
+    input.personIds ?? current?.personIds ?? [],
+  );
+}
+
 const noInteraction = {
   personIds: [],
   medium: null,
-  initiatedBy: null,
   topic: null,
   reason: null,
 };
@@ -75,7 +85,7 @@ const noInteraction = {
 type LinkInput = {
   taskId?: string | null | undefined;
   categoryId?: string | null | undefined;
-  newTask?: { name: string; goalId: string } | undefined;
+  newTask?: { name: string; goalId?: string | null | undefined } | undefined;
 };
 
 export class EntryService {
@@ -84,6 +94,7 @@ export class EntryService {
     private readonly categories: CategoryRepository,
     private readonly commit: CommitApi,
     private readonly people: PeoplePort,
+    private readonly mediums: MediumPort,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -118,6 +129,7 @@ export class EntryService {
           ...link,
           ...noInteraction,
           ...interactionPatch(input),
+          initiatedBy: initiators(input, null),
           source: 'manual',
           externalId: null,
           reviewState: 'accepted',
@@ -150,6 +162,7 @@ export class EntryService {
           title,
           ...link,
           ...interactionPatch(input),
+          initiatedBy: initiators(input, current),
           ...(input.description !== undefined && { description: input.description }),
         },
         tx,
@@ -174,6 +187,32 @@ export class EntryService {
       return updated;
     });
     return this.view(ctx, entry);
+  }
+
+  /**
+   * Cuts one entry in two. Both halves keep everything about it; splitting a running timer
+   * leaves the second half running.
+   */
+  async split(ctx: RequestContext, id: string, input: SplitEntryRequest): Promise<EntryView[]> {
+    const at = new Date(input.at);
+    const parts = await this.uow.run(async (tx) => {
+      const current = await this.load(ctx, id, tx);
+      const now = this.clock.now();
+      if (at <= current.start || at >= (current.end ?? now)) {
+        throw new ValidationError('Pick a time inside the entry', { reason: 'OUTSIDE_ENTRY' });
+      }
+      assertTimes(current.start, at, now);
+      // The first half is finished first, so a running second half doesn't clash with it.
+      const title = current.title ?? (current.taskId ? null : 'Untitled');
+      const first = await this.entries.update(ctx.userId, id, { end: at, title }, tx);
+      if (!first) throw new NotFoundError('Time entry', id);
+      const second = await this.entries.create(
+        { ...snapshot(current), id: this.ids.next(), start: at, externalId: null },
+        tx,
+      );
+      return [first, second];
+    });
+    return this.views(ctx, parts);
   }
 
   async delete(ctx: RequestContext, id: string): Promise<void> {
@@ -204,6 +243,7 @@ export class EntryService {
             ...link,
             ...noInteraction,
             ...interactionPatch(input),
+            initiatedBy: initiators(input, null),
             source: 'timer',
             externalId: null,
             reviewState: 'accepted',
@@ -244,6 +284,7 @@ export class EntryService {
           title,
           ...link,
           ...interactionPatch(input),
+          initiatedBy: initiators(input, running),
           ...(input.description !== undefined && { description: input.description }),
         },
         tx,
@@ -307,6 +348,7 @@ export class EntryService {
 
   private async assertPeople(ctx: RequestContext, input: InteractionInput, tx: Tx) {
     if (input.personIds?.length) await this.people.assertExist(ctx.userId, input.personIds, tx);
+    await this.mediums.assertExists(ctx.userId, input.medium, tx);
   }
 
   /** Works out the task and category an entry will have after `input` is applied. */
@@ -318,8 +360,8 @@ export class EntryService {
   ): Promise<{ taskId: string | null; categoryId: string | null }> {
     let taskId = input.taskId !== undefined ? input.taskId : (current?.taskId ?? null);
     if (input.newTask) {
-      taskId = await this.commit.createTask(ctx, input.newTask, tx);
-      return { taskId, categoryId: null };
+      const { name, goalId = null } = input.newTask;
+      taskId = await this.commit.createTask(ctx, { name, goalId }, tx);
     }
     if (taskId) {
       const task = (await this.commit.describeTasks(ctx, [taskId], tx)).get(taskId);

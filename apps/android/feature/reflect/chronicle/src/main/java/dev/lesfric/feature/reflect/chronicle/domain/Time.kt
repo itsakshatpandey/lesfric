@@ -63,6 +63,15 @@ internal fun Entry.endMs(now: Long): Long = end?.let { Instant.parse(it).toEpoch
 internal class Placed(val entry: Entry, val start: Long, val end: Long, val col: Int, var cols: Int)
 
 /**
+ * How far down a block is drawn. Very short ones are stretched to [min] so they can be tapped,
+ * but never into the next entry, which would look like an overlap.
+ */
+internal fun drawnEnd(block: Placed, all: List<Placed>, min: Long): Long {
+    val next = all.filter { it !== block && it.start >= block.end }.minOfOrNull { it.start } ?: Long.MAX_VALUE
+    return maxOf(block.end, minOf(block.start + min, next))
+}
+
+/**
  * Lays out the part of each entry that falls in [from, to). Blocks that share time go
  * side by side: each gets a column and the number of columns its group needs.
  */

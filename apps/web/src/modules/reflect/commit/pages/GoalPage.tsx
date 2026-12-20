@@ -9,6 +9,8 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Pin,
+  PinOff,
 } from 'lucide-react';
 import { Fragment, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -34,6 +36,7 @@ import {
   useTimeStats,
   useToday,
   useTree,
+  useUpdateGoal,
 } from '../hooks/queries';
 import s from './goal-page.module.css';
 
@@ -163,6 +166,7 @@ function GoalView({ id }: { id: string }) {
   const query = useGoal(id);
   const tree = useTree(id);
   const convert = useConvertGoalToTask();
+  const pin = useUpdateGoal();
   const { goalInsights } = useCommitDeps();
   const [open, setOpen] = useState<'subgoal' | 'edit' | 'delete' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -253,10 +257,20 @@ function GoalView({ id }: { id: string }) {
           >
             <Pencil size={16} />
           </Button>
+          <Button
+            icon
+            aria-label={goal.isFocused ? 'Unpin from focus' : 'Pin to focus'}
+            title={goal.isFocused ? 'Unpin from focus' : 'Pin to focus'}
+            onClick={() => {
+              pin.mutate({ id: goal.id, patch: { isFocused: !goal.isFocused } });
+            }}
+          >
+            {goal.isFocused ? <PinOff size={16} /> : <Pin size={16} />}
+          </Button>
           <Menu label="More actions" items={items} />
         </div>
       </header>
-      <ErrorNote error={convert.error} />
+      <ErrorNote error={convert.error ?? pin.error} />
       <div className={s.columns}>
         <div className={s.main}>
           <Progress tree={tree.data} />

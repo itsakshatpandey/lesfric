@@ -21,6 +21,8 @@ export function createChronicleRouter({ categories, entries, insights }: Control
   router.patch('/entries/:id', entries.patch);
   router.delete('/entries/:id', entries.remove);
 
+  router.post('/entries/:id/split', entries.split);
+
   router.get('/timer', entries.timer);
   router.post('/timer', entries.start);
   router.post('/timer/stop', entries.stop);

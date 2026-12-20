@@ -199,15 +199,18 @@ export function ReflectPage({ timezone }: { timezone: string }) {
           <Chapter index={0} sky="dawn" title="Start of day" about="What you’re walking into">
             <capture.DayPlan date={date} />
             <commit.DayTasks date={date} />
+            <div className={s.wide}>
+              <commit.DayCalendar date={date} />
+            </div>
             {!future && <capture.DayMoment date={date} moment="start" />}
           </Chapter>
           {!future && (
             <>
               <Chapter index={1} sky="day" title="During the day" about="Who and what filled it">
                 <connect.DayInteractions date={date} />
-                <capture.DayEvents date={date} />
-                <capture.DayMoment date={date} moment="day" />
                 <capture.DayJournal date={date} />
+                <capture.DayMoment date={date} moment="day" />
+                <capture.DayEvents date={date} />
               </Chapter>
               <Chapter index={2} sky="night" title="End of day" about="What you’re left with">
                 <capture.DayMoment date={date} moment="end" />

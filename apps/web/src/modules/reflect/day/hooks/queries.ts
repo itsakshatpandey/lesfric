@@ -41,6 +41,19 @@ export function useRecentSchedule() {
   });
 }
 
+export function useOnThisDay(date: string) {
+  const { api } = useInsightsDeps();
+  return useQuery({
+    queryKey: ['insights', 'on-this-day', date],
+    queryFn: () => api.onThisDay(date),
+  });
+}
+
+export function useWorries() {
+  const { api } = useInsightsDeps();
+  return useQuery({ queryKey: ['insights', 'worries'], queryFn: () => api.worries() });
+}
+
 export function useSetOutcome() {
   const { api } = useInsightsDeps();
   const client = useQueryClient();

@@ -6,6 +6,12 @@ export interface CategoryUsagePort {
   assertUnused(userId: string, categoryId: string, tx: Tx): Promise<void>;
 }
 
+/** The ways of interacting a user has added. Implemented by Connect. */
+export interface MediumPort {
+  /** Throws `NotFoundError` for an id that isn't one of the user's mediums. */
+  assertExists(userId: string, medium: string | null | undefined, tx?: Tx): Promise<void>;
+}
+
 /** What Chronicle needs to know about people. Implemented by Connect. */
 export interface PeoplePort {
   /** Throws `NotFoundError` unless every id is one of the user's people. */

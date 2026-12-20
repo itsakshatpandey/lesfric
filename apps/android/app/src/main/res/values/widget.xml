@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#FBFCFD</color>
+    <color name="widget_raised">#EFF1F4</color>
+    <color name="widget_text">#101216</color>
+    <color name="widget_text2">#646A75</color>
+    <color name="widget_ink">#111317</color>
+    <color name="widget_on_ink">#FFFFFF</color>
+    <string name="widget_timer_label">Timer</string>
+    <string name="widget_timer_about">What’s running, with start and stop</string>
+    <string name="widget_today_label">Today</string>
+    <string name="widget_today_about">Today’s tasks under a sky that follows the clock</string>
+</resources>

@@ -1,12 +1,7 @@
 import { z } from 'zod';
 import { DateStringSchema, IdSchema, IsoDateTimeSchema } from './common.js';
 import { TaskStatusSchema } from './commit/tasks.js';
-import {
-  interactionDetails,
-  InitiatorSchema,
-  MediumSchema,
-  PersonIdsSchema,
-} from './people-links.js';
+import { interactionDetails, MediumSchema, PersonIdsSchema } from './people-links.js';
 
 // Categories
 
@@ -67,8 +62,12 @@ const links = {
   taskId: IdSchema.nullable(),
   /** Only used while no task is linked: an entry on a task has its goal's category. */
   categoryId: IdSchema.nullable(),
-  /** Creates a task under the goal and links the entry to it, in one step. */
-  newTask: z.strictObject({ name: z.string().trim().min(1).max(200), goalId: IdSchema }),
+  /** Creates a task, under a goal or on its own, and links the entry to it in one step. */
+  newTask: z.strictObject({
+    name: z.string().trim().min(1).max(200),
+    /** Left out or `null` for a task that isn't under any goal. */
+    goalId: IdSchema.nullable().optional(),
+  }),
   /** Marks the linked task as done in the same transaction. */
   completeTask: z.boolean(),
 };
@@ -90,6 +89,10 @@ export const PatchEntryRequestSchema = z
   .refine((v) => Object.keys(v).length > 0, { error: 'at least one field is required' })
   .refine(oneTaskSource, oneTaskSourceError);
 export type PatchEntryRequest = z.infer<typeof PatchEntryRequestSchema>;
+
+/** Cuts an entry in two at `at`, which has to fall inside it. */
+export const SplitEntryRequestSchema = z.strictObject({ at: IsoDateTimeSchema });
+export type SplitEntryRequest = z.infer<typeof SplitEntryRequestSchema>;
 
 export const StartTimerRequestSchema = z
   .strictObject({
@@ -119,7 +122,7 @@ export const EntryResponseSchema = z.object({
   description: z.string().nullable(),
   personIds: z.array(IdSchema),
   medium: MediumSchema.nullable(),
-  initiatedBy: InitiatorSchema.nullable(),
+  initiatedBy: z.array(z.string()),
   topic: z.string().nullable(),
   reason: z.string().nullable(),
   start: IsoDateTimeSchema,

@@ -17,8 +17,9 @@ const TRANSITIONS: Record<TaskKind, Partial<Record<TaskStatus, readonly TaskStat
     cancelled: ['not_started'],
   },
   recurring: {
-    started: ['paused', 'cancelled'],
-    paused: ['started', 'cancelled'],
+    started: ['paused', 'completed', 'cancelled'],
+    paused: ['started', 'completed', 'cancelled'],
+    completed: ['started'],
     cancelled: ['started'],
   },
 };

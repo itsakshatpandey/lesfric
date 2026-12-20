@@ -1,4 +1,4 @@
-import { History, Trash2 } from 'lucide-react';
+import { History, Scissors, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { ApiError } from '../../../../shared/http/client';
 import { zonedInstant, zonedParts } from '../../../../shared/lib/dates';
@@ -20,6 +20,7 @@ import {
   useUpdateEntry,
 } from '../hooks/queries';
 import { CategorySelect } from './CategorySelect';
+import { SplitDialog } from './SplitDialog';
 import { TaskPicker, takesCategory, type TaskChoice } from './TaskPicker';
 import s from './entry-form.module.css';
 
@@ -60,6 +61,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const discard = useDiscardTimer();
   const remove = useDeleteEntry();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [splitting, setSplitting] = useState(false);
 
   const entry = mode.kind === 'edit' || mode.kind === 'stop' ? mode.entry : undefined;
   const source = entry ?? (mode.kind === 'create' ? mode.from : undefined);
@@ -85,7 +87,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
   const [personIds, setPersonIds] = useState(source?.personIds ?? []);
   const [details, setDetails] = useState({
     medium: source?.medium ?? null,
-    initiatedBy: source?.initiatedBy ?? null,
+    initiatedBy: source?.initiatedBy ?? [],
     topic: source?.topic ?? null,
     reason: source?.reason ?? null,
   });
@@ -148,8 +150,13 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     return zonedInstant(date, minutes, timezone);
   }
 
-  const startAt = instant(startDate, startTime, prevEnd ?? entry?.start);
-  const endAt = instant(endDate, endTime, entry?.end);
+  const given = mode.kind === 'create' ? mode : null;
+  const startAt = instant(
+    startDate,
+    startTime,
+    prevEnd ?? entry?.start ?? given?.start.toISOString(),
+  );
+  const endAt = instant(endDate, endTime, entry?.end ?? given?.end.toISOString());
   const length =
     startAt && endAt && hasEnd
       ? endAt.getTime() - (hasStart ? startAt : new Date(entry?.start ?? 0)).getTime()
@@ -161,8 +168,12 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
       description: description.trim() || null,
       personIds,
       ...details,
+      initiatedBy: details.initiatedBy.filter((id) => id === 'me' || personIds.includes(id)),
       ...(task.kind === 'new'
-        ? { newTask: { name: task.name.trim(), goalId: task.goalId } }
+        ? {
+            newTask: { name: task.name.trim(), goalId: task.goalId },
+            ...(takesCategory(task) && { categoryId: categoryId || null }),
+          }
         : task.kind === 'task'
           ? { taskId: task.id, ...(takesCategory(task) && { categoryId: categoryId || null }) }
           : { taskId: null, categoryId: categoryId || null }),
@@ -233,6 +244,18 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     discard.isPending ||
     remove.isPending;
   const reason = error instanceof ApiError ? (error.details as { reason?: string }).reason : null;
+
+  if (splitting && entry) {
+    return (
+      <SplitDialog
+        entry={entry}
+        onBack={() => {
+          setSplitting(false);
+        }}
+        onDone={onClose}
+      />
+    );
+  }
 
   return (
     <Dialog title={titles[mode.kind]} onClose={onClose}>
@@ -327,7 +350,9 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
             setDescription(e.target.value);
           }}
         />
-        {personIds.length > 0 && <people.Details value={details} onChange={setDetails} />}
+        {personIds.length > 0 && (
+          <people.Details personIds={personIds} value={details} onChange={setDetails} />
+        )}
         {task.kind !== 'none' && mode.kind !== 'start' && (mode.kind === 'stop' || !running) && (
           <>
             {entry?.task?.status === 'completed' &&
@@ -354,6 +379,18 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
           <p className={s.problem} role="alert">
             The running timer is over 24 hours old. Stop it first and say when it ended.
           </p>
+        )}
+        {mode.kind === 'edit' && (
+          <Button
+            variant="ghost"
+            disabled={pending}
+            onClick={() => {
+              setSplitting(true);
+            }}
+          >
+            <Scissors size={16} />
+            Split entry
+          </Button>
         )}
         {mode.kind === 'edit' && (
           <Button

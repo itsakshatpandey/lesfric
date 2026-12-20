@@ -17,16 +17,15 @@ internal val mediums = listOf(
     "other" to "Other",
 )
 
-internal val initiators = listOf("me" to "Me", "them" to "Them", "both" to "Both of us")
-
-internal fun initiatedLabel(initiatedBy: String?): String? = when (initiatedBy) {
-    "me" -> "You reached out"
-    "them" -> "They reached out"
-    "both" -> "You both reached out"
-    else -> null
+/** "You reached out", "You and Rahul reached out". "me" in the list is the user. */
+internal fun initiatedLabel(initiatedBy: List<String>, namesOf: (List<String>) -> List<String>): String? {
+    val names = listOfNotNull("You".takeIf { "me" in initiatedBy }) + namesOf(initiatedBy - "me")
+    return if (names.isEmpty()) null else "${nameList(names)} reached out"
 }
 
-internal fun mediumLabel(medium: String?): String? = mediums.firstOrNull { it.first == medium }?.second
+/** [options] are the built-in [mediums] followed by the user's own. */
+internal fun mediumLabel(medium: String?, options: List<Pair<String, String>>): String? =
+    options.firstOrNull { it.first == medium }?.second
 
 internal fun initials(name: String): String =
     name.split(Regex("""\s+""")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }

@@ -1,10 +1,12 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { todayIn } from '../../../../shared/lib/dates';
+import { matches } from '../../../../shared/lib/search';
 import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { SearchBox } from '../../../../shared/ui/SearchBox';
 import { TextArea } from '../../../../shared/ui/Field';
 import type { Progress } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
@@ -31,6 +33,11 @@ export function ProgressDialog({ note, date: initialDate, onClose }: Props) {
   const [goalIds, setGoalIds] = useState(note?.goalIds ?? []);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  // Picked goals stay in view whatever is typed, so it's clear what will be saved.
+  const shownGoals = (goals.data ?? []).filter(
+    (g) => goalIds.includes(g.id) || matches(query, g.name),
+  );
 
   function submit(e: SyntheticEvent) {
     e.preventDefault();
@@ -65,8 +72,9 @@ export function ProgressDialog({ note, date: initialDate, onClose }: Props) {
         {goals.data && goals.data.length > 0 && (
           <div className={f.group}>
             <span>Goals (optional)</span>
+            <SearchBox label="Search goals" value={query} onChange={setQuery} />
             <div className={f.options} role="group" aria-label="Goals">
-              {goals.data.map((g) => (
+              {shownGoals.map((g) => (
                 <button
                   key={g.id}
                   type="button"
@@ -83,6 +91,7 @@ export function ProgressDialog({ note, date: initialDate, onClose }: Props) {
                   {g.name}
                 </button>
               ))}
+              {shownGoals.length === 0 && <span>No goal matches.</span>}
             </div>
           </div>
         )}

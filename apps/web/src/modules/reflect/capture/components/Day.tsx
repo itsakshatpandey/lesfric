@@ -216,7 +216,6 @@ export function DayPlan({ date }: { date: string }) {
 export function DayEvents({ date }: { date: string }) {
   const events = useEvents();
   const { timezone } = useCaptureDeps();
-  const clock = useClock();
   const preset = usePreset(date, usualMinutes.day);
   const [open, setOpen] = useState<{ event?: CaptureEvent } | null>(null);
   const close = () => {
@@ -256,7 +255,6 @@ export function DayEvents({ date }: { date: string }) {
                 }}
               >
                 <span className={`${d.body ?? ''} ${d.clamp ?? ''}`}>{e.description}</span>
-                <span className={d.when}>{clock(e.at)}</span>
               </button>
             </li>
           ))}

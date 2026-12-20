@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Authenticator
+import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -70,6 +71,9 @@ interface AccessTokens {
     suspend fun refresh(): String?
 }
 
+/** Shared by every client. A screen's reads all have to be under way at once to be batched. */
+private val dispatcher = Dispatcher().apply { maxRequestsPerHost = 64 }
+
 /**
  * A JSON Retrofit instance. With [tokens], requests carry the bearer token, and a 401
  * triggers one refresh and retry.
@@ -77,6 +81,7 @@ interface AccessTokens {
 fun createRetrofit(baseUrl: String, tokens: AccessTokens? = null): Retrofit {
     val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .addInterceptor(ServerAddress.interceptor)
+        .dispatcher(dispatcher)
     if (tokens != null) {
         client.addInterceptor { chain ->
             val token = tokens.current() ?: runBlocking { tokens.refresh() }
@@ -84,6 +89,8 @@ fun createRetrofit(baseUrl: String, tokens: AccessTokens? = null): Retrofit {
             if (token != null) request.header("Authorization", "Bearer $token")
             chain.proceed(request.build())
         }
+        client.addInterceptor(SharedReads)
+        client.addInterceptor(BatchedReads)
         client.authenticator(RefreshAuthenticator(tokens))
     }
     return Retrofit.Builder()

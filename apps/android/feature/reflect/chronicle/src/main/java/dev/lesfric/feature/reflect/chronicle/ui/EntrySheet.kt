@@ -44,7 +44,6 @@ import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.chronicle.data.Entry
-import dev.lesfric.feature.reflect.chronicle.data.GoalOption
 import dev.lesfric.feature.reflect.chronicle.data.ResolveResult
 import dev.lesfric.feature.reflect.chronicle.domain.dateOf
 import dev.lesfric.feature.reflect.chronicle.domain.duration
@@ -73,7 +72,7 @@ internal sealed interface EntryMode {
 internal sealed interface TaskChoice {
     data object None : TaskChoice
     data class Existing(val id: String, val name: String) : TaskChoice
-    data class New(val name: String, val goalId: String) : TaskChoice
+    data class New(val name: String, val goalId: String?) : TaskChoice
 }
 
 private const val HOUR_MS = 3_600_000L
@@ -117,6 +116,7 @@ internal fun EntrySheet(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var splitting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // Stopping normally means "now". A timer left on for over a day has to be told when it ended.
@@ -136,8 +136,9 @@ internal fun EntrySheet(
         return instantAt(date, minutes, zone)
     }
 
-    val startAt = instant(startDate, startTime, prevEnd ?: entry?.start)
-    val endAt = instant(endDate, endTime, entry?.end)
+    val given = mode as? EntryMode.Create
+    val startAt = instant(startDate, startTime, prevEnd ?: entry?.start ?: given?.start?.toString())
+    val endAt = instant(endDate, endTime, entry?.end ?: given?.end?.toString())
 
     fun run(block: suspend () -> Unit) {
         busy = true
@@ -166,7 +167,7 @@ internal fun EntrySheet(
             when (val t = task) {
                 is TaskChoice.New -> putJsonObject("newTask") {
                     put("name", t.name.trim())
-                    put("goalId", t.goalId)
+                    put("goalId", JsonPrimitive(t.goalId))
                 }
                 is TaskChoice.Existing -> put("taskId", t.id)
                 TaskChoice.None -> {
@@ -174,9 +175,11 @@ internal fun EntrySheet(
                     put("categoryId", JsonPrimitive(categoryId.ifEmpty { null }))
                 }
             }
+            // A new task without a goal leaves the category to the entry.
+            (task as? TaskChoice.New)?.takeIf { it.goalId == null }?.let { put("categoryId", JsonPrimitive(categoryId.ifEmpty { null })) }
             put("personIds", JsonArray(people.personIds.map(::JsonPrimitive)))
             put("medium", JsonPrimitive(people.medium))
-            put("initiatedBy", JsonPrimitive(people.initiatedBy))
+            put("initiatedBy", JsonArray(people.initiatedBy.filter { it == "me" || it in people.personIds }.map(::JsonPrimitive)))
             put("topic", JsonPrimitive(people.topic))
             put("reason", JsonPrimitive(people.reason))
             if (complete && task != TaskChoice.None && mode != EntryMode.Start) put("completeTask", true)
@@ -203,6 +206,11 @@ internal fun EntrySheet(
         is EntryMode.Stop -> "Stop the timer"
     }
 
+    if (splitting && entry != null) {
+        SplitSheet(repo, zone, entry, onBack = { splitting = false }, onDone = onDismiss)
+        return
+    }
+
     Sheet(heading, onDismiss) {
         if (stale) Text("This timer has been running for more than a day. When did the work actually end?", style = Type.bodySmall)
         if (entry != null && !running && entry.overlaps && mode is EntryMode.Edit) {
@@ -216,7 +224,7 @@ internal fun EntrySheet(
         }
         LTextField(if (task == TaskChoice.None) "What did you work on?" else "Title (optional)", title, { title = it })
         TaskPicker(repo, task) { task = it }
-        if (task == TaskChoice.None) {
+        if (task == TaskChoice.None || (task as? TaskChoice.New)?.goalId == null && task is TaskChoice.New) {
             val categories = load(repo, Unit) { repo.categories() }.data.orEmpty()
                 .filter { !it.archived || it.id == categoryId }
             val options = listOf("" to "No category") + categories.map { it.id to it.name } + ("new" to "+  New category")
@@ -293,6 +301,7 @@ internal fun EntrySheet(
             LButton("Discard timer", { run { repo.discardTimer() } }, Modifier.fillMaxWidth(), variant = Variant.Ghost, enabled = !busy)
         }
         if (mode is EntryMode.Edit) {
+            LButton("Split entry", { splitting = true }, Modifier.fillMaxWidth(), variant = Variant.Ghost, enabled = !busy)
             LButton(
                 when {
                     confirmDelete -> "Tap again to delete for good"
@@ -308,6 +317,55 @@ internal fun EntrySheet(
                 enabled = !busy,
             )
         }
+    }
+}
+
+/** Cuts one entry in two. It starts out halfway through. */
+@Composable
+private fun SplitSheet(repo: ChronicleRepository, zone: ZoneId, entry: Entry, onBack: () -> Unit, onDone: () -> Unit) {
+    val start = remember(entry.id) { Instant.parse(entry.start) }
+    val end = remember(entry.id) { entry.end?.let(Instant::parse) ?: Instant.now() }
+    val middle = remember(entry.id) { Instant.ofEpochSecond((start.epochSecond + end.epochSecond) / 2 / 60 * 60) }
+    var date by remember { mutableStateOf(dateOf(middle, zone)) }
+    var time by remember { mutableStateOf(clock(minutesOf(middle, zone))) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val at = parseClock(time)?.let { instantAt(date, it, zone) }?.takeIf { it > start && it < end }
+    fun label(instant: Instant) = clock(minutesOf(instant, zone))
+    val until = if (entry.end == null) "now" else label(end)
+
+    Sheet("Split entry", onBack) {
+        if (dateOf(start, zone) != dateOf(end, zone)) DateField("Split on", date) { if (it != null) date = it }
+        LTextField("Split at", time, { time = it }, placeholder = "10:00")
+        if (at != null) {
+            val first = duration(at.toEpochMilli() - start.toEpochMilli())
+            val second = duration(end.toEpochMilli() - at.toEpochMilli())
+            Text("${label(start)} – ${label(at)} ($first), then ${label(at)} – $until ($second)", style = Type.mono.copy(color = Tokens.text2))
+        } else {
+            Text("Pick a time between ${label(start)} and $until", style = Type.bodySmall.copy(color = Tokens.warn))
+        }
+        ErrorNote(error)
+        SheetActions(
+            "Split",
+            {
+                val cut = at ?: return@SheetActions
+                busy = true
+                scope.launch {
+                    try {
+                        repo.splitEntry(entry.id, cut.toString())
+                        onDone()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = describe(e)
+                        busy = false
+                    }
+                }
+            },
+            onBack, enabled = !busy && at != null,
+        )
     }
 }
 
@@ -359,20 +417,17 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
                     }
                 }
                 ErrorNote(tasks.error)
-                goals.firstOrNull()?.let { first: GoalOption ->
-                    LButton(
-                        if (needle.isEmpty()) "+  Create a new task" else "+  Create “$needle” as a new task",
-                        { choose(TaskChoice.New(needle, first.id)) },
-                    )
-                }
+                LButton(
+                    if (needle.isEmpty()) "+  Create a new task" else "+  Create “$needle” as a new task",
+                    { choose(TaskChoice.New(needle, null)) },
+                )
             }
         }
     }
     if (value is TaskChoice.New) {
         LTextField("New task", value.name, { onChange(value.copy(name = it)) })
-        if (goals.any { it.id == value.goalId }) {
-            Choice("In goal", goals.map { it.id to it.name }, value.goalId) { onChange(value.copy(goalId = it)) }
-        }
+        val options = listOf("" to "No goal") + goals.map { it.id to it.name }
+        Choice("In goal", options, value.goalId.orEmpty()) { onChange(value.copy(goalId = it.ifEmpty { null })) }
     }
 }
 

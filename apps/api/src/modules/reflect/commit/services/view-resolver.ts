@@ -76,7 +76,7 @@ export class ViewResolver {
         deadlineInheritedFrom: eff.inheritedFrom,
         isOverdue: isOverdue(eff.deadline, today, isTaskFinished(task.status)),
         isScheduledToday:
-          task.recurrence && task.startsOn
+          task.recurrence && task.startsOn && task.status !== 'completed'
             ? isScheduledOn(task.recurrence, task.startsOn, today)
             : null,
         isDoneToday: recurring ? doneToday.has(task.id) : null,

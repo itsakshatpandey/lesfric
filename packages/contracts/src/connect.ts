@@ -1,12 +1,7 @@
 import { z } from 'zod';
 import { CategoryColorSchema } from './chronicle.js';
 import { DateStringSchema, IdSchema, IsoDateTimeSchema } from './common.js';
-import {
-  interactionDetails,
-  InitiatorSchema,
-  MediumSchema,
-  PersonIdsSchema,
-} from './people-links.js';
+import { interactionDetails, MediumSchema, PersonIdsSchema } from './people-links.js';
 
 // People
 
@@ -107,7 +102,7 @@ export const InteractionResponseSchema = z.object({
   end: IsoDateTimeSchema.nullable(),
   summary: z.string().nullable(),
   medium: MediumSchema.nullable(),
-  initiatedBy: InitiatorSchema.nullable(),
+  initiatedBy: z.array(z.string()),
   topic: z.string().nullable(),
   reason: z.string().nullable(),
   /** For an interaction, the entry it is linked to. For an entry, the entry itself. */

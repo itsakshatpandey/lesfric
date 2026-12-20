@@ -30,6 +30,7 @@ data class Person(
     val metAt: String? = null,
     val dob: String? = null,
     val document: String = "",
+    val askNext: List<String> = emptyList(),
     val lastSeen: String? = null,
     val totalMinutes: Double = 0.0,
     val recentMinutes: Double = 0.0,
@@ -53,13 +54,17 @@ data class Interaction(
     val end: String? = null,
     val summary: String? = null,
     val medium: String? = null,
-    val initiatedBy: String? = null,
+    val initiatedBy: List<String> = emptyList(),
     val topic: String? = null,
     val reason: String? = null,
     val timeEntry: LinkedEntry? = null,
 ) {
     val allDay: Boolean get() = start == null
 }
+
+/** A way of interacting that the user added. */
+@Serializable
+data class CustomMedium(val id: String, val name: String)
 
 @Serializable
 data class TrackedTask(val name: String)
@@ -125,6 +130,10 @@ internal interface ConnectService {
     @GET("$C/person-template") suspend fun template(): Template
     @PUT("$C/person-template") suspend fun saveTemplate(@Body body: JsonObject): Response<Unit>
 
+    @GET("$C/mediums") suspend fun mediums(): List<CustomMedium>
+    @POST("$C/mediums") suspend fun createMedium(@Body body: JsonObject): CustomMedium
+    @PATCH("$C/mediums/{id}") suspend fun renameMedium(@Path("id") id: String, @Body body: JsonObject): CustomMedium
+
     @GET("$C/interactions") suspend fun interactions(@Query("from") from: String, @Query("to") to: String): List<Interaction>
     @GET("$C/interactions") suspend fun interactionsWith(@Query("personId") personId: String): List<Interaction>
     @POST("$C/interactions") suspend fun createInteraction(@Body body: JsonObject): Interaction
@@ -164,6 +173,13 @@ class ConnectRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}
     suspend fun deletePerson(id: String) = writeUnit { service.deletePerson(id) }
     suspend fun template() = api { service.template() }.template
     suspend fun saveTemplate(text: String) = writeUnit { service.saveTemplate(buildJsonObject { put("template", text) }) }
+
+    suspend fun mediums() = api { service.mediums() }
+    /** Adds a medium, or renames the one with [id]. */
+    suspend fun saveMedium(id: String?, name: String) = write {
+        val body = buildJsonObject { put("name", name) }
+        if (id == null) service.createMedium(body) else service.renameMedium(id, body)
+    }
 
     suspend fun interactions(from: String, to: String) = api { service.interactions(from, to) }
     suspend fun interactionsWith(personId: String) = api { service.interactionsWith(personId) }

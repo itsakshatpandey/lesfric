@@ -13,6 +13,7 @@ function toGoal(doc: GoalDoc): Goal {
     description: doc.description,
     priority: doc.priority,
     isRoot: doc.isRoot,
+    isFocused: doc.isFocused ?? false,
     parentGoalId: doc.parentGoalId,
     categoryId: doc.categoryId,
     deadline: doc.deadline,

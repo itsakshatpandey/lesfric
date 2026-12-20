@@ -17,10 +17,13 @@ export function Track({
   feelings,
   thoughts,
   empty,
+  flat,
 }: {
   feelings: readonly Feeling[];
   thoughts: readonly Thought[];
-  empty: string;
+  empty?: string;
+  /** One short list with the day on each row, instead of a heading for each day. */
+  flat?: boolean;
 }) {
   const { timezone } = useCaptureDeps();
   const types = useFeelingTypes();
@@ -29,6 +32,7 @@ export function Track({
   const close = () => {
     setEditing(null);
   };
+  const dayName = (date: string) => (date === today ? 'Today' : shortDate(date, today));
 
   const items: Item[] = [
     ...thoughts.map((t) => ({ kind: 'thought' as const, at: t.at, thought: t })),
@@ -43,13 +47,13 @@ export function Track({
     days.set(date, day);
   }
 
-  if (items.length === 0) return <p className={s.muted}>{empty}</p>;
+  if (items.length === 0) return empty ? <p className={s.muted}>{empty}</p> : null;
   return (
     <>
-      <div className={s.days}>
+      <div className={flat ? undefined : s.days}>
         {[...days].map(([date, rows]) => (
           <section key={date}>
-            <h4>{date === today ? 'Today' : shortDate(date, today)}</h4>
+            {!flat && <h4>{dayName(date)}</h4>}
             <ul className={s.impressions}>
               {rows.map(({ item, minutes }) => {
                 const type =
@@ -70,6 +74,7 @@ export function Track({
                       <small>
                         {type && <i style={{ '--color': type.color } as CSSProperties} />}
                         <b>{item.kind === 'thought' ? 'Thought' : (type?.name ?? 'Feeling')}</b>
+                        {flat && `${dayName(date)} · `}
                         {clockText(minutes)}
                       </small>
                       {text && <p>{text}</p>}

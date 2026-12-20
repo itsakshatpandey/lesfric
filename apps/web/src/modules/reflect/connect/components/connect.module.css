@@ -209,3 +209,55 @@
 .create:disabled {
   opacity: 0.6;
 }
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.group > span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 148px;
+  overflow-y: auto;
+}
+.option {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 0 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--raised);
+  border: 0;
+  border-radius: var(--pill);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--fast),
+    color var(--fast),
+    transform 300ms var(--spring);
+}
+.option:active {
+  transform: scale(0.94);
+}
+.option[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.mediums {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.manage {
+  align-self: flex-start;
+}

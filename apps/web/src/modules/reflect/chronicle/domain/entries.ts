@@ -88,6 +88,27 @@ export function timeWithin(
   return Math.max(0, to - from);
 }
 
+/**
+ * The free time around `at` between two entries: from where the one before ends to where the one
+ * after starts. Null unless there is an entry on both sides.
+ */
+export function gapAt(
+  entries: { start: string; end: string | null }[],
+  at: number,
+  now: number,
+): { start: number; end: number } | null {
+  let start = -Infinity;
+  let end = Infinity;
+  for (const entry of entries) {
+    const from = Date.parse(entry.start);
+    const to = entry.end ? Date.parse(entry.end) : now;
+    if (to <= at) start = Math.max(start, to);
+    else if (from >= at) end = Math.min(end, from);
+    else return null;
+  }
+  return Number.isFinite(start) && Number.isFinite(end) && end > start ? { start, end } : null;
+}
+
 /** The Monday of the week the date is in. */
 export function weekStart(date: string): string {
   return addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));

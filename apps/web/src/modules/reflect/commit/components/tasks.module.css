@@ -162,6 +162,10 @@
   .row {
     grid-template-columns: 38px minmax(0, 1fr) auto;
   }
+  /* The gap left where a repeating task's history would be. */
+  .row > span:empty {
+    display: none;
+  }
 }
 .rowActions {
   display: flex;
@@ -198,4 +202,36 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--text-2);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.tools > :first-child {
+  flex: 1;
+}
+.fold {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  background: var(--raised);
+  border: 0;
+  border-radius: 50%;
+  color: var(--text);
+  cursor: pointer;
+}
+.fold svg {
+  transition: transform 300ms var(--spring);
+}
+.fold[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.fold:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

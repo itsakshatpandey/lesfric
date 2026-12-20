@@ -5,14 +5,14 @@ import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Select } from '../../../../shared/ui/Field';
-import type { Interaction, Medium } from '../api/connect-api';
+import type { Interaction } from '../api/connect-api';
 import { Calendar } from '../components/Calendar';
 import { InteractionList } from '../components/InteractionList';
 import { OpenInteraction, openingFor, type Opened } from '../components/OpenInteraction';
 import { Segmented } from '../components/Segmented';
-import { duration, mediums, weekStart } from '../domain/format';
+import { duration, weekStart } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
-import { useInteractions, useNow, usePeople } from '../hooks/queries';
+import { useInteractions, useNow, usePeople, useMediums } from '../hooks/queries';
 import s from './connect-pages.module.css';
 
 const views = ['day', 'week', 'list'] as const;
@@ -25,7 +25,8 @@ export function InteractionsPage() {
   const [view, setView] = useState<View>('day');
   const [date, setDate] = useState(today);
   const [person, setPerson] = useState('');
-  const [medium, setMedium] = useState<Medium | ''>('');
+  const mediums = useMediums();
+  const [medium, setMedium] = useState('');
   const [opened, setOpened] = useState<Opened | null>(null);
 
   const monday = weekStart(date);
@@ -111,7 +112,7 @@ export function InteractionsPage() {
             label="Medium"
             value={medium}
             onChange={setMedium}
-            options={[{ value: '', label: 'Any medium' }, ...mediums]}
+            options={[{ value: '', label: 'Any medium' }, ...mediums.options]}
           />
         </div>
         <div className={s.end}>

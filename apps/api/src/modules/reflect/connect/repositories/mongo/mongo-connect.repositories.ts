@@ -1,15 +1,24 @@
 import { sessionOf } from '../../../../../shared/db/mongo-unit-of-work.js';
 import type { Tx } from '../../../../../shared/db/unit-of-work.js';
-import type { Interaction, NewInteraction, NewPerson, Person } from '../../domain/types.js';
+import { readInitiators } from '../../../../../shared/initiators.js';
+import type {
+  CustomMedium,
+  Interaction,
+  NewInteraction,
+  NewPerson,
+  Person,
+} from '../../domain/types.js';
 import type {
   ConnectModels,
   InteractionDoc,
+  MediumDoc,
   PersonDoc,
   TemplateDoc,
 } from '../../models/connect.models.js';
 import type {
   InteractionPatch,
   InteractionRepository,
+  MediumRepository,
   PersonPatch,
   PersonRepository,
   TemplateRepository,
@@ -41,8 +50,7 @@ function toInteraction(doc: InteractionDoc): Interaction {
     end: doc.end,
     summary: doc.summary,
     medium: doc.medium,
-    // Interactions from before this field existed have nothing in it.
-    initiatedBy: doc.initiatedBy ?? null,
+    initiatedBy: readInitiators(doc.initiatedBy, doc.personIds),
     topic: doc.topic,
     reason: doc.reason,
     timeEntryId: doc.timeEntryId,
@@ -110,6 +118,14 @@ export class MongoInteractionRepository implements InteractionRepository {
     return doc ? toInteraction(doc) : null;
   }
 
+  async idsAmong(userId: string, ids: readonly string[]): Promise<string[]> {
+    const docs = await this.model
+      .find({ userId, _id: { $in: [...ids] } })
+      .select('_id')
+      .lean<{ _id: string }[]>();
+    return docs.map((doc) => doc._id);
+  }
+
   async list(
     userId: string,
     {
@@ -162,6 +178,12 @@ export class MongoInteractionRepository implements InteractionRepository {
       { $pull: { personIds: personId } },
       { session },
     );
+    // Matched on its own: `$pull` fails on the single word older records hold here.
+    await this.model.updateMany(
+      { userId, initiatedBy: personId },
+      { $pull: { initiatedBy: personId } },
+      { session },
+    );
   }
 }
 
@@ -175,5 +197,41 @@ export class MongoTemplateRepository implements TemplateRepository {
 
   async set(userId: string, template: string): Promise<void> {
     await this.model.updateOne({ _id: userId }, { $set: { template } }, { upsert: true });
+  }
+}
+
+const toMedium = (doc: MediumDoc): CustomMedium => ({
+  id: doc._id,
+  userId: doc.userId,
+  name: doc.name,
+});
+
+export class MongoMediumRepository implements MediumRepository {
+  constructor(private readonly model: ConnectModels['mediums']) {}
+
+  async list(userId: string): Promise<CustomMedium[]> {
+    // Ids are UUIDv7, so they sort by when they were made.
+    const docs = await this.model.find({ userId }).sort({ _id: 1 }).lean<MediumDoc[]>();
+    return docs.map(toMedium);
+  }
+
+  async exists(userId: string, id: string, tx?: Tx): Promise<boolean> {
+    const count = await this.model
+      .countDocuments({ _id: id, userId })
+      .session(sessionOf(tx) ?? null)
+      .exec();
+    return count > 0;
+  }
+
+  async create({ id, userId, name }: CustomMedium): Promise<CustomMedium> {
+    const doc = await this.model.create({ _id: id, userId, name });
+    return toMedium(doc.toObject());
+  }
+
+  async rename(userId: string, id: string, name: string): Promise<CustomMedium | null> {
+    const doc = await this.model
+      .findOneAndUpdate({ _id: id, userId }, { $set: { name } }, { returnDocument: 'after' })
+      .lean<MediumDoc>();
+    return doc ? toMedium(doc) : null;
   }
 }

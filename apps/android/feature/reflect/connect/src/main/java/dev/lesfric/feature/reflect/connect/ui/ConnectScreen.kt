@@ -1,4 +1,13 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package dev.lesfric.feature.reflect.connect.ui
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.key
+import dev.lesfric.core.ui.LocalCaptureSlots
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +56,6 @@ import dev.lesfric.feature.reflect.connect.domain.day
 import dev.lesfric.feature.reflect.connect.domain.duration
 import dev.lesfric.feature.reflect.connect.domain.initiatedLabel
 import dev.lesfric.feature.reflect.connect.domain.mediumLabel
-import dev.lesfric.feature.reflect.connect.domain.mediums
 import dev.lesfric.feature.reflect.connect.domain.minutesOf
 import dev.lesfric.feature.reflect.connect.domain.mondayOf
 import dev.lesfric.feature.reflect.connect.domain.nameList
@@ -58,7 +66,11 @@ import java.time.ZoneId
 typealias EntryEditor = @Composable (id: String, date: String, onClose: () -> Unit) -> Unit
 
 /** Connect's UI as other features see it. */
-fun peopleSlots(repo: ConnectRepository, timezone: String): PeopleSlots = object : PeopleSlots {
+fun peopleSlots(repo: ConnectRepository, timezone: String, entryEditor: EntryEditor): PeopleSlots = object : PeopleSlots {
+    @Composable
+    override fun DayInteractions(date: String) =
+        DayRows(repo, ZoneId.of(timezone), Dates.today(timezone), date, entryEditor)
+
     @Composable
     override fun Picker(label: String, value: List<String>, onChange: (List<String>) -> Unit) =
         PeoplePicker(repo, label, value, onChange)
@@ -69,8 +81,12 @@ fun peopleSlots(repo: ConnectRepository, timezone: String): PeopleSlots = object
             // The details only mean something while there is someone on the entry.
             onChange(if (it.isEmpty()) PeopleLink() else value.copy(personIds = it))
         }
-        if (value.personIds.isNotEmpty()) DetailFields(value, onChange)
+        if (value.personIds.isNotEmpty()) DetailFields(repo, value.personIds, value, onChange)
     }
+
+    @Composable
+    override fun InteractionPicker(personIds: List<String>, value: List<String>, onChange: (List<String>) -> Unit) =
+        InteractionChips(repo, ZoneId.of(timezone), personIds, value, onChange)
 
     @Composable
     override fun TrackerAction(date: String) {
@@ -115,16 +131,14 @@ fun ConnectScreen(
         )
     } else {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Connect", style = Type.title, modifier = Modifier.weight(1f))
-                when (section) {
-                    "interactions" -> LButton("+  Interaction", { opened = Opened.Create(today) }, variant = Variant.Primary)
-                    "people" -> LButton("+  Person", { addingPerson = true }, variant = Variant.Primary)
-                }
-            }
+            dev.lesfric.core.ui.SceneTitle(dev.lesfric.core.ui.Place.Village, "Connect", "Who you spend it with", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), height = 92.dp)
             Tabs(
                 listOf("interactions", "people", "statistics", "template"), section, { section = it },
-                Modifier.padding(start = 20.dp, top = 8.dp),
+                Modifier.padding(start = 16.dp, top = 12.dp),
+            )
+            if (section == "people") LButton(
+                "+  New person", { addingPerson = true },
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), variant = Variant.Primary,
             )
             when (section) {
                 "interactions" -> Interactions(repo, zone, today) { opened = it }
@@ -178,12 +192,14 @@ private fun Interactions(repo: ConnectRepository, zone: ZoneId, today: String, o
     val preset = if (person.isEmpty()) emptyList() else listOf(person)
     val active = listOf(person, medium).count { it.isNotEmpty() }
 
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Segmented(listOf("day", "week", "list"), view, { view = it })
+        LButton("+  New interaction", { onOpen(Opened.Create(today, personIds = preset)) }, Modifier.fillMaxWidth(), variant = Variant.Primary)
         if (filtering) {
             val options = listOf("" to "Everyone") + people.data.orEmpty().map { it.id to it.name }
             if (options.any { it.first == person }) Choice("Person", options, person) { person = it }
-            Choice("How", listOf("" to "Any way") + mediums, medium) { medium = it }
+            val ways = listOf("" to "Any way") + mediumOptions(repo)
+            if (ways.any { it.first == medium }) Choice("How", ways, medium) { medium = it }
         }
     }
     val filterButton: @Composable () -> Unit = {
@@ -207,7 +223,7 @@ private fun Interactions(repo: ConnectRepository, zone: ZoneId, today: String, o
             if (feed.data != null && shown.isEmpty()) {
                 Text("No interactions in the last $days days.", style = Type.bodySmall, modifier = Modifier.padding(vertical = 24.dp))
             }
-            Rows(shown, zone, today, now, namesOf) { onOpen(Opened.Edit(it)) }
+            Rows(repo, shown, zone, today, now, namesOf) { onOpen(Opened.Edit(it)) }
             if (feed.data != null && days < 360) LButton("Show older", { days = (days + 60).coerceAtMost(360) }, Modifier.fillMaxWidth())
         }
     } else {
@@ -239,6 +255,19 @@ private fun Interactions(repo: ConnectRepository, zone: ZoneId, today: String, o
     }
 }
 
+/** One day's interactions, for the Reflect day page. */
+@Composable
+private fun DayRows(repo: ConnectRepository, zone: ZoneId, today: String, date: String, entryEditor: EntryEditor) {
+    val feed = load(repo, "day-$date") { repo.interactions(date, date) }
+    val people = load(repo, "people") { repo.people() }
+    val namesOf: (List<String>) -> List<String> = { ids -> ids.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name } }
+    var opened by remember { mutableStateOf<Opened?>(null) }
+    ErrorNote(feed.error)
+    if (feed.data?.isEmpty() == true) Text("No interactions recorded.", style = Type.bodySmall)
+    Rows(repo, feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, dated = false) { opened = Opened.Edit(it) }
+    opened?.let { OpenedSheet(repo, zone, it, entryEditor) { opened = null } }
+}
+
 /** Every interaction with one person, newest first. */
 @Composable
 private fun History(repo: ConnectRepository, zone: ZoneId, today: String, personId: String, onOpen: (Interaction) -> Unit) {
@@ -247,16 +276,19 @@ private fun History(repo: ConnectRepository, zone: ZoneId, today: String, person
     val namesOf: (List<String>) -> List<String> = { ids -> ids.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name } }
     ErrorNote(feed.error)
     if (feed.data?.isEmpty() == true) Text("No interactions yet.", style = Type.bodySmall)
-    Rows(feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, onOpen)
+    Rows(repo, feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, onOpen = onOpen)
 }
 
 @Composable
-private fun Rows(items: List<Interaction>, zone: ZoneId, today: String, now: Long, namesOf: (List<String>) -> List<String>, onOpen: (Interaction) -> Unit) {
+private fun Rows(repo: ConnectRepository, items: List<Interaction>, zone: ZoneId, today: String, now: Long, namesOf: (List<String>) -> List<String>, dated: Boolean = true, onOpen: (Interaction) -> Unit) {
+    val options = mediumOptions(repo)
     items.groupBy { it.day(zone) }.forEach { (day, group) ->
-        Label(if (day == today) "Today" else Dates.short(day, today), Modifier.padding(top = 8.dp), color = Tokens.text)
-        group.forEach { item ->
+        if (dated) Label(if (day == today) "Today" else Dates.short(day, today), Modifier.padding(top = 8.dp), color = Tokens.text)
+        group.forEach { item -> key(item.kind, item.id) {
             Row(
-                Modifier.fillMaxWidth().card().clickable { onOpen(item) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth()
+                    .then(if (dated) Modifier.card() else Modifier.background(Tokens.raised, RoundedCornerShape(14.dp)))
+                    .clickable { onOpen(item) }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -267,7 +299,7 @@ private fun Rows(items: List<Interaction>, zone: ZoneId, today: String, now: Lon
                     val start = item.start?.let(Instant::parse)
                     val end = item.end?.let(Instant::parse)
                     val time = if (start == null) "All day" else "${clock(minutesOf(start, zone))} – ${end?.let { clock(minutesOf(it, zone)) } ?: "now"}"
-                    Text(listOfNotNull(time, mediumLabel(item.medium), initiatedLabel(item.initiatedBy), item.timeEntry?.label).joinToString(" · "), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(time, mediumLabel(item.medium, options), initiatedLabel(item.initiatedBy, namesOf), item.timeEntry?.label).joinToString(" · "), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     item.summary?.let { Text(it, style = Type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
                 if (item.start != null) {
@@ -275,6 +307,33 @@ private fun Rows(items: List<Interaction>, zone: ZoneId, today: String, now: Lon
                     Text(duration(length), style = Type.mono.copy(color = Tokens.text))
                 }
             }
+            LocalCaptureSlots.current?.Linked(null, item.id, item.personIds)
+        } }
+    }
+}
+
+/** How many of the latest interactions are offered, besides those already chosen. */
+private const val OFFERED = 12
+
+/** Which interactions a thought or feeling is about. Hidden until there is one to pick. */
+@Composable
+private fun InteractionChips(repo: ConnectRepository, zone: ZoneId, personIds: List<String>, value: List<String>, onChange: (List<String>) -> Unit) {
+    val today = Dates.today(zone.id)
+    val from = Dates.addDays(today, -365)
+    val feed = load(repo, from to today) { repo.interactions(from, today) }
+    val people = load(repo, "people") { repo.people() }
+    val all = feed.data.orEmpty()
+    val latest = all.filter { i -> personIds.isEmpty() || i.personIds.any { it in personIds } }.take(OFFERED).map { it.id }.toSet()
+    val shown = all.filter { it.id in latest || it.id in value }
+    if (shown.isEmpty()) return
+    Label("About an interaction (optional)")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        shown.forEach { item ->
+            val day = item.day(zone)
+            val names = item.personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name }
+            val text = listOfNotNull(if (day == today) "Today" else Dates.short(day, today), nameList(names), item.topic ?: item.timeEntry?.label).joinToString(" · ")
+            val on = item.id in value
+            Chip(text, on, { onChange(if (on) value - item.id else value + item.id) })
         }
     }
 }

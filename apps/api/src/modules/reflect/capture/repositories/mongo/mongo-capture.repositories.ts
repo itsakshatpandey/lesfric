@@ -103,6 +103,7 @@ type Doc = {
   personIds: string[];
   // Missing on records written before these fields existed.
   eventIds?: string[];
+  interactionIds?: string[];
   moment?: Moment;
 };
 
@@ -140,6 +141,11 @@ class MongoEntryLikeRepository<
       .sort({ at: -1, _id: -1 })
       .lean<TDoc[]>();
     return docs.map((doc) => this.map(doc));
+  }
+
+  async findById(userId: string, id: string): Promise<T | null> {
+    const doc = await this.model.findOne({ _id: id, userId }).lean<TDoc>();
+    return doc ? this.map(doc) : null;
   }
 
   async create(record: TNew): Promise<T> {
@@ -182,6 +188,7 @@ const plain = <TDoc extends Doc>(doc: TDoc) => {
     ...out,
     personIds: [...out.personIds],
     eventIds: [...(out.eventIds ?? [])],
+    interactionIds: [...(out.interactionIds ?? [])],
     moment: out.moment ?? 'day',
   };
 };

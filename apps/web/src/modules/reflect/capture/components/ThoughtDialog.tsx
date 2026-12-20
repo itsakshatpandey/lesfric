@@ -17,6 +17,7 @@ interface Props {
   /** Who and what a new thought starts out being about. */
   personIds?: string[];
   eventIds?: string[];
+  interactionIds?: string[];
   /** The part of the day a new thought starts out in. */
   moment?: Moment;
   /** Where the time fields of a new thought start out, when that isn't now. */
@@ -28,11 +29,12 @@ export function ThoughtDialog({
   thought,
   personIds: initialPeople = [],
   eventIds: initialEvents = [],
+  interactionIds: initialInteractions = [],
   moment: initialMoment = 'day',
   preset,
   onClose,
 }: Props) {
-  const { timezone, PeoplePicker } = useCaptureDeps();
+  const { timezone, PeoplePicker, InteractionPicker } = useCaptureDeps();
   const save = useSaveThought();
   const remove = useDeleteThought();
   const when = useWhen(thought?.at, timezone, preset);
@@ -40,6 +42,9 @@ export function ThoughtDialog({
   const [moment, setMoment] = useState(thought?.moment ?? initialMoment);
   const [personIds, setPersonIds] = useState(thought?.personIds ?? initialPeople);
   const [eventIds, setEventIds] = useState(thought?.eventIds ?? initialEvents);
+  const [interactionIds, setInteractionIds] = useState(
+    thought?.interactionIds ?? initialInteractions,
+  );
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -55,7 +60,7 @@ export function ThoughtDialog({
       return;
     }
     setProblem(null);
-    const fields = { text: text.trim(), moment, personIds, eventIds, ...at };
+    const fields = { text: text.trim(), moment, personIds, eventIds, interactionIds, ...at };
     save.mutate(thought ? { id: thought.id, patch: fields } : { input: fields }, {
       onSuccess: onClose,
     });
@@ -79,6 +84,11 @@ export function ThoughtDialog({
         <MomentField value={moment} onChange={setMoment} />
         <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />
         <EventsField value={eventIds} onChange={setEventIds} />
+        <InteractionPicker
+          personIds={personIds}
+          value={interactionIds}
+          onChange={setInteractionIds}
+        />
         {problem && (
           <p className={s.problem} role="alert">
             {problem}

@@ -75,6 +75,55 @@
   font-weight: 600;
   color: var(--text-2);
 }
-.pick {
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.choice {
+  flex-direction: column;
+  gap: 6px;
+}
+.choiceHead {
+  display: flex;
   align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.add {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  background: var(--surface);
+  border: 0;
+  border-radius: 9px;
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 300ms var(--spring);
+}
+.add:hover {
+  transform: scale(1.12);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.find > :first-child {
+  flex: 1;
+}
+.results {
+  max-height: 420px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.results > li {
+  flex: none;
 }

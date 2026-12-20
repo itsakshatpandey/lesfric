@@ -131,11 +131,42 @@
   letter-spacing: -0.025em;
 }
 .list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 16px;
   list-style: none;
   padding: 0;
+}
+/* Goals inside another, joined to it like files in a folder. */
+.branch {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 clamp(20px, 5vw, 40px);
+}
+.branch > li {
+  position: relative;
+  padding-top: 12px;
+}
+.branch > li::before,
+.branch > li::after {
+  content: '';
+  position: absolute;
+  left: calc(clamp(20px, 5vw, 40px) / -2);
+  border: 0 solid rgb(var(--shade) / 0.22);
+}
+.branch > li::before {
+  top: 0;
+  bottom: 0;
+  border-left-width: 2px;
+}
+.branch > li:last-child::before {
+  bottom: auto;
+  height: 56px;
+}
+.branch > li::after {
+  top: 54px;
+  width: calc(clamp(20px, 5vw, 40px) / 2);
+  border-top-width: 2px;
 }
 .card {
   position: relative;
@@ -304,4 +335,37 @@
   .stat span:last-child {
     font-size: 12px;
   }
+}
+
+.focus {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+.focus > ul {
+  align-self: stretch;
+}
+.focusHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+}
+.focusName {
+  flex: 1;
+  min-width: 0;
+  font-size: 19px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pick {
+  margin-bottom: 16px;
+}
+.focusStats {
+  margin: 0 0 16px;
 }
