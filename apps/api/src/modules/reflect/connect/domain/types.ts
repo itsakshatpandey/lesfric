@@ -1,4 +1,11 @@
-export type Medium = 'in_person' | 'call' | 'video_call' | 'text' | 'other';
+/** A built-in way ('call', 'text', …) or the id of one the user added in Connect. */
+export type Medium = string;
+
+export interface CustomMedium {
+  id: string;
+  userId: string;
+  name: string;
+}
 
 export interface Person {
   id: string;

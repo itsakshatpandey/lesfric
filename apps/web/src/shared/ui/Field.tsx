@@ -8,6 +8,8 @@ import {
   type SyntheticEvent,
   type TextareaHTMLAttributes,
 } from 'react';
+import { matches } from '../lib/search';
+import { SearchBox } from './SearchBox';
 import s from './ui.module.css';
 
 type Control = HTMLInputElement | HTMLTextAreaElement;
@@ -119,17 +121,22 @@ export function Select<T extends string>({
   value,
   options,
   onChange,
+  searchable,
 }: {
   label: string;
   value: T;
   options: readonly Option<T>[];
   onChange: (value: T) => void;
+  /** Adds a box that narrows the options down as you type. */
+  searchable?: boolean;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const typed = useRef({ text: '', at: 0 });
+  const [query, setQuery] = useState('');
+  const shown = searchable ? options.filter((o) => matches(query, o.label)) : options;
 
   function items() {
     return Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[role=option]') ?? []);
@@ -139,18 +146,28 @@ export function Select<T extends string>({
     const box = trigger.current?.getBoundingClientRect();
     const el = list.current;
     if (!box || !el) return;
-    const wanted = Math.min(280, options.length * 42 + 12);
+    const wanted = Math.min(searchable ? 340 : 280, options.length * 42 + (searchable ? 54 : 12));
     const below = window.innerHeight - box.bottom - 14;
     const up = below < wanted && box.top > below;
     const height = Math.min(wanted, up ? box.top - 14 : below);
     el.style.width = `${String(box.width)}px`;
     el.style.left = `${String(box.left)}px`;
     el.style.maxHeight = `${String(height)}px`;
-    el.style.top = `${String(up ? box.top - height - 6 : box.bottom + 6)}px`;
+    // Held by the edge next to the button, so it stays put as a search shortens the list.
+    el.style.top = up ? 'auto' : `${String(box.bottom + 6)}px`;
+    el.style.bottom = up ? `${String(window.innerHeight - box.top + 6)}px` : 'auto';
   }
 
   function onKeyDown(e: KeyboardEvent) {
     const all = items();
+    // In the search box every key is typing, apart from the way down into the list.
+    if (e.target instanceof HTMLInputElement) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        all[0]?.focus();
+      } else if (e.key === 'Enter' && query) all[0]?.click();
+      return;
+    }
     const i = all.indexOf(document.activeElement as HTMLButtonElement);
     let next: HTMLButtonElement | undefined;
     if (e.key === 'ArrowDown') next = all[Math.min(all.length - 1, i + 1)];
@@ -202,10 +219,16 @@ export function Select<T extends string>({
         onToggle={(e) => {
           const opened = e.newState === 'open';
           setOpen(opened);
-          if (opened) (items()[options.findIndex((o) => o.value === value)] ?? items()[0])?.focus();
+          if (!opened) setQuery('');
+          else if (searchable) list.current?.querySelector('input')?.focus();
+          else (items()[options.findIndex((o) => o.value === value)] ?? items()[0])?.focus();
         }}
       >
-        {options.map((o) => (
+        {searchable && (
+          <SearchBox label={`Search ${label.toLowerCase()}`} value={query} onChange={setQuery} />
+        )}
+        {shown.length === 0 && <span className={s.nothing}>Nothing matches</span>}
+        {shown.map((o) => (
           <button
             key={o.value}
             type="button"

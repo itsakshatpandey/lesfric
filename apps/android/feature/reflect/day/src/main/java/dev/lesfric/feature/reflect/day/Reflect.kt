@@ -60,6 +60,8 @@ fun ReflectScreens(
     profile: @Composable () -> Unit,
     /** One day of the Commit calendar. The last argument changes whenever the day's plans do. */
     calendar: @Composable (date: String, today: String, version: Any?) -> Unit,
+    /** Commit's description, status and actions for one task, shown under its name. */
+    taskDetails: @Composable (taskId: String, today: String) -> Unit,
 ) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = DayRoute) {
@@ -70,6 +72,7 @@ fun ReflectScreens(
                 onInsights = { nav.navigate(InsightsRoute) },
                 profile = profile,
                 calendar = calendar,
+                taskDetails = taskDetails,
             )
         }
         composable<InsightsRoute> { InsightsScreen(repo, timezone) { nav.popBackStack() } }

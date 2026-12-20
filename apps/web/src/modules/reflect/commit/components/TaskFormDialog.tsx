@@ -159,6 +159,7 @@ export function TaskFormDialog({ task, goalId, startRepeating, onClose }: Props)
         {(task || goalId === null) && goals.data && (
           <Select
             label="Goal"
+            searchable
             value={target ?? ''}
             onChange={(id) => {
               setTarget(id || null);

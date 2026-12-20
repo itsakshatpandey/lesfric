@@ -7,9 +7,41 @@ import type {
   PatchPersonRequest,
   StatsRange,
 } from '../api/connect-api';
+import { mediums } from '../domain/format';
 import { useConnectDeps } from './connect-context';
 
 const SYNC_MS = 30_000;
+
+export function useCustomMediums() {
+  const { api } = useConnectDeps();
+  return useQuery({ queryKey: ['connect', 'mediums'], queryFn: () => api.listMediums() });
+}
+
+/** Every way of interacting there is to pick, and the name of one. */
+export function useMediums() {
+  const custom = useCustomMediums();
+  const options = [...mediums, ...(custom.data ?? []).map((m) => ({ value: m.id, label: m.name }))];
+  const label = (medium: string | null) => options.find((o) => o.value === medium)?.label ?? null;
+  return { options, label };
+}
+
+export function useCreateMedium() {
+  const { api } = useConnectDeps();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.createMedium(name),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['connect', 'mediums'] }),
+  });
+}
+
+export function useRenameMedium() {
+  const { api } = useConnectDeps();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; name: string }) => api.renameMedium(v.id, v.name),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['connect', 'mediums'] }),
+  });
+}
 
 export function usePeople() {
   const { api } = useConnectDeps();

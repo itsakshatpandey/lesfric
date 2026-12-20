@@ -1,5 +1,9 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import dev.lesfric.core.ui.matches
+import dev.lesfric.core.ui.SearchChoice
+import dev.lesfric.feature.reflect.commit.domain.openForPlanning
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -686,6 +690,7 @@ private fun MonthGrid(
 @Composable
 private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: String, initialTask: String = "", initialStart: Int? = null, initialEnd: Int? = null, onDismiss: () -> Unit) {
     val open = load(repo, "open-tasks") { repo.allTasks(open = true) }
+    val goals = load(repo, "all-goals") { repo.allGoals() }
     var taskId by remember { mutableStateOf(item?.task?.id ?: initialTask) }
     var name by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(item?.date ?: initialDate) }
@@ -747,8 +752,8 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
 
     Sheet(if (item == null) "Schedule a task" else item.task.name, onDismiss) {
         if (item == null) {
-            val options = listOf("" to "A new task") + open.data.orEmpty().map { it.id to (if (it.goalName.isEmpty()) it.name else "${it.name}  ·  ${it.goalName}") }
-            Choice("Task", options, taskId) { taskId = it }
+            val options = listOf("" to "A new task") + openForPlanning(open.data.orEmpty(), goals.data.orEmpty()).map { it.id to (if (it.goalName.isEmpty()) it.name else "${it.name}  ·  ${it.goalName}") }
+            SearchChoice("Task", options, taskId) { taskId = it }
             if (taskId.isEmpty()) LTextField("What is it?", name, { name = it })
         }
         DateField("On", date) { if (it != null) date = it }
@@ -772,6 +777,8 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
 internal fun AllTasks(repo: CommitRepository, today: String) {
     var filter by rememberSaveable { mutableStateOf("open") }
     var search by rememberSaveable { mutableStateOf("") }
+    var folded by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var adding by remember { mutableStateOf(false) }
     val tasks = load(repo, "all-tasks") { repo.allTasks(open = null) }
     val shown = tasks.data.orEmpty().filter {
         val closed = it.status == "completed" || it.status == "cancelled"
@@ -780,12 +787,47 @@ internal fun AllTasks(repo: CommitRepository, today: String) {
             "no goal" -> it.goalId == null
             "done" -> closed
             else -> true
-        } && (search.isBlank() || it.name.contains(search.trim(), true) || it.goalName.contains(search.trim(), true))
+        } && matches(search.trim(), it.name, it.description, it.goalName)
     }
+    // By goal, with the tasks that have none at the end.
+    val groups = shown.groupBy { it.goalId.orEmpty() }.entries.sortedWith(
+        compareBy({ it.key.isEmpty() }, { it.value.first().goalName.lowercase() }),
+    )
+    val searching = search.isNotBlank()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         dev.lesfric.core.ui.Tabs(listOf("open", "no goal", "done", "all"), filter, { filter = it })
         LTextField("Search tasks", search, { search = it })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LButton("+  Task", { adding = true }, Modifier.weight(1f))
+            if (!searching && groups.size > 1) {
+                val all = groups.all { it.key in folded }
+                LButton(if (all) "Expand all" else "Collapse all", { folded = if (all) emptyList() else groups.map { it.key } }, variant = Variant.Ghost)
+            }
+        }
         tasks.error?.let { ErrorNote(it) }
-        TaskList(repo, null, shown, today, empty = "No tasks here.")
+        if (tasks.data != null && groups.isEmpty()) Text(if (searching) "No task matches." else "No tasks here.", style = Type.bodySmall)
+        groups.forEach { (goalId, list) ->
+            key(goalId) {
+                val name = if (goalId.isEmpty()) "No goal" else list.first().goalName
+                // A search shows what it finds, folded or not.
+                val expanded = searching || goalId !in folded
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        .clickable(enabled = !searching) { folded = if (expanded) folded + goalId else folded - goalId }
+                        .semantics { contentDescription = "${if (expanded) "Hide" else "Show"} tasks of $name" },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        null, tint = Tokens.text2,
+                    )
+                    Text(name, style = Type.heading, modifier = Modifier.weight(1f, fill = false))
+                    Text("${list.size}", style = Type.label)
+                }
+                if (expanded) TaskList(repo, null, list, today, header = false)
+            }
+        }
     }
+    if (adding) TaskFormSheet(repo, null, null, false) { adding = false }
 }

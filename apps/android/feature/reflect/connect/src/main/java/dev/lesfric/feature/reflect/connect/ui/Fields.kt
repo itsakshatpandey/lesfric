@@ -113,18 +113,71 @@ internal fun PeoplePicker(repo: ConnectRepository, label: String, value: List<St
     }
 }
 
+/** Every way of interacting there is to pick: the built-in ones and the user's own. */
+@Composable
+internal fun mediumOptions(repo: ConnectRepository): List<Pair<String, String>> =
+    mediums + load(repo, "mediums") { repo.mediums() }.data.orEmpty().map { it.id to it.name }
+
+/** Adds a medium of the user's own, or renames one that is tapped. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MediumManager(repo: ConnectRepository, onCreated: (String) -> Unit, onClose: () -> Unit) {
+    val own = load(repo, "mediums") { repo.mediums() }
+    var editing by remember { mutableStateOf<String?>(null) }
+    var name by remember { mutableStateOf("") }
+    val action = rememberAction()
+    Column(
+        Modifier.fillMaxWidth().background(Tokens.surface, Shape).border(1.dp, Tokens.line, Shape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (own.data.orEmpty().isNotEmpty()) {
+            Label("Tap one of yours to rename it")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                own.data.orEmpty().forEach { medium ->
+                    Chip(medium.name, editing == medium.id, {
+                        val off = editing == medium.id
+                        editing = if (off) null else medium.id
+                        name = if (off) "" else medium.name
+                    })
+                }
+            }
+        }
+        LTextField(if (editing == null) "New medium" else "New name", name, { name = it })
+        ErrorNote(action.error ?: own.error)
+        LButton(if (editing == null) "Add" else "Rename", {
+            val id = editing
+            var saved: String? = null
+            action.run(then = {
+                name = ""
+                editing = null
+                if (id == null) saved?.let(onCreated)
+            }) { saved = repo.saveMedium(id, name.trim()).id }
+        }, Modifier.fillMaxWidth(), variant = Variant.Primary, enabled = !action.busy && name.isNotBlank())
+        LButton("Close", onClose, Modifier.fillMaxWidth(), variant = Variant.Ghost)
+    }
+}
+
 /** How it happened, and behind "more" the topic and the reason. */
 @Composable
 internal fun DetailFields(repo: ConnectRepository, personIds: List<String>, value: PeopleLink, onChange: (PeopleLink) -> Unit) {
     val people = load(repo, "people") { repo.people() }
     val starters = listOf("me" to "Me") + personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.let { id to it.name } }
     var more by remember { mutableStateOf(value.topic != null || value.reason != null) }
+    var managing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Label("How")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            mediums.forEach { (id, label) ->
+            mediumOptions(repo).forEach { (id, label) ->
                 Chip(label, value.medium == id, { onChange(value.copy(medium = if (value.medium == id) null else id)) })
             }
+        }
+        if (managing) {
+            MediumManager(repo, onCreated = {
+                onChange(value.copy(medium = it))
+                managing = false
+            }, onClose = { managing = false })
+        } else {
+            LButton("Add or rename mediums", { managing = true }, variant = Variant.Ghost)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

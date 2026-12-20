@@ -1,9 +1,10 @@
 import { Schema, type Connection, type Model } from 'mongoose';
 import { baseSchemaOptions, idField } from '../../../../shared/db/schema-helpers.js';
-import type { Interaction, Person } from '../domain/types.js';
+import type { CustomMedium, Interaction, Person } from '../domain/types.js';
 
 export type PersonDoc = Omit<Person, 'id'> & { _id: string };
 export type InteractionDoc = Omit<Interaction, 'id'> & { _id: string };
+export type MediumDoc = Omit<CustomMedium, 'id'> & { _id: string };
 /** One per user, keyed by the user's id. */
 export type TemplateDoc = { _id: string; template: string; createdAt: Date; updatedAt: Date };
 
@@ -11,6 +12,7 @@ export interface ConnectModels {
   people: Model<PersonDoc>;
   interactions: Model<InteractionDoc>;
   templates: Model<TemplateDoc>;
+  mediums: Model<MediumDoc>;
 }
 
 export function createConnectModels(conn: Connection): ConnectModels {
@@ -41,11 +43,7 @@ export function createConnectModels(conn: Connection): ConnectModels {
       start: { type: Date, default: null },
       end: { type: Date, default: null },
       summary: text,
-      medium: {
-        type: String,
-        enum: ['in_person', 'call', 'video_call', 'text', 'other', null],
-        default: null,
-      },
+      medium: { type: String, default: null },
       initiatedBy: { type: [String], default: [] },
       topic: text,
       reason: text,
@@ -72,9 +70,20 @@ export function createConnectModels(conn: Connection): ConnectModels {
     baseSchemaOptions,
   );
 
+  const medium = new Schema<MediumDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      name: { type: String, required: true },
+    },
+    baseSchemaOptions,
+  );
+  medium.index({ userId: 1 });
+
   return {
     people: conn.model<PersonDoc>('Person', person, 'people'),
     interactions: conn.model<InteractionDoc>('Interaction', interaction, 'interactions'),
     templates: conn.model<TemplateDoc>('PersonTemplate', template, 'person_templates'),
+    mediums: conn.model<MediumDoc>('Medium', medium, 'mediums'),
   };
 }

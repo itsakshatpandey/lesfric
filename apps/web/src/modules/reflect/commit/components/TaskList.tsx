@@ -1,7 +1,8 @@
-import { Check, GitFork, Pencil, Plus, Trash2, Repeat } from 'lucide-react';
+import { Check, ChevronDown, GitFork, Pencil, Plus, Trash2, Repeat } from 'lucide-react';
 import { useCallback, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { addDays, dueIn, shortDate } from '../../../../shared/lib/dates';
+import { matches } from '../../../../shared/lib/search';
 import { useHotkey } from '../../../../shared/lib/use-hotkey';
 import { Burst } from '../../../../shared/ui/Burst';
 import { Button } from '../../../../shared/ui/Button';
@@ -9,6 +10,7 @@ import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Menu, type MenuItem } from '../../../../shared/ui/Menu';
 import { Pills } from '../../../../shared/ui/Pills';
+import { SearchBox } from '../../../../shared/ui/SearchBox';
 import type { Task } from '../api/commit-api';
 import { plural } from '../domain/summary';
 import { describeRecurrence, statusMoves } from '../domain/task-status';
@@ -233,10 +235,14 @@ export function AllTasks() {
     setOpen(null);
   };
 
+  const [query, setQuery] = useState('');
+  // The goals whose tasks are folded away, by group key.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const all = tasks.data ?? [];
   const groups = new Map<string, { goalId: string | null; name: string; tasks: Task[] }>();
   for (const task of all) {
     if (!isShown(task, filter, kept)) continue;
+    if (!matches(query, task.name, task.description, task.goalName)) continue;
     const key = task.goalId ?? '';
     const group = groups.get(key) ?? {
       goalId: task.goalId,
@@ -249,6 +255,16 @@ export function AllTasks() {
   const sorted = [...groups.values()].sort((a, b) =>
     !a.goalId ? 1 : !b.goalId ? -1 : a.name.localeCompare(b.name),
   );
+
+  const keys = sorted.map((g) => g.goalId ?? '');
+  const allFolded = keys.length > 0 && keys.every((k) => folded.has(k));
+  const fold = (key: string) => {
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  };
 
   return (
     <section className={s.all} aria-label="All tasks">
@@ -275,32 +291,66 @@ export function AllTasks() {
           Task
         </Button>
       </div>
+      <div className={s.tools}>
+        <SearchBox label="Search tasks" value={query} onChange={setQuery} />
+        {!query && keys.length > 1 && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setFolded(allFolded ? new Set() : new Set(keys));
+            }}
+          >
+            {allFolded ? 'Expand all' : 'Collapse all'}
+          </Button>
+        )}
+      </div>
       <ErrorNote error={tasks.error} />
       {tasks.data && sorted.length === 0 && (
         <p className={s.empty}>
           {all.length === 0
             ? 'No tasks yet.'
-            : filter === 'open'
-              ? 'Nothing left open.'
-              : 'Nothing finished yet.'}
+            : query
+              ? 'No task matches.'
+              : filter === 'open'
+                ? 'Nothing left open.'
+                : 'Nothing finished yet.'}
         </p>
       )}
       <div className={s.groups}>
-        {sorted.map((group) => (
-          <div key={group.goalId ?? 'none'} data-testid="task-group">
-            <h3 className={s.group}>
-              <Link to={group.goalId ? `/goals/${group.goalId}` : '/commit/tasks'}>
-                {group.name}
-              </Link>
-              <span>{group.tasks.length}</span>
-            </h3>
-            <ul className={s.list}>
-              {group.tasks.map((task, i) => (
-                <Row key={task.id} task={task} index={i} open={setOpen} onFinish={finish} />
-              ))}
-            </ul>
-          </div>
-        ))}
+        {sorted.map((group) => {
+          const key = group.goalId ?? '';
+          // A search shows what it finds, folded or not.
+          const expanded = Boolean(query) || !folded.has(key);
+          return (
+            <div key={group.goalId ?? 'none'} data-testid="task-group">
+              <h3 className={s.group}>
+                <button
+                  type="button"
+                  className={s.fold}
+                  aria-label={`${expanded ? 'Hide' : 'Show'} tasks of ${group.name}`}
+                  aria-expanded={expanded}
+                  disabled={Boolean(query)}
+                  onClick={() => {
+                    fold(key);
+                  }}
+                >
+                  <ChevronDown size={16} />
+                </button>
+                <Link to={group.goalId ? `/goals/${group.goalId}` : '/commit/tasks'}>
+                  {group.name}
+                </Link>
+                <span>{group.tasks.length}</span>
+              </h3>
+              {expanded && (
+                <ul className={s.list}>
+                  {group.tasks.map((task, i) => (
+                    <Row key={task.id} task={task} index={i} open={setOpen} onFinish={finish} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
       </div>
       {open?.kind === 'create' && <TaskFormDialog goalId={null} onClose={close} />}
       {open?.kind === 'edit' && (
@@ -328,8 +378,11 @@ export function TaskList({ goalId }: { goalId: string | null }) {
     setOpen(null);
   };
 
+  const [query, setQuery] = useState('');
   const all = tasks.data ?? [];
-  const shown = all.filter((t) => isShown(t, filter, kept));
+  const shown = all.filter(
+    (t) => isShown(t, filter, kept) && matches(query, t.name, t.description),
+  );
 
   return (
     <section>
@@ -350,6 +403,11 @@ export function TaskList({ goalId }: { goalId: string | null }) {
           Task
         </Button>
       </div>
+      {all.length > 0 && (
+        <div className={s.tools}>
+          <SearchBox label="Search tasks" value={query} onChange={setQuery} />
+        </div>
+      )}
       <ErrorNote error={tasks.error} />
       {tasks.data && shown.length === 0 ? (
         <p className={s.empty}>
@@ -357,9 +415,11 @@ export function TaskList({ goalId }: { goalId: string | null }) {
             ? goalId
               ? 'No tasks on this goal yet. Add the next concrete thing to do.'
               : 'No loose tasks. Things that don’t belong to any goal go here.'
-            : filter === 'open'
-              ? 'Nothing left open here.'
-              : 'Nothing finished here yet.'}
+            : query
+              ? 'No task matches.'
+              : filter === 'open'
+                ? 'Nothing left open here.'
+                : 'Nothing finished here yet.'}
         </p>
       ) : (
         <ul className={s.list}>

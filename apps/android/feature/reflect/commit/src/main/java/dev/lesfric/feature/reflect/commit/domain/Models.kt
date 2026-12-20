@@ -163,3 +163,13 @@ fun focusTasks(tree: GoalTree, focused: Set<String>): List<Task> {
         if (node.id in focused) emptyList() else node.tasks + node.children.flatMap(::visit)
     return tree.tasks + tree.children.flatMap(::visit)
 }
+
+/** Leaves out the tasks under a goal that is over: achieved or abandoned, itself or above. */
+fun openForPlanning(tasks: List<Task>, goals: List<Goal>): List<Task> {
+    val byId = goals.associateBy { it.id }
+    fun over(goalId: String?): Boolean {
+        val goal = byId[goalId ?: return false] ?: return false
+        return goal.status == "achieved" || goal.status == "abandoned" || over(goal.parentGoalId)
+    }
+    return tasks.filterNot { over(it.goalId) }
+}

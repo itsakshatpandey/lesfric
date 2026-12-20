@@ -2,6 +2,7 @@
 
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.ui.matches
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -358,14 +359,19 @@ internal fun ProgressSheet(repo: CaptureRepository, zone: ZoneId, note: Progress
     var text by remember { mutableStateOf(note?.text ?: "") }
     var goalIds by remember { mutableStateOf(note?.goalIds ?: emptyList()) }
     val goals = load(repo, "goals") { repo.goals() }
+    var query by remember { mutableStateOf("") }
     val action = rememberAction()
     Sheet(if (note == null) "What moved forward?" else "Edit progress", onDismiss) {
         LTextField("Progress", text, { text = it }, singleLine = false, minLines = 3)
         DateField("On", day) { if (it != null) day = it }
         if (goals.data.orEmpty().isNotEmpty()) {
             Label("Goals (optional)")
+            LTextField("Search goals", query, { query = it })
+            // Picked goals stay in view whatever is typed, so it's clear what will be saved.
+            val shownGoals = goals.data.orEmpty().filter { it.id in goalIds || matches(query.trim(), it.name) }
+            if (shownGoals.isEmpty()) Text("No goal matches.", style = Type.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                goals.data.orEmpty().forEach {
+                shownGoals.forEach {
                     Chip(it.name, it.id in goalIds, { goalIds = if (it.id in goalIds) goalIds - it.id else goalIds + it.id })
                 }
             }

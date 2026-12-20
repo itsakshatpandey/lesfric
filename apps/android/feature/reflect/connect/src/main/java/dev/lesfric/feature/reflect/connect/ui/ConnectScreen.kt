@@ -56,7 +56,6 @@ import dev.lesfric.feature.reflect.connect.domain.day
 import dev.lesfric.feature.reflect.connect.domain.duration
 import dev.lesfric.feature.reflect.connect.domain.initiatedLabel
 import dev.lesfric.feature.reflect.connect.domain.mediumLabel
-import dev.lesfric.feature.reflect.connect.domain.mediums
 import dev.lesfric.feature.reflect.connect.domain.minutesOf
 import dev.lesfric.feature.reflect.connect.domain.mondayOf
 import dev.lesfric.feature.reflect.connect.domain.nameList
@@ -199,7 +198,8 @@ private fun Interactions(repo: ConnectRepository, zone: ZoneId, today: String, o
         if (filtering) {
             val options = listOf("" to "Everyone") + people.data.orEmpty().map { it.id to it.name }
             if (options.any { it.first == person }) Choice("Person", options, person) { person = it }
-            Choice("How", listOf("" to "Any way") + mediums, medium) { medium = it }
+            val ways = listOf("" to "Any way") + mediumOptions(repo)
+            if (ways.any { it.first == medium }) Choice("How", ways, medium) { medium = it }
         }
     }
     val filterButton: @Composable () -> Unit = {
@@ -223,7 +223,7 @@ private fun Interactions(repo: ConnectRepository, zone: ZoneId, today: String, o
             if (feed.data != null && shown.isEmpty()) {
                 Text("No interactions in the last $days days.", style = Type.bodySmall, modifier = Modifier.padding(vertical = 24.dp))
             }
-            Rows(shown, zone, today, now, namesOf) { onOpen(Opened.Edit(it)) }
+            Rows(repo, shown, zone, today, now, namesOf) { onOpen(Opened.Edit(it)) }
             if (feed.data != null && days < 360) LButton("Show older", { days = (days + 60).coerceAtMost(360) }, Modifier.fillMaxWidth())
         }
     } else {
@@ -264,7 +264,7 @@ private fun DayRows(repo: ConnectRepository, zone: ZoneId, today: String, date: 
     var opened by remember { mutableStateOf<Opened?>(null) }
     ErrorNote(feed.error)
     if (feed.data?.isEmpty() == true) Text("No interactions recorded.", style = Type.bodySmall)
-    Rows(feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, dated = false) { opened = Opened.Edit(it) }
+    Rows(repo, feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, dated = false) { opened = Opened.Edit(it) }
     opened?.let { OpenedSheet(repo, zone, it, entryEditor) { opened = null } }
 }
 
@@ -276,11 +276,12 @@ private fun History(repo: ConnectRepository, zone: ZoneId, today: String, person
     val namesOf: (List<String>) -> List<String> = { ids -> ids.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name } }
     ErrorNote(feed.error)
     if (feed.data?.isEmpty() == true) Text("No interactions yet.", style = Type.bodySmall)
-    Rows(feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, onOpen = onOpen)
+    Rows(repo, feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, onOpen = onOpen)
 }
 
 @Composable
-private fun Rows(items: List<Interaction>, zone: ZoneId, today: String, now: Long, namesOf: (List<String>) -> List<String>, dated: Boolean = true, onOpen: (Interaction) -> Unit) {
+private fun Rows(repo: ConnectRepository, items: List<Interaction>, zone: ZoneId, today: String, now: Long, namesOf: (List<String>) -> List<String>, dated: Boolean = true, onOpen: (Interaction) -> Unit) {
+    val options = mediumOptions(repo)
     items.groupBy { it.day(zone) }.forEach { (day, group) ->
         if (dated) Label(if (day == today) "Today" else Dates.short(day, today), Modifier.padding(top = 8.dp), color = Tokens.text)
         group.forEach { item -> key(item.kind, item.id) {
@@ -298,7 +299,7 @@ private fun Rows(items: List<Interaction>, zone: ZoneId, today: String, now: Lon
                     val start = item.start?.let(Instant::parse)
                     val end = item.end?.let(Instant::parse)
                     val time = if (start == null) "All day" else "${clock(minutesOf(start, zone))} – ${end?.let { clock(minutesOf(it, zone)) } ?: "now"}"
-                    Text(listOfNotNull(time, mediumLabel(item.medium), initiatedLabel(item.initiatedBy, namesOf), item.timeEntry?.label).joinToString(" · "), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(time, mediumLabel(item.medium, options), initiatedLabel(item.initiatedBy, namesOf), item.timeEntry?.label).joinToString(" · "), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     item.summary?.let { Text(it, style = Type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
                 if (item.start != null) {

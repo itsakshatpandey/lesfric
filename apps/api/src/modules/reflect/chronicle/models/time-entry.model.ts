@@ -17,11 +17,7 @@ export function createTimeEntryModel(conn: Connection): TimeEntryModel {
       taskId: { type: String, default: null },
       categoryId: { type: String, default: null },
       personIds: { type: [String], default: [] },
-      medium: {
-        type: String,
-        enum: ['in_person', 'call', 'video_call', 'text', 'other', null],
-        default: null,
-      },
+      medium: { type: String, default: null },
       initiatedBy: { type: [String], default: [] },
       topic: { type: String, default: null },
       reason: { type: String, default: null },

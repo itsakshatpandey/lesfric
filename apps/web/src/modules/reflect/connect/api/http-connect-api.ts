@@ -23,6 +23,10 @@ export function createHttpConnectApi(http: HttpClient): ConnectApi {
     deleteInteraction: (id) => http.delete(`${C}/interactions/${id}`),
     listTrackedEntries: (from, to) => http.get(`/reflect/chronicle/entries?from=${from}&to=${to}`),
 
+    listMediums: () => http.get(`${C}/mediums`),
+    createMedium: (name) => http.post(`${C}/mediums`, { name }),
+    renameMedium: (id, name) => http.patch(`${C}/mediums/${id}`, { name }),
+
     getStats: (range) => http.get(`${C}/stats?range=${range}`),
   };
 }

@@ -252,3 +252,12 @@
   background: var(--ink);
   color: var(--on-ink);
 }
+
+.mediums {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.manage {
+  align-self: flex-start;
+}

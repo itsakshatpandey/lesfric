@@ -13,7 +13,8 @@ export interface Category {
 
 export type NewCategory = Omit<Category, 'createdAt' | 'updatedAt'>;
 
-export type Medium = 'in_person' | 'call' | 'video_call' | 'text' | 'other';
+/** A built-in way ('call', 'text', …) or the id of one the user added in Connect. */
+export type Medium = string;
 
 export type EntrySource = 'manual' | 'timer' | 'toggl' | 'auto';
 export type ReviewState = 'accepted' | 'proposed' | 'rejected';

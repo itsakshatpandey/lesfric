@@ -63,7 +63,7 @@ import kotlinx.serialization.json.putJsonObject
 private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 /** The status changes the API allows, worded as actions. Keep in step with the backend. */
-private fun statusMoves(kind: String, from: String): List<Pair<String, String>> {
+internal fun statusMoves(kind: String, from: String): List<Pair<String, String>> {
     val cancel = "cancelled" to "Cancel task"
     // A one-off task is completed with its tick, which on a repeating one only marks today.
     val complete = ("completed" to "Complete for good").takeIf { kind == "recurring" }
@@ -77,7 +77,7 @@ private fun statusMoves(kind: String, from: String): List<Pair<String, String>> 
     }
 }
 
-private fun Task.describeRecurrence(): String = when (recurrence?.type) {
+internal fun Task.describeRecurrence(): String = when (recurrence?.type) {
     "daily" -> "every day"
     "weekly" -> recurrence.daysOfWeek.orEmpty().joinToString(" ") { dayNames[it - 1] }
     "interval" -> "every ${recurrence.everyNDays} days"
@@ -93,7 +93,7 @@ private sealed interface TaskSheet {
 }
 
 @Composable
-internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>, today: String, empty: String = "No tasks on this goal yet.") {
+internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>, today: String, empty: String = "No tasks on this goal yet.", header: Boolean = true) {
     var sheet by remember { mutableStateOf<TaskSheet?>(null) }
     var error by remember { mutableStateOf<Throwable?>(null) }
     val scope = rememberCoroutineScope()
@@ -108,9 +108,11 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
         }
     }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label("Tasks", Modifier.weight(1f))
-        LButton("+  Task", { sheet = TaskSheet.Form(null) })
+    if (header) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label("Tasks", Modifier.weight(1f))
+            LButton("+  Task", { sheet = TaskSheet.Form(null) })
+        }
     }
     WriteError(error)
     if (tasks.isEmpty()) Text(empty, style = Type.bodySmall)
@@ -164,7 +166,7 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         StatusLabel(task.status)
                         if (recurring) Text(task.describeRecurrence(), style = Type.label.copy(color = Tokens.text2))
-                        if (goalId == null && task.goalName.isNotEmpty()) Text(task.goalName, style = Type.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                        if (header && goalId == null && task.goalName.isNotEmpty()) Text(task.goalName, style = Type.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                         task.effectiveDeadline?.let {
                             Text(Dates.short(it, today), style = Type.label.copy(color = if (task.isOverdue) Tokens.danger else Tokens.text2))
                         }
@@ -218,7 +220,7 @@ private fun History(repo: CommitRepository, taskId: String, today: String) {
 }
 
 @Composable
-private fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?, repeat: Boolean, onDismiss: () -> Unit) {
+internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?, repeat: Boolean, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(task?.name ?: "") }
     var description by remember { mutableStateOf(task?.description ?: "") }
     var kind by remember { mutableStateOf(if (repeat) "recurring" else task?.kind ?: "one_off") }

@@ -76,6 +76,7 @@ class TimerStopReceiver : BroadcastReceiver() {
             try {
                 withTimeout(9_000) { app.container.chronicle.stopTimer() }
                 TimerNotification.sync(app, null)
+                Widgets.refresh(app)
             } catch (e: Exception) {
                 TimerNotification.failed(app, e.message ?: "Open lesfric and stop it there.")
             } finally {

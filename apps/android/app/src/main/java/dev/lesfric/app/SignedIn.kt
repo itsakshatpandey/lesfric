@@ -68,6 +68,7 @@ import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import dev.lesfric.feature.reflect.commit.ui.CategoryOption
 import dev.lesfric.feature.reflect.commit.ui.CommitScreens
 import dev.lesfric.feature.reflect.commit.ui.DayTimeline
+import dev.lesfric.feature.reflect.commit.ui.TaskDetails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
@@ -125,6 +126,9 @@ fun SignedIn(container: AppContainer, user: User) {
                         day, user.timezone,
                         profile = { ProfileButton(container.auth, user) },
                         calendar = { date, today, version -> DayTimeline(container.commit, date, today, version) },
+                        taskDetails = { id, today ->
+                            TaskDetails(container.commit, id, today) { StartTaskTimer(chronicle, user.timezone, it.id, it.name) }
+                        },
                     )
                     Section.Commit -> CommitScreens(
                         container.commit, user.timezone,
@@ -199,7 +203,11 @@ private fun KeepTimerInSync(container: AppContainer) {
 
     LifecycleResumeEffect(Unit) {
         val job = scope.launch { refresh() }
-        onPauseOrDispose { job.cancel() }
+        onPauseOrDispose {
+            job.cancel()
+            // Leaving the app is when the home screen comes back into view.
+            Widgets.refresh(context)
+        }
     }
     LaunchedEffect(Unit) {
         container.commit.revision.drop(1).collect { repo.invalidate() }
@@ -209,7 +217,10 @@ private fun KeepTimerInSync(container: AppContainer) {
         repo.revision.drop(1).collect { refresh() }
     }
     LaunchedEffect(Unit) {
-        repo.timer.drop(1).collect { TimerNotification.sync(context, it) }
+        repo.timer.drop(1).collect {
+            TimerNotification.sync(context, it)
+            Widgets.refresh(context)
+        }
     }
 
     val running by repo.timer.collectAsState()

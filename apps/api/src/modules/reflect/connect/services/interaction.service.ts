@@ -64,6 +64,9 @@ export class InteractionService {
   constructor(
     private readonly interactions: InteractionRepository,
     private readonly people: PersonRepository,
+    private readonly mediums: {
+      assertExists(userId: string, medium: string | null | undefined, tx?: Tx): Promise<void>;
+    },
     private readonly chronicle: ChronicleApi,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
@@ -107,6 +110,7 @@ export class InteractionService {
     const when = this.when(ctx, input, null);
     const interaction = await this.uow.run(async (tx) => {
       await this.assertPeople(ctx, input.personIds, tx);
+      await this.mediums.assertExists(ctx.userId, input.medium, tx);
       const timeEntryId = await this.link(ctx, input, when, null, tx);
       const initiatedBy = initiatorsAfter(input.initiatedBy, [], input.personIds);
       return this.interactions.create(
@@ -140,6 +144,7 @@ export class InteractionService {
       if (!current) throw new NotFoundError('Interaction', id);
       const when = this.when(ctx, input, current);
       if (input.personIds) await this.assertPeople(ctx, input.personIds, tx);
+      await this.mediums.assertExists(ctx.userId, input.medium, tx);
       const timeEntryId = await this.link(ctx, input, when, current, tx);
       const updated = await this.interactions.update(
         ctx.userId,

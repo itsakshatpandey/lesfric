@@ -4,13 +4,14 @@ import { zonedParts } from '../../../../shared/lib/dates';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Interaction } from '../api/connect-api';
-import { clock, initiatedLabel, mediumLabel, nameList } from '../domain/format';
+import { clock, initiatedLabel, nameList } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
-import { useInteractions, usePeople } from '../hooks/queries';
+import { useInteractions, usePeople, useMediums } from '../hooks/queries';
 import { OpenInteraction, openingFor, type Opened } from './OpenInteraction';
 
 /** The interactions of one day, each with the feelings and thoughts about it. */
 export function DayInteractions({ date }: { date: string }) {
+  const mediums = useMediums();
   const { timezone, Linked } = useConnectDeps();
   const feed = useInteractions(date, date);
   const people = usePeople();
@@ -22,7 +23,7 @@ export function DayInteractions({ date }: { date: string }) {
     [
       i.start ? `${time(i.start)} – ${i.end ? time(i.end) : 'now'}` : 'All day',
       i.kind === 'entry' ? `with ${nameList(namesOf(i.personIds))}` : null,
-      mediumLabel(i.medium),
+      mediums.label(i.medium),
       initiatedLabel(i.initiatedBy, namesOf),
       i.topic,
       i.kind === 'interaction' && i.timeEntry ? `in ${i.timeEntry.label}` : null,

@@ -124,7 +124,7 @@ internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Ope
 
     val people = load(repo, "people") { repo.people() }
     val names = personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name }
-    val suggestedTitle = "${mediumLabel(details.medium) ?: "Time"} with ${nameList(names)}"
+    val suggestedTitle = "${mediumLabel(details.medium, mediumOptions(repo)) ?: "Time"} with ${nameList(names)}"
 
     fun save() {
         when {

@@ -1,14 +1,17 @@
 import { Check, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { dueIn } from '../../../../shared/lib/dates';
+import { matches } from '../../../../shared/lib/search';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
-import type { ScheduledTask } from '../api/commit-api';
+import { SearchBox } from '../../../../shared/ui/SearchBox';
+import type { ScheduledTask, Task } from '../api/commit-api';
 import { clockOf } from '../domain/calendar';
 import {
   useCalendar,
+  useAllTasks,
   useCompletedOn,
-  useOpenTasks,
+  useSchedulableTasks,
   useSchedule,
   useToday,
   useToggleCompletion,
@@ -16,6 +19,7 @@ import {
   useUpdateTask,
 } from '../hooks/queries';
 import { ScheduleDialog, type ScheduleTarget } from './ScheduleDialog';
+import { TaskInfo } from './TaskInfo';
 import s from './day.module.css';
 
 /**
@@ -25,7 +29,8 @@ import s from './day.module.css';
 export function DayTasks({ date }: { date: string }) {
   const today = useToday();
   const calendar = useCalendar(date, date);
-  const open = useOpenTasks();
+  const open = useSchedulableTasks();
+  const every = useAllTasks();
   const schedule = useSchedule();
   const unschedule = useUnschedule();
   const update = useUpdateTask();
@@ -35,6 +40,12 @@ export function DayTasks({ date }: { date: string }) {
   // While another day's data is still on screen, show nothing of it.
   const picked = (calendar.data?.scheduled ?? []).filter((i) => i.date === date);
   const taken = new Set(picked.map((i) => i.task.id));
+  const byId = new Map((every.data ?? []).map((t) => [t.id, t]));
+  const [query, setQuery] = useState('');
+  const [browsing, setBrowsing] = useState(false);
+  const found = (open.data ?? []).filter(
+    (t) => !taken.has(t.id) && matches(query, t.name, t.description, t.goalName),
+  );
   const suggestions = new Map<string, { id: string; name: string; why: string }>();
   if (date >= today) {
     for (const t of open.data ?? []) {
@@ -47,6 +58,30 @@ export function DayTasks({ date }: { date: string }) {
       if (r.date !== date || r.done || taken.has(r.task.id)) continue;
       suggestions.set(r.task.id, { id: r.task.id, name: r.task.name, why: 'repeats' });
     }
+  }
+
+  /** One task that can be put on this day, with all there is to know about it. */
+  function choice(id: string, name: string, why: string | null, task: Task | undefined) {
+    return (
+      <li key={id} className={`${d.row ?? ''} ${s.choice ?? ''}`} data-testid="task-choice">
+        <div className={s.choiceHead}>
+          <button
+            type="button"
+            className={s.add}
+            aria-label={`Pick ${name}`}
+            disabled={schedule.isPending}
+            onClick={() => {
+              schedule.mutate({ taskId: id, date });
+            }}
+          >
+            <Plus size={15} />
+          </button>
+          <span className={d.body}>{name}</span>
+          {why && <span className={d.when}>{why}</span>}
+        </div>
+        {task && <TaskInfo task={task} />}
+      </li>
+    );
   }
 
   function tick(item: ScheduledTask) {
@@ -77,6 +112,7 @@ export function DayTasks({ date }: { date: string }) {
         error={
           calendar.error ??
           open.error ??
+          every.error ??
           schedule.error ??
           unschedule.error ??
           update.error ??
@@ -86,80 +122,92 @@ export function DayTasks({ date }: { date: string }) {
       {calendar.data && picked.length === 0 && <p className={d.empty}>Nothing picked yet.</p>}
       {picked.length > 0 && (
         <ul className={d.list}>
-          {picked.map((item) => (
-            <li key={item.id} className={d.row} data-testid="day-task">
-              <button
-                type="button"
-                className={s.check}
-                data-on={item.done || undefined}
-                disabled={
-                  item.task.status === 'cancelled' ||
-                  (item.task.kind === 'recurring' && date > today)
-                }
-                aria-label={`${item.done ? 'Not done' : 'Mark done'}: ${item.task.name}`}
-                onClick={() => {
-                  tick(item);
-                }}
-              >
-                <Check size={14} strokeWidth={3} />
-              </button>
-              <button
-                type="button"
-                className={s.name}
-                data-done={item.done || undefined}
-                onClick={() => {
-                  setTarget({ kind: 'edit', item });
-                }}
-              >
-                {item.task.name}
-                <small>
-                  {[
-                    item.start !== null && item.end !== null
-                      ? `${clockOf(item.start)} – ${clockOf(item.end)}`
-                      : null,
-                    item.task.goalId ? item.task.goalName : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </button>
-              <button
-                type="button"
-                className={s.remove}
-                aria-label={`Take ${item.task.name} off this day`}
-                title="Take off this day"
-                onClick={() => {
-                  unschedule.mutate(item.id);
-                }}
-              >
-                <X size={15} />
-              </button>
-            </li>
-          ))}
+          {picked.map((item) => {
+            const task = byId.get(item.task.id);
+            return (
+              <li key={item.id} className={d.row} data-testid="day-task">
+                <button
+                  type="button"
+                  className={s.check}
+                  data-on={item.done || undefined}
+                  disabled={
+                    item.task.status === 'cancelled' ||
+                    (item.task.kind === 'recurring' && date > today)
+                  }
+                  aria-label={`${item.done ? 'Not done' : 'Mark done'}: ${item.task.name}`}
+                  onClick={() => {
+                    tick(item);
+                  }}
+                >
+                  <Check size={14} strokeWidth={3} />
+                </button>
+                <div className={s.main}>
+                  <button
+                    type="button"
+                    className={s.name}
+                    data-done={item.done || undefined}
+                    title="Change when"
+                    onClick={() => {
+                      setTarget({ kind: 'edit', item });
+                    }}
+                  >
+                    {item.task.name}
+                    <small>
+                      {item.start !== null && item.end !== null
+                        ? `${clockOf(item.start)} – ${clockOf(item.end)}`
+                        : ''}
+                    </small>
+                  </button>
+                  {task && <TaskInfo task={task} />}
+                </div>
+                <button
+                  type="button"
+                  className={s.remove}
+                  aria-label={`Take ${item.task.name} off this day`}
+                  title="Take off this day"
+                  onClick={() => {
+                    unschedule.mutate(item.id);
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
-      {suggestions.size > 0 && (
+      {suggestions.size > 0 && !query && !browsing && (
         <>
           <h4 className={s.label}>Due or repeating</h4>
           <ul className={d.list}>
-            {[...suggestions.values()].map((t) => (
-              <li key={t.id}>
-                <button
-                  type="button"
-                  className={`${d.row ?? ''} ${s.pick ?? ''}`}
-                  aria-label={`Pick ${t.name}`}
-                  disabled={schedule.isPending}
-                  onClick={() => {
-                    schedule.mutate({ taskId: t.id, date });
-                  }}
-                >
-                  <Plus size={16} />
-                  <span className={d.body}>{t.name}</span>
-                  <span className={d.when}>{t.why}</span>
-                </button>
-              </li>
-            ))}
+            {[...suggestions.values()].map((t) => choice(t.id, t.name, t.why, byId.get(t.id)))}
           </ul>
+        </>
+      )}
+      {date >= today && (
+        <>
+          <div className={s.find}>
+            <SearchBox label="Search all open tasks" value={query} onChange={setQuery} />
+            <button
+              type="button"
+              className={d.add}
+              aria-expanded={browsing || Boolean(query)}
+              onClick={() => {
+                setBrowsing(!browsing && !query);
+                setQuery('');
+              }}
+            >
+              {browsing || query ? 'Hide' : 'Show all'}
+            </button>
+          </div>
+          {(browsing || query) &&
+            (found.length === 0 ? (
+              <p className={d.empty}>{query ? 'No open task matches.' : 'No open tasks left.'}</p>
+            ) : (
+              <ul className={`${d.list ?? ''} ${s.results ?? ''}`}>
+                {found.map((t) => choice(t.id, t.name, null, t))}
+              </ul>
+            ))}
         </>
       )}
       {target && (
@@ -187,10 +235,10 @@ export function DayDone({ date }: { date: string }) {
           {done.data?.map((t) => (
             <li key={t.id} className={d.row}>
               <Check size={16} />
-              <span className={d.body}>
-                {t.name}
-                {t.goalId && <small>{t.goalName}</small>}
-              </span>
+              <div className={s.main}>
+                <span className={d.body}>{t.name}</span>
+                <TaskInfo task={t} />
+              </div>
             </li>
           ))}
         </ul>

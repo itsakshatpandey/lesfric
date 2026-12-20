@@ -10,7 +10,7 @@ import { clockOf, minutesOf } from '../domain/calendar';
 import {
   useAllGoals,
   useCreateTask,
-  useOpenTasks,
+  useSchedulableTasks,
   useReschedule,
   useSchedule,
   useToday,
@@ -38,7 +38,7 @@ export function ScheduleDialog({
   const item = target.kind === 'edit' ? target.item : null;
   const from = target.kind === 'edit' ? target.item : target;
   const today = useToday();
-  const tasks = useOpenTasks();
+  const tasks = useSchedulableTasks();
   const goals = useAllGoals();
   const schedule = useSchedule();
   const move = useReschedule();
@@ -126,6 +126,7 @@ export function ScheduleDialog({
         {!item && !created && (
           <Select
             label="Task"
+            searchable
             value={taskId}
             onChange={setTaskId}
             options={[
@@ -151,6 +152,7 @@ export function ScheduleDialog({
             />
             <Select
               label="Goal"
+              searchable
               value={goalId}
               onChange={setGoalId}
               options={[

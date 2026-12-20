@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.card
 import dev.lesfric.core.ui.ink
+import dev.lesfric.core.ui.matches
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -121,6 +123,7 @@ internal fun DayScreen(
     onInsights: () -> Unit,
     profile: @Composable () -> Unit,
     calendar: @Composable (date: String, today: String, version: Any?) -> Unit,
+    taskDetails: @Composable (taskId: String, today: String) -> Unit,
 ) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
@@ -193,7 +196,7 @@ internal fun DayScreen(
             if (plan == null) Empty("No plan written.")
             else Text(plan.text, style = Type.body, modifier = Modifier.fillMaxWidth().clickable { open("plan") })
         }
-        DayTasks(repo, data, today)
+        DayTasks(repo, data, today, taskDetails)
         calendar(date, today, data.calendar)
         if (!future) {
             Moment(data, zone, "start", ::add, ::open)
@@ -225,7 +228,12 @@ internal fun DayScreen(
             }
             DayCard("Completed", null, {}) {
                 if (data.completed.isEmpty()) Empty("No tasks completed.")
-                data.completed.forEach { Line(it.name, it.goalName) }
+                data.completed.forEach {
+                    key(it.id) {
+                        Line(it.name, "")
+                        taskDetails(it.id, today)
+                    }
+                }
             }
             TimeCard(data)
             if (worry != null) DidItComeTrue(repo, timezone, worry)
@@ -304,12 +312,14 @@ private fun Moment(data: DayRecords, zone: ZoneId, moment: String, add: (String,
 }
 
 @Composable
-private fun DayTasks(repo: DayRepository, data: DayRecords, today: String) {
+private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, details: @Composable (taskId: String, today: String) -> Unit) {
     val date = data.date
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var browsing by rememberSaveable { mutableStateOf(false) }
     fun run(block: suspend () -> Unit) {
         scope.launch {
             try {
@@ -350,23 +360,40 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(item.task.name, style = Type.body.copy(textDecoration = if (item.done) TextDecoration.LineThrough else null))
-                    val time = if (item.start != null && item.end != null) "${clockOf(item.start)} – ${clockOf(item.end)}" else null
-                    val meta = listOfNotNull(time, item.task.goalName.ifEmpty { null }).joinToString("  ·  ")
-                    if (meta.isNotEmpty()) Text(meta, style = Type.label)
+                    if (item.start != null && item.end != null) Text("${clockOf(item.start)} – ${clockOf(item.end)}", style = Type.label)
                 }
                 IconTap(Icons.Rounded.Close, "Take ${item.task.name} off this day", { run { repo.unschedule(item.id) } }, filled = false)
             }
+            details(item.task.id, today)
         }
-        if (suggestions.isNotEmpty()) {
-            Label("Due or repeating")
-            suggestions.forEach { (id, task) ->
+        @Composable
+        fun choice(id: String, title: String, why: String?) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(task.first, style = Type.body)
-                        Text(task.second, style = Type.label)
+                        Text(title, style = Type.body)
+                        if (why != null) Text(why, style = Type.label)
                     }
-                    LButton("Pick", { run { repo.schedule(id, date) } }, Modifier.semantics { contentDescription = "Pick ${task.first}" })
+                    LButton("Pick", { run { repo.schedule(id, date) } }, Modifier.semantics { contentDescription = "Pick $title" })
                 }
+                details(id, today)
+            }
+        }
+        val searching = query.isNotBlank() || browsing
+        if (suggestions.isNotEmpty() && !searching) {
+            Label("Due or repeating")
+            suggestions.forEach { (id, task) -> key(id) { choice(id, task.first, task.second) } }
+        }
+        if (date >= today) {
+            LTextField("Search all open tasks", query, { query = it })
+            LButton(if (searching) "Hide" else "Show all", {
+                browsing = !searching
+                query = ""
+            }, variant = Variant.Ghost)
+            if (searching) {
+                val found = data.open.filter { it.id !in taken && matches(query.trim(), it.name, it.description, it.goalName) }
+                if (found.isEmpty()) Empty(if (query.isBlank()) "No open tasks left." else "No open task matches.")
+                found.forEach { key(it.id) { choice(it.id, it.name, null) } }
             }
         }
     }

@@ -511,6 +511,17 @@ select.input {
   gap: 2px;
   animation: menuIn 260ms var(--spring);
 }
+.options > :first-child:not(.option) {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.nothing {
+  padding: 10px 14px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
 .option {
   display: flex;
   align-items: center;

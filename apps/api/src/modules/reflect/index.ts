@@ -25,6 +25,7 @@ export async function createReflectModule(deps: CommitDeps): Promise<ReflectModu
     ...deps,
     store,
     people,
+    mediums: connectStore.ports.mediums,
     commit: commit.api,
     categoryUsage: captureStore.ports.categoryUsage,
   });

@@ -1,9 +1,10 @@
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '../../../../shared/ui/Button';
 import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Medium } from '../api/connect-api';
-import { mediums } from '../domain/format';
-import { usePeople } from '../hooks/queries';
+import { useMediums, usePeople } from '../hooks/queries';
+import { MediumsDialog } from './MediumsDialog';
 import s from './connect.module.css';
 
 export interface InteractionDetails {
@@ -24,6 +25,8 @@ interface Props {
 /** How you talked, with topic and reason folded away until they're wanted. */
 export function InteractionFields({ personIds, value, onChange }: Props) {
   const people = usePeople();
+  const mediums = useMediums();
+  const [managing, setManaging] = useState(false);
   const starters = [
     { id: 'me', name: 'Me' },
     ...personIds.flatMap((id) => people.data?.find((p) => p.id === id) ?? []),
@@ -34,11 +37,32 @@ export function InteractionFields({ personIds, value, onChange }: Props) {
       <Select
         label="Medium"
         value={value.medium ?? ''}
-        options={[{ value: '', label: 'Not set' }, ...mediums]}
+        options={[{ value: '', label: 'Not set' }, ...mediums.options]}
         onChange={(medium) => {
           onChange({ ...value, medium: medium || null });
         }}
       />
+      <Button
+        variant="ghost"
+        className={s.manage}
+        onClick={() => {
+          setManaging(true);
+        }}
+      >
+        <Plus size={15} />
+        Add or rename mediums
+      </Button>
+      {managing && (
+        <MediumsDialog
+          onCreated={(medium) => {
+            onChange({ ...value, medium });
+            setManaging(false);
+          }}
+          onClose={() => {
+            setManaging(false);
+          }}
+        />
+      )}
       <div className={s.group}>
         <span>Initiated by</span>
         <div className={s.options} role="group" aria-label="Initiated by">

@@ -23,7 +23,9 @@ internal fun initiatedLabel(initiatedBy: List<String>, namesOf: (List<String>) -
     return if (names.isEmpty()) null else "${nameList(names)} reached out"
 }
 
-internal fun mediumLabel(medium: String?): String? = mediums.firstOrNull { it.first == medium }?.second
+/** [options] are the built-in [mediums] followed by the user's own. */
+internal fun mediumLabel(medium: String?, options: List<Pair<String, String>>): String? =
+    options.firstOrNull { it.first == medium }?.second
 
 internal fun initials(name: String): String =
     name.split(Regex("""\s+""")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }

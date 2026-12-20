@@ -1,15 +1,11 @@
-type Medium = 'in_person' | 'call' | 'video_call' | 'text' | 'other';
-
-export const mediums: { value: Medium; label: string }[] = [
+/** The built-in mediums. A user's own come after them. */
+export const mediums: { value: string; label: string }[] = [
   { value: 'in_person', label: 'In person' },
   { value: 'call', label: 'Call' },
   { value: 'video_call', label: 'Video call' },
   { value: 'text', label: 'Text' },
   { value: 'other', label: 'Other' },
 ];
-
-export const mediumLabel = (medium: Medium | null) =>
-  mediums.find((m) => m.value === medium)?.label ?? null;
 
 /** 'You reached out', 'You and Rahul reached out'. `me` in the list is the user. */
 export function initiatedLabel(

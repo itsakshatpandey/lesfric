@@ -21,7 +21,7 @@ import type { CommitApi, TaskInfo } from '../../commit/index.js';
 import { checkTimes, MAX_ENTRY_MS, overlappingIds, type TimeProblem } from '../domain/rules.js';
 import { snapshot } from '../domain/snapshot.js';
 import type { TimeEntry } from '../domain/types.js';
-import type { PeoplePort } from '../ports.js';
+import type { MediumPort, PeoplePort } from '../ports.js';
 import type { CategoryRepository } from '../repositories/category.repository.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
 
@@ -94,6 +94,7 @@ export class EntryService {
     private readonly categories: CategoryRepository,
     private readonly commit: CommitApi,
     private readonly people: PeoplePort,
+    private readonly mediums: MediumPort,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -347,6 +348,7 @@ export class EntryService {
 
   private async assertPeople(ctx: RequestContext, input: InteractionInput, tx: Tx) {
     if (input.personIds?.length) await this.people.assertExist(ctx.userId, input.personIds, tx);
+    await this.mediums.assertExists(ctx.userId, input.medium, tx);
   }
 
   /** Works out the task and category an entry will have after `input` is applied. */

@@ -91,6 +91,7 @@ internal data class Task(
     val goalName: String = "",
     val completedAt: String? = null,
     val effectiveDeadline: String? = null,
+    val description: String? = null,
 )
 
 @Serializable
@@ -154,9 +155,19 @@ internal class DayRecords(
     val interactions: List<Interaction>,
     val people: Map<String, String>,
     val calendar: Calendar,
+    /** Open tasks that can still be planned: none under an achieved or abandoned goal. */
     val open: List<Task>,
     val completed: List<Task>,
 )
+
+private fun plannable(tasks: List<Task>, goals: List<Goal>): List<Task> {
+    val byId = goals.associateBy { it.id }
+    fun over(goalId: String?): Boolean {
+        val goal = byId[goalId ?: return false] ?: return false
+        return goal.status == "achieved" || goal.status == "abandoned" || over(goal.parentGoalId)
+    }
+    return tasks.filterNot { over(it.goalId) }
+}
 
 /** A range of days, for the month picker, insights and the week write-up. */
 internal class Records(
@@ -212,11 +223,12 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
             val calendar = async { service.calendar(date, date) }
             val open = async { service.tasks(true, null) }
             val completed = async { service.tasks(null, date) }
+            val goals = async { service.goals() }
             DayRecords(
                 date, entries.await(), categories.await().associate { it.id to it.name },
                 feelings.await(), types.await().associateBy { it.id }, thoughts.await(), events.await(),
                 journals.await(), plans.await().firstOrNull(), progress.await(), interactions.await(),
-                people.await().associate { it.id to it.name }, calendar.await(), open.await(), completed.await(),
+                people.await().associate { it.id to it.name }, calendar.await(), plannable(open.await(), goals.await()), completed.await(),
             )
         }
     }

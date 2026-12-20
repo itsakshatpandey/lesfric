@@ -5,6 +5,7 @@ import type {
   EntryResponse,
   InteractionResponse,
   Medium,
+  MediumResponse,
   PatchInteractionRequest,
   PatchPersonRequest,
   PersonResponse,
@@ -43,6 +44,11 @@ export interface ConnectApi {
   deleteInteraction(id: string): Promise<void>;
   /** Time entries covering any part of the local dates `from`..`to`. */
   listTrackedEntries(from: string, to: string): Promise<TrackedEntry[]>;
+
+  /** The mediums the user added. */
+  listMediums(): Promise<MediumResponse[]>;
+  createMedium(name: string): Promise<MediumResponse>;
+  renameMedium(id: string, name: string): Promise<MediumResponse>;
 
   getStats(range: StatsRange): Promise<Stats>;
 }
