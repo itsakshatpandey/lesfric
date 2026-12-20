@@ -110,6 +110,11 @@ export function useDeleteEntry() {
   return useWrite((id: string) => api.deleteEntry(id));
 }
 
+export function useSplitEntry() {
+  const { api } = useChronicleDeps();
+  return useWrite((v: { id: string; at: string }) => api.splitEntry(v.id, v.at));
+}
+
 export function useResolveOverlaps() {
   const { api } = useChronicleDeps();
   return useWrite((keepId: string) => api.resolveOverlaps(keepId));

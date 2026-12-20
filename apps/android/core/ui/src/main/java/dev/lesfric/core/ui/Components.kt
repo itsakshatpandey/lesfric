@@ -70,6 +70,7 @@ val Pill = RoundedCornerShape(percent = 50)
 /** A white rounded card with a soft shadow: the basic container everywhere. */
 fun Modifier.card(color: Color = Tokens.surface, shape: androidx.compose.ui.graphics.Shape = Shape): Modifier =
     shadow(10.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x22000000)).background(color, shape)
+        .border(1.dp, Tokens.line, shape)
 
 /** Shrinks a little while pressed and springs back on release. */
 @Composable
@@ -89,14 +90,16 @@ fun Ring(value: Float, modifier: Modifier = Modifier, size: Dp = 132.dp) {
     LaunchedEffect(value) { target = value }
     val shown by animateFloatAsState(target, tween(1100, easing = FastOutSlowInEasing), label = "ring")
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        val ink = Tokens.onSignal
+        val track = Tokens.onSignal.copy(alpha = 0.12f)
         Canvas(Modifier.size(size)) {
             val w = 12.dp.toPx()
             val at = Offset(w / 2, w / 2)
             val box = Size(this.size.width - w, this.size.height - w)
-            drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, at, box, style = Stroke(w))
-            if (shown > 0f) drawArc(Color.White, -90f, 360f * shown, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
+            drawArc(track, 0f, 360f, false, at, box, style = Stroke(w))
+            if (shown > 0f) drawArc(ink, -90f, 360f * shown, false, at, box, style = Stroke(w, cap = StrokeCap.Round))
         }
-        Text("${(shown * 100).roundToInt()}%", style = Type.title.copy(color = Color.White, fontSize = 26.sp))
+        Text("${(shown * 100).roundToInt()}%", style = Type.title.copy(color = Tokens.onSignal, fontSize = 26.sp))
     }
 }
 

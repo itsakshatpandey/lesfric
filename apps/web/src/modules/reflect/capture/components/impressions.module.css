@@ -97,3 +97,23 @@
   max-height: 460px;
   overflow-y: auto;
 }
+/* Under an event or an interaction in a list. */
+.linked {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 4px 6px 40px;
+}
+.linked .impressions {
+  max-height: none;
+  overflow: visible;
+  gap: 0;
+}
+.linked .impression {
+  padding: 6px 12px;
+}
+@media (max-width: 640px) {
+  .linked {
+    padding-left: 8px;
+  }
+}

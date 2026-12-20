@@ -83,10 +83,11 @@ export class TaskService {
         tasks.filter((t) => t.kind === 'recurring').map((t) => t.id),
         done,
       );
-      tasks = tasks.filter((t) =>
-        t.kind === 'recurring'
-          ? recurringDone.has(t.id)
-          : t.completedAt !== null && toDateStringInZone(t.completedAt, ctx.timezone) === done,
+      // A recurring task also counts on the day it was completed for good.
+      tasks = tasks.filter(
+        (t) =>
+          recurringDone.has(t.id) ||
+          (t.completedAt !== null && toDateStringInZone(t.completedAt, ctx.timezone) === done),
       );
     }
     const on = query.scheduledOn;
@@ -313,6 +314,7 @@ export class TaskService {
           description: task.description,
           priority: ((await this.goals.maxPriority(ctx.userId, task.goalId, tx)) ?? -1) + 1,
           isRoot: parent === null,
+          isFocused: false,
           categoryId: parent?.categoryId ?? null,
           deadline: task.deadline,
           status: 'active',
@@ -368,7 +370,13 @@ export class TaskService {
         'A recurring task with completions cannot become a one-off task',
       );
     }
-    return { kind, status: initialTaskStatus(kind), recurrence: null, startsOn: null };
+    return {
+      kind,
+      status: initialTaskStatus(kind),
+      completedAt: null,
+      recurrence: null,
+      startsOn: null,
+    };
   }
 
   private recurrenceChange(kind: TaskKind, input: PatchTaskRequest): TaskPatch {

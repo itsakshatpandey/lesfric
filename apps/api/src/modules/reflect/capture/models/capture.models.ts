@@ -33,6 +33,7 @@ export function createCaptureModels(conn: Connection): CaptureModels {
   const user = { type: String, required: true } as const;
   const personIds = { type: [String], default: [] };
   const eventIds = { type: [String], default: [] };
+  const interactionIds = { type: [String], default: [] };
   const moment = { type: String, enum: ['start', 'day', 'end'], default: 'day' as const };
 
   const feelingType = new Schema<FeelingTypeDoc>(
@@ -59,6 +60,7 @@ export function createCaptureModels(conn: Connection): CaptureModels {
       at: { type: Date, required: true },
       personIds,
       eventIds,
+      interactionIds,
       moment,
     },
     baseSchemaOptions,
@@ -75,6 +77,7 @@ export function createCaptureModels(conn: Connection): CaptureModels {
       at: { type: Date, required: true },
       personIds,
       eventIds,
+      interactionIds,
       moment,
     },
     baseSchemaOptions,

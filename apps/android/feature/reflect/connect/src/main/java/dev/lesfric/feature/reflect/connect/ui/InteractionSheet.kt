@@ -94,7 +94,7 @@ internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Ope
     var endDate by remember { mutableStateOf(dateOf(initialTo, zone)) }
     var endTime by remember { mutableStateOf(clock(minutesOf(initialTo, zone))) }
     var summary by remember { mutableStateOf(current?.summary ?: "") }
-    var details by remember { mutableStateOf(PeopleLink(medium = current?.medium, topic = current?.topic, reason = current?.reason, initiatedBy = current?.initiatedBy)) }
+    var details by remember { mutableStateOf(PeopleLink(medium = current?.medium, topic = current?.topic, reason = current?.reason, initiatedBy = current?.initiatedBy.orEmpty())) }
     var keepLink by remember { mutableStateOf(true) }
     var linkTo by remember { mutableStateOf<String?>(null) }
     var alsoTrack by remember { mutableStateOf(false) }
@@ -148,7 +148,8 @@ internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Ope
             put("end", if (allDay) JsonNull else JsonPrimitive(endAt.toString()))
             put("summary", JsonPrimitive(summary.trim().ifEmpty { null }))
             put("medium", JsonPrimitive(details.medium))
-            put("initiatedBy", JsonPrimitive(details.initiatedBy))
+            // Someone taken off the interaction can't be left as having started it.
+            put("initiatedBy", JsonArray(details.initiatedBy.filter { it == "me" || it in personIds }.map(::JsonPrimitive)))
             put("topic", JsonPrimitive(details.topic))
             put("reason", JsonPrimitive(details.reason))
             when {
@@ -177,7 +178,7 @@ internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Ope
             LTextField("End time", endTime, { endTime = it }, placeholder = "09:30")
         }
         LTextField("Summary (optional)", summary, { summary = it }, singleLine = false, minLines = 2)
-        DetailFields(details) { details = it }
+        DetailFields(repo, personIds, details) { details = it }
         when {
             linked != null -> Check("During “${linked.label}”", keepLink, { keepLink = it }, "Connected to this time entry")
             container != null -> Check(

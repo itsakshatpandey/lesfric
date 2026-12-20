@@ -14,6 +14,8 @@ export interface ConnectDeps {
   Impressions: ComponentType<{ personId: string; name: string }>;
   /** One line summing up the feelings logged about a person, also from Capture. */
   UsualFeeling: ComponentType<{ personId: string }>;
+  /** The thoughts and feelings about one interaction, shown under it. Also from Capture. */
+  Linked: ComponentType<{ interactionId: string; personIds: string[] }>;
 }
 
 export const ConnectContext = createContext<ConnectDeps | null>(null);

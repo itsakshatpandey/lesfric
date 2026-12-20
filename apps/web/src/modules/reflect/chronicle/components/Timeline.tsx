@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { addDays, zonedInstant } from '../../../../shared/lib/dates';
 import type { Category, Entry } from '../api/chronicle-api';
 import { categoryColors, NO_CATEGORY } from '../domain/colors';
-import { clock, duration, entryLabel, inColumns, timeWithin } from '../domain/entries';
+import { clock, duration, entryLabel, gapAt, inColumns, timeWithin } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import s from './timeline.module.css';
 
 const HOUR_PX = 60;
 const SNAP_MIN = 15;
+/** Very short entries are drawn this long, if there is room, so they can still be clicked. */
+const MIN_BLOCK_MIN = 20;
 
 interface Props {
   /** One date for the day view, seven for the week view. */
@@ -25,8 +27,8 @@ interface Props {
 const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
 
 /**
- * Days as vertical timelines, side by side. Drag (or tap) empty space to log time,
- * click a block to edit it.
+ * Days as vertical timelines, side by side. Drag (or tap) empty space to log time, click a
+ * block to edit it. A click or tap in a gap between two entries fills the whole gap.
  */
 export function Timeline({
   dates,
@@ -52,10 +54,12 @@ export function Timeline({
         if (to < from || (to === from && entry.end !== null)) return [];
         if (from >= end) return [];
         const top = (from - start) / 60_000;
-        // Very short entries still get a block that can be clicked.
-        return [
-          { entry, ms: to - from, start: top, end: Math.max((to - start) / 60_000, top + 20) },
-        ];
+        // Room to grow ends where the next entry starts, or the two would look like they overlap.
+        const next = Math.min(
+          ...entries.map((e) => Date.parse(e.start)).filter((t) => t >= to && t > from),
+        );
+        const drawn = Math.min(top + MIN_BLOCK_MIN, (next - start) / 60_000);
+        return [{ entry, ms: to - from, start: top, end: Math.max((to - start) / 60_000, drawn) }];
       }),
     );
     return { date, start, minutes: (end - start) / 60_000, blocks };
@@ -77,6 +81,18 @@ export function Timeline({
     const box = e.currentTarget.getBoundingClientRect();
     const raw = ((e.clientY - box.top) / HOUR_PX) * 60;
     return Math.min(totalMin, Math.max(0, Math.round(raw / SNAP_MIN) * SNAP_MIN));
+  }
+
+  /** Fills the gap that was clicked, if it was one. */
+  function fillGap(day: (typeof days)[number], e: { clientY: number; currentTarget: Element }) {
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const gap = gapAt(
+      day.blocks.map((b) => b.entry),
+      day.start + (y / HOUR_PX) * 3_600_000,
+      now,
+    );
+    if (gap) onCreate(new Date(gap.start), new Date(gap.end));
+    return gap !== null;
   }
 
   function create(dayStart: number, from: number, to: number) {
@@ -146,11 +162,12 @@ export function Timeline({
               onPointerMove={(e) => {
                 if (drag) setDrag({ ...drag, head: minuteAt(e) });
               }}
-              onPointerUp={() => {
+              onPointerUp={(e) => {
                 if (!drag) return;
                 const from = Math.min(drag.anchor, drag.head);
                 const to = Math.max(drag.anchor, drag.head);
                 setDrag(null);
+                if (to === from && fillGap(day, e)) return;
                 create(day.start, from, to > from ? to : from + 30);
               }}
               onPointerCancel={() => {
@@ -160,6 +177,7 @@ export function Timeline({
                 // Touch scrolls with a drag, so there a tap makes a half-hour entry instead.
                 const native = e.nativeEvent as unknown as { pointerType?: string };
                 if (e.target !== e.currentTarget || native.pointerType === 'mouse') return;
+                if (fillGap(day, e)) return;
                 const box = e.currentTarget.getBoundingClientRect();
                 const from = Math.floor(((e.clientY - box.top) / HOUR_PX) * 2) * 30;
                 create(day.start, from, from + 30);
@@ -173,13 +191,15 @@ export function Timeline({
                   data-running={entry.end === null || undefined}
                   data-overlaps={entry.overlaps || undefined}
                   data-short={(!many && end - start < 45) || undefined}
+                  data-tiny={end - start < MIN_BLOCK_MIN || undefined}
                   data-testid="timeline-block"
                   title={many ? `${entryLabel(entry)} · ${duration(ms)}` : undefined}
                   style={
                     {
                       '--color': color(entry),
                       top: (start / 60) * HOUR_PX,
-                      height: ((end - start) / 60) * HOUR_PX - 3,
+                      height:
+                        ((end - start) / 60) * HOUR_PX - (end - start < MIN_BLOCK_MIN ? 1 : 3),
                       left: `${String((col / cols) * 100)}%`,
                       width: `calc(${String(100 / cols)}% - ${many ? '2px' : '4px'})`,
                     } as CSSProperties

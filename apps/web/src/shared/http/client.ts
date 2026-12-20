@@ -1,3 +1,5 @@
+import { MAX_BATCH, type BatchResponse } from '@lesfric/contracts';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -24,15 +26,22 @@ export interface HttpClient {
   delete(path: string): Promise<void>;
 }
 
+function errorFrom(status: number, body: unknown): ApiError {
+  const error = (body as { error?: { code: string; message: string; details?: unknown } } | null)
+    ?.error;
+  return error
+    ? new ApiError(status, error.code, error.message, error.details)
+    : new ApiError(status, 'UNKNOWN', 'The server is not responding', undefined);
+}
+
 async function toError(res: Response): Promise<ApiError> {
-  try {
-    const { error } = (await res.json()) as {
-      error: { code: string; message: string; details?: unknown };
-    };
-    return new ApiError(res.status, error.code, error.message, error.details);
-  } catch {
-    return new ApiError(res.status, 'UNKNOWN', 'The server is not responding', undefined);
-  }
+  return errorFrom(res.status, await res.json().catch(() => null));
+}
+
+interface Queued {
+  path: string;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
 }
 
 /** A JSON client. With `tokens`, it sends the bearer token and retries once after a 401. */
@@ -62,11 +71,70 @@ export function createHttpClient(baseUrl: string, tokens?: AccessTokens): HttpCl
     return (res.status === 204 ? undefined : await res.json()) as T;
   }
 
+  // Reads asked for at the same moment, which is what opening a page does, go in one request.
+  let queue: Queued[] = [];
+  async function sendTogether(reads: Queued[]): Promise<void> {
+    try {
+      const [first, ...rest] = reads;
+      if (first && rest.length === 0) {
+        first.resolve(await send('GET', first.path));
+        return;
+      }
+      const paths = reads.map((r) => r.path);
+      const answers = await send<BatchResponse>('POST', '/batch', { paths });
+      reads.forEach((read, i) => {
+        const answer = answers[i];
+        if (answer && answer.status < 400) read.resolve(answer.body);
+        else read.reject(errorFrom(answer?.status ?? 0, answer?.body));
+      });
+    } catch (error) {
+      for (const read of reads) read.reject(error);
+    }
+  }
+  function batched(path: string): Promise<unknown> {
+    // Signing in and its like are on their own.
+    if (!path.startsWith('/reflect/')) return send('GET', path);
+    return new Promise((resolve, reject) => {
+      if (queue.length === 0) {
+        setTimeout(() => {
+          const reads = queue;
+          queue = [];
+          for (let i = 0; i < reads.length; i += MAX_BATCH) {
+            void sendTogether(reads.slice(i, i + MAX_BATCH));
+          }
+        });
+      }
+      queue.push({ path, resolve, reject });
+    });
+  }
+
+  // Several parts of a page often want the same thing at the same moment: they share one request.
+  const reading = new Map<string, Promise<unknown>>();
+  function get<T>(path: string): Promise<T> {
+    let running = reading.get(path) as Promise<T> | undefined;
+    if (!running) {
+      running = (batched(path) as Promise<T>).finally(() => {
+        if (reading.get(path) === running) reading.delete(path);
+      });
+      reading.set(path, running);
+    }
+    return running;
+  }
+  /** After a write, a read that started before it must not be handed out again. */
+  async function write<T>(method: string, path: string, body?: unknown): Promise<T> {
+    reading.clear();
+    try {
+      return await send<T>(method, path, body);
+    } finally {
+      reading.clear();
+    }
+  }
+
   return {
-    get: (path) => send('GET', path),
-    post: (path, body) => send('POST', path, body),
-    put: (path, body) => send('PUT', path, body),
-    patch: (path, body) => send('PATCH', path, body),
-    delete: (path) => send<undefined>('DELETE', path),
+    get,
+    post: (path, body) => write('POST', path, body),
+    put: (path, body) => write('PUT', path, body),
+    patch: (path, body) => write('PATCH', path, body),
+    delete: (path) => write<undefined>('DELETE', path),
   };
 }

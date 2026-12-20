@@ -5,14 +5,15 @@ import {
   Clock3,
   GitFork,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Target,
   Trash2,
 } from 'lucide-react';
-import { useCallback, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { dueIn, shortDate } from '../../../../shared/lib/dates';
-import { useCountUp } from '../../../../shared/lib/use-count-up';
 import { useHotkey } from '../../../../shared/lib/use-hotkey';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -23,9 +24,17 @@ import type { Goal, GoalStatus } from '../api/commit-api';
 import { CommitTabs } from '../components/CommitTabs';
 import { DeleteGoalDialog } from '../components/DeleteGoalDialog';
 import { GoalFormDialog } from '../components/GoalFormDialog';
+import { Stat } from '../components/Stat';
 import { AllTasks } from '../components/TaskList';
-import { hours, plural, summarise, type TreeSummary } from '../domain/summary';
-import { useRootGoals, useTaskTotals, useToday, useTrees } from '../hooks/queries';
+import {
+  hours,
+  nestGoals,
+  plural,
+  summarise,
+  summariseAll,
+  type TreeSummary,
+} from '../domain/summary';
+import { useRootGoals, useTaskTotals, useToday, useTrees, useUpdateGoal } from '../hooks/queries';
 import s from './goals.module.css';
 
 type Open =
@@ -36,30 +45,16 @@ type Open =
 
 const filters = ['all', 'active', 'paused', 'achieved', 'abandoned'] as const;
 
-function Stat({ value, label, icon }: { value: number; label: string; icon: ReactNode }) {
-  const shown = useCountUp(value);
-  return (
-    <div className={s.stat}>
-      <span className={s.statIcon} aria-hidden="true">
-        {icon}
-      </span>
-      <b className="mono">{shown}</b>
-      <span>{label}</span>
-    </div>
-  );
-}
-
 function Overview({
   goals,
-  sums,
+  completed,
   minutes,
 }: {
   goals: Goal[];
-  sums: Map<string, TreeSummary>;
+  completed: number;
   minutes: number | null;
 }) {
   const open = goals.filter((g) => g.status === 'active' || g.status === 'paused');
-  const completed = [...sums.values()].reduce((sum, x) => sum + x.completed, 0);
   return (
     <section className={`${s.progress ?? ''} rise`} aria-label="Progress">
       <h2>Overall progress</h2>
@@ -96,9 +91,10 @@ function Card({
   open: (o: Open) => void;
 }) {
   const today = useToday();
+  const update = useUpdateGoal();
   const due = goal.effectiveDeadline;
   return (
-    <li
+    <div
       className={`${s.card} rise`}
       data-testid="goal-row"
       style={{ '--i': index + 2 } as CSSProperties}
@@ -147,6 +143,13 @@ function Card({
                 },
               },
               {
+                label: goal.isFocused ? 'Unpin from focus' : 'Pin to focus',
+                icon: goal.isFocused ? <PinOff size={15} /> : <Pin size={15} />,
+                onSelect: () => {
+                  update.mutate({ id: goal.id, patch: { isFocused: !goal.isFocused } });
+                },
+              },
+              {
                 label: 'Add sub-goal',
                 icon: <Plus size={15} />,
                 onSelect: () => {
@@ -165,7 +168,7 @@ function Card({
           />
         </span>
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -191,9 +194,9 @@ export function GoalsPage() {
     sum && totals.data
       ? sum.taskIds.reduce((total, id) => total + (totals.data.get(id) ?? 0), 0)
       : null;
-  const allMinutes = totals.data
-    ? [...sums.values()].reduce((total, sum) => total + (minutesOf(sum) ?? 0), 0)
-    : null;
+  const loaded = trees.flatMap((t) => (t.data ? [t.data] : []));
+  const overall = summariseAll(loaded);
+  const allMinutes = minutesOf(overall);
   const counts = useMemo(
     () =>
       Object.fromEntries(
@@ -205,6 +208,23 @@ export function GoalsPage() {
     [all],
   );
   const shown = filter === 'all' ? all : all.filter((g) => g.status === filter);
+  const nested = nestGoals(shown, loaded);
+  const branch = (goal: Goal) => {
+    const inside = nested.get(goal.id);
+    return (
+      <li key={goal.id}>
+        <Card
+          goal={goal}
+          sum={sums.get(goal.id)}
+          minutes={minutesOf(sums.get(goal.id))}
+          share={allMinutes ? (minutesOf(sums.get(goal.id)) ?? 0) / allMinutes : 0}
+          index={shown.indexOf(goal)}
+          open={setOpen}
+        />
+        {inside && <ul className={s.branch}>{inside.map(branch)}</ul>}
+      </li>
+    );
+  };
   return (
     <div className={s.page}>
       <CommitTabs />
@@ -222,7 +242,9 @@ export function GoalsPage() {
           <kbd className={s.key}>N</kbd>
         </Button>
       </div>
-      {goals.data && all.length > 0 && <Overview goals={all} sums={sums} minutes={allMinutes} />}
+      {goals.data && all.length > 0 && (
+        <Overview goals={all} completed={overall.completed} minutes={allMinutes} />
+      )}
       <div className={s.listHead}>
         <h2 className={s.subtitle}>Your goals</h2>
         <Pills
@@ -251,17 +273,7 @@ export function GoalsPage() {
         </div>
       ) : (
         <ul className={s.list} key={filter}>
-          {shown.map((goal, i) => (
-            <Card
-              key={goal.id}
-              goal={goal}
-              sum={sums.get(goal.id)}
-              minutes={minutesOf(sums.get(goal.id))}
-              share={allMinutes ? (minutesOf(sums.get(goal.id)) ?? 0) / allMinutes : 0}
-              index={i}
-              open={setOpen}
-            />
-          ))}
+          {(nested.get(null) ?? []).map(branch)}
         </ul>
       )}
       <AllTasks />

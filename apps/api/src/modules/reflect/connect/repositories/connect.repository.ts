@@ -20,6 +20,8 @@ export type InteractionPatch = Partial<
 >;
 
 export interface InteractionRepository {
+  /** Which of `ids` are interactions of the user's. */
+  idsAmong(userId: string, ids: readonly string[]): Promise<string[]>;
   findById(userId: string, id: string, tx?: Tx): Promise<Interaction | null>;
   /**
    * Without a range, everything. With one: timed interactions covering part of

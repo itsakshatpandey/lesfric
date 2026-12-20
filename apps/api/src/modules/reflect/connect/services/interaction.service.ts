@@ -7,6 +7,7 @@ import type {
 import type { Tx, UnitOfWork } from '../../../../shared/db/unit-of-work.js';
 import { NotFoundError, ValidationError } from '../../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
+import { initiatorsAfter } from '../../../../shared/initiators.js';
 import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import { addDays, startOfDayInZone, todayIn } from '../../../../shared/time/dates.js';
@@ -107,6 +108,7 @@ export class InteractionService {
     const interaction = await this.uow.run(async (tx) => {
       await this.assertPeople(ctx, input.personIds, tx);
       const timeEntryId = await this.link(ctx, input, when, null, tx);
+      const initiatedBy = initiatorsAfter(input.initiatedBy, [], input.personIds);
       return this.interactions.create(
         {
           id: this.ids.next(),
@@ -115,7 +117,7 @@ export class InteractionService {
           ...when,
           summary: input.summary ?? null,
           medium: input.medium ?? null,
-          initiatedBy: input.initiatedBy ?? null,
+          initiatedBy,
           topic: input.topic ?? null,
           reason: input.reason ?? null,
           timeEntryId,
@@ -148,7 +150,11 @@ export class InteractionService {
           ...(input.personIds !== undefined && { personIds: input.personIds }),
           ...(input.summary !== undefined && { summary: input.summary }),
           ...(input.medium !== undefined && { medium: input.medium }),
-          ...(input.initiatedBy !== undefined && { initiatedBy: input.initiatedBy }),
+          initiatedBy: initiatorsAfter(
+            input.initiatedBy,
+            current.initiatedBy,
+            input.personIds ?? current.personIds,
+          ),
           ...(input.topic !== undefined && { topic: input.topic }),
           ...(input.reason !== undefined && { reason: input.reason }),
         },

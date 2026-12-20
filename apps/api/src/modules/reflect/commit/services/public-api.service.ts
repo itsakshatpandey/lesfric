@@ -62,10 +62,10 @@ export class PublicApiService implements CommitApi {
 
   async createTask(
     ctx: RequestContext,
-    { name, goalId }: { name: string; goalId: string },
+    { name, goalId }: { name: string; goalId: string | null },
     tx: Tx,
   ): Promise<string> {
-    if (!(await this.goals.findById(ctx.userId, goalId, tx)))
+    if (goalId && !(await this.goals.findById(ctx.userId, goalId, tx)))
       throw new NotFoundError('Goal', goalId);
     const task = await this.tasks.create(
       {

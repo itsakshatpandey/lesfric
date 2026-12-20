@@ -12,6 +12,7 @@ import { dueIn } from '../../../../shared/lib/dates';
 import { cx } from '../../../../shared/lib/cx';
 import type { GoalTree } from '../api/commit-api';
 import {
+  collapsedIds,
   compactMetrics,
   edgePath,
   fullMetrics,
@@ -20,7 +21,8 @@ import {
   subtreeIds,
   type LaidOutNode,
 } from '../domain/tree-layout';
-import { useToday } from '../hooks/queries';
+import { hours, summarise } from '../domain/summary';
+import { useTaskTotals, useToday } from '../hooks/queries';
 import { useAnimatedPositions } from '../hooks/use-animated-positions';
 import s from './tree.module.css';
 
@@ -65,8 +67,15 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
   const compact = !actions;
   const m = compact ? compactMetrics : fullMetrics;
   const today = useToday();
+  const totals = useTaskTotals();
+  /** Time given to a goal and everything below it. */
+  const minutesOf = (goal: GoalTree) =>
+    summarise(goal).taskIds.reduce((sum, id) => sum + (totals.data?.get(id) ?? 0), 0);
+  const treeMinutes = minutesOf(root);
   const ref = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  // Goals the user has opened or closed, against what the tree does by itself.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const collapsed = useMemo(() => collapsedIds(root, toggled), [root, toggled]);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const [hovered, setHovered] = useState<string | null>(null);
   // Touch equivalent of hover: the last node tapped shows its toolbar.
@@ -210,7 +219,7 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
   }
 
   function toggle(id: string) {
-    setCollapsed((prev) => {
+    setToggled((prev) => {
       const next = new Set(prev);
       if (!next.delete(id)) next.add(id);
       return next;
@@ -275,10 +284,7 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
           const at = positions.get(node.id);
           if (!at) return null;
           const goal = node.goal;
-          const tasks = (goal.tasks ?? []).filter(
-            (t) => t.kind === 'one_off' && t.status !== 'cancelled',
-          );
-          const done = tasks.filter((t) => t.status === 'completed').length;
+          const minutes = minutesOf(goal);
           return (
             <div
               key={node.id}
@@ -301,20 +307,16 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
               <div className={s.name}>{goal.name}</div>
               {!compact && (
                 <>
-                  <div className={s.bar}>
+                  <div className={s.bar} title="Share of this tree's time">
                     <i
                       style={{
-                        width: tasks.length ? `${String((done / tasks.length) * 100)}%` : 0,
+                        width: treeMinutes ? `${String((minutes / treeMinutes) * 100)}%` : 0,
                       }}
                     />
                   </div>
                   <div className={s.meta}>
                     <span>{goal.status}</span>
-                    {tasks.length > 0 && (
-                      <span>
-                        {done}/{tasks.length} tasks
-                      </span>
-                    )}
+                    <span>{totals.data ? hours(minutes) : '–'}</span>
                     {goal.effectiveDeadline && (
                       <span data-late={goal.isOverdue || undefined}>
                         {dueIn(goal.effectiveDeadline, today)}

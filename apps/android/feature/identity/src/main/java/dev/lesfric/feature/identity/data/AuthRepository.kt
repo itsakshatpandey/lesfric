@@ -71,6 +71,19 @@ class AuthRepository(baseUrl: String, private val store: TokenStore) : AccessTok
         accept(api { plain.register(RegisterBody(email.trim(), password, displayName.trim(), timezone)) })
     }
 
+    suspend fun updateProfile(displayName: String, timezone: String) {
+        api { authed.updateMe(UpdateMeBody(displayName.trim(), timezone)) }
+        // The access token carries the timezone, so it has to be issued again.
+        lock.withLock { rotate() }
+    }
+
+    suspend fun changePassword(current: String, new: String) {
+        api {
+            val res = authed.changePassword(PasswordBody(current, new))
+            if (!res.isSuccessful) throw retrofit2.HttpException(res)
+        }
+    }
+
     suspend fun logout() {
         try {
             api { authed.logout() }

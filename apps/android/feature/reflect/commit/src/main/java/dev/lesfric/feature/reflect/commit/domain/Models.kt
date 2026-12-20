@@ -11,6 +11,7 @@ data class Goal(
     val name: String,
     val description: String? = null,
     val isRoot: Boolean,
+    val isFocused: Boolean = false,
     val parentGoalId: String? = null,
     val categoryId: String? = null,
     val deadline: String? = null,
@@ -35,6 +36,7 @@ data class Recurrence(val type: String, val daysOfWeek: List<Int>? = null, val e
 data class Task(
     val id: String,
     val goalId: String?,
+    val goalName: String = "",
     val name: String,
     val description: String? = null,
     val kind: String,
@@ -55,6 +57,7 @@ data class GoalTree(
     val name: String,
     val description: String? = null,
     val isRoot: Boolean,
+    val isFocused: Boolean = false,
     val parentGoalId: String? = null,
     val categoryId: String? = null,
     val deadline: String? = null,
@@ -66,7 +69,7 @@ data class GoalTree(
     val children: List<GoalTree> = emptyList(),
     val tasks: List<Task> = emptyList(),
 ) {
-    fun asGoal() = Goal(id, name, description, isRoot, parentGoalId, categoryId, deadline, status, autoPauseMode, autoPauseAfterDays, effectiveDeadline, null, isOverdue)
+    fun asGoal() = Goal(id, name, description, isRoot, isFocused, parentGoalId, categoryId, deadline, status, autoPauseMode, autoPauseAfterDays, effectiveDeadline, null, isOverdue)
 
     fun find(goalId: String): GoalTree? =
         if (id == goalId) this else children.firstNotNullOfOrNull { it.find(goalId) }
@@ -83,21 +86,36 @@ data class TreeSummary(
     val tasks get() = taskIds.size
 }
 
-fun summarise(root: GoalTree): TreeSummary {
+fun summarise(root: GoalTree) = summariseAll(listOf(root))
+
+/**
+ * Totals over several trees. They may overlap, because a sub-goal shown on the dashboard is also
+ * part of its parent's tree, so each task counts once.
+ */
+fun summariseAll(roots: List<GoalTree>): TreeSummary {
     var goals = -1
-    val taskIds = mutableListOf<String>()
+    val taskIds = mutableSetOf<String>()
     var completed = 0
     fun visit(node: GoalTree) {
         goals++
         for (task in node.tasks) {
-            taskIds += task.id
+            if (!taskIds.add(task.id)) continue
             if (task.kind == "recurring") completed += task.completionCount
             else if (task.status == "completed") completed++
         }
         node.children.forEach(::visit)
     }
-    visit(root)
-    return TreeSummary(goals, taskIds, completed)
+    roots.forEach(::visit)
+    return TreeSummary(goals, taskIds.toList(), completed)
+}
+
+data class TaskCounts(val open: Int, val overdue: Int)
+
+/** Where the tasks of several trees stand. Trees may overlap, so each task counts once. */
+fun taskCounts(roots: List<GoalTree>): TaskCounts {
+    fun all(node: GoalTree): List<Task> = node.tasks + node.children.flatMap(::all)
+    val open = roots.flatMap(::all).distinctBy { it.id }.filter { it.status != "completed" && it.status != "cancelled" }
+    return TaskCounts(open.size, open.count { it.isOverdue })
 }
 
 /** "45m", "12h 05m" */
@@ -108,3 +126,40 @@ fun hours(minutes: Int): String {
 }
 
 fun plural(n: Int, one: String) = "$n ${if (n == 1) one else one + "s"}"
+
+/**
+ * A dashboard goal placed like a file in a folder. [rails] has one entry per level of nesting,
+ * true where that level's line carries on below this row.
+ */
+data class GoalPlace(val goal: Goal, val rails: List<Boolean>)
+
+/** Puts each goal under its nearest ancestor that is listed too, in folder order. */
+fun nestGoals(goals: List<Goal>, trees: List<GoalTree>): List<GoalPlace> {
+    val listed = goals.mapTo(mutableSetOf()) { it.id }
+    val parents = mutableMapOf<String, String>()
+    fun visit(node: GoalTree, above: String?) {
+        if (above != null && node.id in listed) parents[node.id] = above
+        val next = if (node.id in listed) node.id else above
+        node.children.forEach { visit(it, next) }
+    }
+    trees.forEach { visit(it, null) }
+    val inside = goals.groupBy { parents[it.id] }
+    val out = mutableListOf<GoalPlace>()
+    fun place(goal: Goal, rails: List<Boolean>) {
+        out += GoalPlace(goal, rails)
+        val children = inside[goal.id].orEmpty()
+        children.forEachIndexed { i, child -> place(child, rails + (i < children.lastIndex)) }
+    }
+    inside[null].orEmpty().forEach { place(it, emptyList()) }
+    return out
+}
+
+/**
+ * The tasks to show under a focused goal: its own and those of the goals below it, leaving out
+ * goals that are focused themselves, which list their own.
+ */
+fun focusTasks(tree: GoalTree, focused: Set<String>): List<Task> {
+    fun visit(node: GoalTree): List<Task> =
+        if (node.id in focused) emptyList() else node.tasks + node.children.flatMap(::visit)
+    return tree.tasks + tree.children.flatMap(::visit)
+}

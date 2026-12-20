@@ -2,37 +2,18 @@ import type { ResolveOverlapsResponse } from '@lesfric/contracts';
 import type { UnitOfWork } from '../../../../shared/db/unit-of-work.js';
 import { ConflictError, NotFoundError } from '../../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
+import { readInitiators } from '../../../../shared/initiators.js';
 import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import type { CommitApi } from '../../commit/index.js';
 import { resolveOverlaps } from '../domain/overlaps.js';
 import { MAX_ENTRY_MS } from '../domain/rules.js';
+import { snapshot } from '../domain/snapshot.js';
 import type { NewTimeEntry, OverlapUndo, TimeEntry } from '../domain/types.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
 import type { OverlapUndoRepository } from '../repositories/overlap-undo.repository.js';
 
 const UNDO_TTL_MS = 60 * 60_000;
-
-function snapshot(entry: TimeEntry): NewTimeEntry {
-  return {
-    id: entry.id,
-    userId: entry.userId,
-    title: entry.title,
-    description: entry.description,
-    start: entry.start,
-    end: entry.end,
-    taskId: entry.taskId,
-    categoryId: entry.categoryId,
-    personIds: entry.personIds,
-    medium: entry.medium,
-    initiatedBy: entry.initiatedBy,
-    topic: entry.topic,
-    reason: entry.reason,
-    source: entry.source,
-    externalId: entry.externalId,
-    reviewState: entry.reviewState,
-  };
-}
 
 export class OverlapService {
   constructor(
@@ -158,8 +139,10 @@ export class OverlapService {
         await this.entries.create(
           {
             // An undo recorded before Connect has none of the interaction fields.
-            ...{ personIds: [], medium: null, initiatedBy: null, topic: null, reason: null },
+            ...{ personIds: [], medium: null, initiatedBy: [], topic: null, reason: null },
             ...entry,
+            // One recorded before `initiatedBy` became a list holds a single word.
+            initiatedBy: readInitiators(entry.initiatedBy, entry.personIds),
             ...(orphaned && { taskId: null, title: entry.title ?? 'Untitled' }),
           },
           tx,

@@ -101,7 +101,7 @@ export function InteractionDialog({
   const [summary, setSummary] = useState(current?.summary ?? '');
   const [details, setDetails] = useState<InteractionDetails>({
     medium: current?.medium ?? null,
-    initiatedBy: current?.initiatedBy ?? null,
+    initiatedBy: current?.initiatedBy ?? [],
     topic: current?.topic ?? null,
     reason: current?.reason ?? null,
   });
@@ -180,7 +180,8 @@ export function InteractionDialog({
       ...when,
       summary: summary.trim() || null,
       medium: details.medium,
-      initiatedBy: details.initiatedBy,
+      // Someone taken off the interaction can't be left as having started it.
+      initiatedBy: details.initiatedBy.filter((id) => id === 'me' || personIds.includes(id)),
       topic: details.topic,
       reason: details.reason,
       ...link,
@@ -263,7 +264,7 @@ export function InteractionDialog({
             setSummary(e.target.value);
           }}
         />
-        <InteractionFields value={details} onChange={setDetails} />
+        <InteractionFields personIds={personIds} value={details} onChange={setDetails} />
 
         {linked && !allDay && (
           <label className={s.check}>

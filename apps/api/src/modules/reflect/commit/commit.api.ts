@@ -43,7 +43,11 @@ export interface CommitApi {
     tx: Tx,
   ): Promise<void>;
   /** Creates a one-off task and returns its id. */
-  createTask(ctx: RequestContext, input: { name: string; goalId: string }, tx: Tx): Promise<string>;
+  createTask(
+    ctx: RequestContext,
+    input: { name: string; goalId: string | null },
+    tx: Tx,
+  ): Promise<string>;
   /** Looks up the given tasks. Ids that don't exist are missing from the result. */
   describeTasks(
     ctx: RequestContext,

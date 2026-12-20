@@ -11,6 +11,7 @@ export interface Goal {
   description: string | null;
   priority: number;
   isRoot: boolean;
+  isFocused: boolean;
   parentGoalId: string | null;
   /** A Chronicle category. If any ancestor has one, this is the same one. */
   categoryId: string | null;

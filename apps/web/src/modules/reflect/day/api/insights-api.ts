@@ -7,10 +7,12 @@ import type {
   FeelingTypeResponse,
   GoalResponse,
   InteractionResponse,
+  OnThisDayResponse,
   PersonResponse,
   PlanResponse,
   ProgressResponse,
   TaskResponse,
+  WorriesResponse,
 } from '@lesfric/contracts';
 
 /** Everything the insights are computed from, over one range of local dates. */
@@ -34,5 +36,7 @@ export interface InsightsApi {
   records(from: string, to: string): Promise<Records>;
   /** At most 100 days. */
   calendar(from: string, to: string): Promise<CalendarResponse>;
+  onThisDay(date: string): Promise<OnThisDayResponse>;
+  worries(): Promise<WorriesResponse>;
   setOutcome(feelingId: string, outcome: string): Promise<void>;
 }

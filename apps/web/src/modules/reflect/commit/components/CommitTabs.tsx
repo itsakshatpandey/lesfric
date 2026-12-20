@@ -3,6 +3,7 @@ import s from './commit-tabs.module.css';
 
 const tabs = [
   { to: '/goals', label: 'Goals' },
+  { to: '/commit/focus', label: 'Focus now' },
   { to: '/commit/calendar', label: 'Calendar' },
   { to: '/commit/tasks', label: 'No goal' },
 ];

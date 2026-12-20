@@ -22,6 +22,8 @@ export interface Feeling {
   personIds: string[];
   moment: Moment;
   eventIds: string[];
+  /** Standalone interactions, or time entries with people. */
+  interactionIds: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +36,8 @@ export interface Thought {
   personIds: string[];
   moment: Moment;
   eventIds: string[];
+  /** Standalone interactions, or time entries with people. */
+  interactionIds: string[];
   createdAt: Date;
   updatedAt: Date;
 }

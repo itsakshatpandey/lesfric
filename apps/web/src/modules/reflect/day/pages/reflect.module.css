@@ -240,6 +240,11 @@
 .cards > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+/* A card that needs the whole row, and so does whatever follows it on its own. */
+.cards > .wide,
+.cards > .wide + :last-child {
+  grid-column: 1 / -1;
+}
 @media (max-width: 1140px) {
   .cards {
     grid-template-columns: minmax(0, 1fr);

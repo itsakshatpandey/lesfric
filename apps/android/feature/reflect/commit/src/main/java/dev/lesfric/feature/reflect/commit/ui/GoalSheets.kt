@@ -48,6 +48,7 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
     var mode by remember { mutableStateOf(goal?.autoPauseMode ?: "inherit") }
     var days by remember { mutableStateOf((goal?.autoPauseAfterDays ?: 10).toString()) }
     var isRoot by remember { mutableStateOf(goal?.isRoot ?: false) }
+    var isFocused by remember { mutableStateOf(goal?.isFocused ?: false) }
     var error by remember { mutableStateOf<Throwable?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -68,6 +69,7 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
             put("autoPauseMode", mode)
             put("autoPauseAfterDays", JsonPrimitive(if (mode == "on") days.toIntOrNull() else null))
             if (nested) put("isRoot", isRoot)
+            put("isFocused", isFocused)
             val category = categoryId.ifEmpty { null }
             if (if (goal != null) category != goal.categoryId else category != null && inherited == null) put("categoryId", JsonPrimitive(category))
             if (goal != null && status != goal.status) put("status", status)
@@ -116,6 +118,10 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
                 Checkbox(isRoot, { isRoot = it })
                 Text("Also show on the Commit page", style = Type.body)
             }
+        }
+        Row(Modifier.clickable { isFocused = !isFocused }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(isFocused, { isFocused = it })
+            Text("Pin to Focus now", style = Type.body)
         }
         WriteError(error, if (goal != null) ({ save(clamp = true) }) else null)
         SheetActions(if (goal != null) "Save" else "Create goal", { save() }, onDismiss, enabled = !busy && name.isNotBlank())

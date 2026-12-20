@@ -2,7 +2,12 @@ import { Schema, type Connection, type Model } from 'mongoose';
 import { baseSchemaOptions, idField } from '../../../../shared/db/schema-helpers.js';
 import type { Goal } from '../domain/types.js';
 
-export type GoalDoc = Omit<Goal, 'id'> & { _id: string; ancestors: string[] };
+export type GoalDoc = Omit<Goal, 'id' | 'isFocused'> & {
+  _id: string;
+  ancestors: string[];
+  /** Missing on goals saved before there was a focus. */
+  isFocused?: boolean;
+};
 export type GoalModel = Model<GoalDoc>;
 
 export function createGoalModel(conn: Connection): GoalModel {
@@ -14,6 +19,7 @@ export function createGoalModel(conn: Connection): GoalModel {
       description: { type: String, default: null },
       priority: { type: Number, required: true },
       isRoot: { type: Boolean, required: true },
+      isFocused: { type: Boolean, default: false },
       parentGoalId: { type: String, default: null },
       /** Ids of every ancestor, top-most first. */
       ancestors: { type: [String], default: [] },

@@ -35,3 +35,21 @@ export const HealthResponseSchema = z.object({
   db: z.enum(['up', 'down']),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
+/** How many reads one batch may carry. */
+export const MAX_BATCH = 30;
+
+/** A path under `/api/v1/reflect`, with its query. No dots outside the query, so no `..`. */
+const ReadPathSchema = z
+  .string()
+  .max(500)
+  .regex(/^\/reflect\/[A-Za-z0-9_/-]*(\?[A-Za-z0-9_=&.%:+,-]*)?$/);
+
+/** Several reads at once, so that a page needs one request and not twenty. */
+export const BatchRequestSchema = z.strictObject({
+  paths: z.array(ReadPathSchema).min(1).max(MAX_BATCH),
+});
+export type BatchRequest = z.infer<typeof BatchRequestSchema>;
+
+/** One answer for each path, in the order asked. */
+export type BatchResponse = { status: number; body: unknown }[];

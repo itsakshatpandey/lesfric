@@ -31,6 +31,7 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
   const inheritedId = parentGoal.data?.categoryId ?? null;
   const [categoryId, setCategoryId] = useState(goal?.categoryId ?? '');
   const [isRoot, setIsRoot] = useState(goal?.isRoot ?? false);
+  const [isFocused, setIsFocused] = useState(goal?.isFocused ?? false);
 
   function fields() {
     return {
@@ -40,6 +41,7 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
       autoPauseMode: mode,
       autoPauseAfterDays: mode === 'on' ? Number(days) : null,
       ...(nested && { isRoot }),
+      isFocused,
     };
   }
 
@@ -162,6 +164,16 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
             Also show on the Commit page
           </label>
         )}
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={isFocused}
+            onChange={(e) => {
+              setIsFocused(e.target.checked);
+            }}
+          />
+          Pin to Focus now
+        </label>
         <WriteError
           error={error}
           selfId={goal?.id}

@@ -2,12 +2,15 @@ import { sessionOf } from '../../../../../shared/db/mongo-unit-of-work.js';
 import { isDuplicateKeyError } from '../../../../../shared/db/schema-helpers.js';
 import type { Tx } from '../../../../../shared/db/unit-of-work.js';
 import { ConflictError } from '../../../../../shared/errors/app-error.js';
+import { readInitiators } from '../../../../../shared/initiators.js';
 import { MAX_ENTRY_MS } from '../../domain/rules.js';
 import type { NewTimeEntry, TimeEntry } from '../../domain/types.js';
 import type { TimeEntryDoc, TimeEntryModel } from '../../models/time-entry.model.js';
 import type { EntryPatch, EntryRepository } from '../entry.repository.js';
 
 function toEntry(doc: TimeEntryDoc): TimeEntry {
+  // Entries from before Connect have `null` or nothing in the interaction fields.
+  const personIds = [...((doc.personIds as string[] | null | undefined) ?? [])];
   return {
     id: doc._id,
     userId: doc.userId,
@@ -17,10 +20,9 @@ function toEntry(doc: TimeEntryDoc): TimeEntry {
     end: doc.end,
     taskId: doc.taskId,
     categoryId: doc.categoryId,
-    // Entries from before Connect have `null` or nothing in these.
-    personIds: [...((doc.personIds as string[] | null | undefined) ?? [])],
+    personIds,
     medium: doc.medium ?? null,
-    initiatedBy: doc.initiatedBy ?? null,
+    initiatedBy: readInitiators(doc.initiatedBy, personIds),
     topic: doc.topic ?? null,
     reason: doc.reason ?? null,
     source: doc.source,
@@ -114,6 +116,12 @@ export class MongoEntryRepository implements EntryRepository {
     await this.model.updateMany(
       { userId, personIds: personId },
       { $pull: { personIds: personId } },
+      { session: sessionOf(tx) },
+    );
+    // Matched on its own: `$pull` fails on the single word older records hold here.
+    await this.model.updateMany(
+      { userId, initiatedBy: personId },
+      { $pull: { initiatedBy: personId } },
       { session: sessionOf(tx) },
     );
   }

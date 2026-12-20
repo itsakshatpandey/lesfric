@@ -67,8 +67,14 @@ import dev.lesfric.feature.reflect.commit.data.TimeSlice
 import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import dev.lesfric.feature.reflect.commit.ui.CategoryOption
 import dev.lesfric.feature.reflect.commit.ui.CommitScreens
+import dev.lesfric.feature.reflect.commit.ui.DayTimeline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
+import dev.lesfric.core.ui.LocalCaptureSlots
+import dev.lesfric.feature.reflect.capture.ui.captureSlots
+import dev.lesfric.feature.reflect.day.GoalFeeling
+import dev.lesfric.feature.reflect.day.ReflectScreens
 import kotlinx.coroutines.launch
 
 /** Feeds the charts on Commit's goal page from Chronicle. */
@@ -82,35 +88,50 @@ private class ChronicleStats(private val repo: ChronicleRepository) : TimeStatsS
 }
 
 private enum class Section(val title: String) {
-    Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture")
+    Reflect("Reflect"), Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture")
 }
 
 @Composable
 fun SignedIn(container: AppContainer, user: User) {
-    val scope = rememberCoroutineScope()
-    var section by rememberSaveable { mutableStateOf(Section.Commit) }
+    var section by rememberSaveable { mutableStateOf(Section.Chronicle) }
     val screens = rememberSaveableStateHolder()
     val chronicle = container.chronicle
     val stats = remember(chronicle) { ChronicleStats(chronicle) }
 
     KeepTimerInSync(container)
-    BackHandler(enabled = section != Section.Commit) { section = Section.Commit }
+    BackHandler(enabled = section != Section.Chronicle) { section = Section.Chronicle }
+    val day = container.day
+    // Anything written anywhere can change the day page and insights.
+    LaunchedEffect(day) {
+        merge(
+            container.commit.revision.drop(1), chronicle.revision.drop(1),
+            container.connect.revision.drop(1), container.capture.revision.drop(1),
+        ).collect { day.invalidate() }
+    }
+    val captureForms = remember(container.capture, user.timezone) { captureSlots(container.capture, user.timezone) }
     val connect = container.connect
     val capture = container.capture
-    val people = remember(connect, user.timezone) { peopleSlots(connect, user.timezone) }
+    val people = remember(connect, user.timezone) {
+        peopleSlots(connect, user.timezone) { id, date, close -> EntryEditor(chronicle, user.timezone, id, date, close) }
+    }
 
-    CompositionLocalProvider(LocalPeopleSlots provides people) {
+    CompositionLocalProvider(LocalPeopleSlots provides people, LocalCaptureSlots provides captureForms) {
     Column(Modifier.fillMaxSize()) {
         // The bar below takes care of the navigation inset, so the screens must not add it again.
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
             screens.SaveableStateProvider(section) {
                 when (section) {
+                    Section.Reflect -> ReflectScreens(
+                        day, user.timezone,
+                        profile = { ProfileButton(container.auth, user) },
+                        calendar = { date, today, version -> DayTimeline(container.commit, date, today, version) },
+                    )
                     Section.Commit -> CommitScreens(
                         container.commit, user.timezone,
-                        onSignOut = { scope.launch { container.auth.logout() } },
                         timeStats = stats,
                         categories = { chronicle.categories().map { CategoryOption(it.id, it.name, it.archived) } },
                         taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
+                        goalExtra = { GoalFeeling(day, user.timezone, it) },
                     )
                     Section.Chronicle -> ChronicleScreen(chronicle, user.timezone)
                     Section.Connect -> ConnectScreen(
@@ -119,7 +140,7 @@ fun SignedIn(container: AppContainer, user: User) {
                         impressions = { id, name -> Impressions(capture, user.timezone, id, name) },
                         usualFeeling = { id -> usualFeeling(capture, id) },
                     )
-                    Section.Capture -> CaptureScreen(capture)
+                    Section.Capture -> CaptureScreen(capture, user.timezone)
                 }
             }
         }
@@ -145,12 +166,12 @@ private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
             val ink by animateColorAsState(if (on) Tokens.onSignal else Tokens.text2, tween(260), label = "sectionText")
             val source = remember { MutableInteractionSource() }
             Box(
-                Modifier.weight(1f).bouncy(source).heightIn(min = 46.dp).background(fill, Pill)
+                Modifier.weight(if (section == Section.Chronicle) 1.3f else 1f).bouncy(source).heightIn(min = 46.dp).background(fill, Pill)
                     .clickable(source, indication = null) { onSelect(section) }
                     .semantics { contentDescription = "Open ${section.title}" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(section.title, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 1)
+                Text(section.title, style = Type.label.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 1)
             }
         }
     }
@@ -181,10 +202,11 @@ private fun KeepTimerInSync(container: AppContainer) {
         onPauseOrDispose { job.cancel() }
     }
     LaunchedEffect(Unit) {
-        container.commit.revision.drop(1).collect {
-            repo.invalidate()
-            refresh()
-        }
+        container.commit.revision.drop(1).collect { repo.invalidate() }
+    }
+    // Editing, deleting or trimming an entry may be a change to the running one.
+    LaunchedEffect(Unit) {
+        repo.revision.drop(1).collect { refresh() }
     }
     LaunchedEffect(Unit) {
         repo.timer.drop(1).collect { TimerNotification.sync(context, it) }

@@ -9,13 +9,18 @@ import { WriteError } from './DeadlineConflict';
 import s from './forms.module.css';
 
 type Props = { onClose: () => void } & (
-  { task: Task; goalId?: never } | { task?: never; goalId: string | null }
+  | { task: Task; goalId?: never; startRepeating?: boolean }
+  | { task?: never; goalId: string | null; startRepeating?: never }
 );
 
 type RecurrenceType = 'daily' | 'weekly' | 'interval';
+/** A finished task has to be reopened first, and a repeating one can't lose its history. */
+export const canChangeKind = (task: Task) =>
+  task.kind === 'recurring' ? task.completionCount === 0 : task.status !== 'completed';
+
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export function TaskFormDialog({ task, goalId, onClose }: Props) {
+export function TaskFormDialog({ task, goalId, startRepeating, onClose }: Props) {
   const create = useCreateTask();
   const update = useUpdateTask();
   const goals = useAllGoals();
@@ -23,7 +28,7 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
   const rec = task?.recurrence;
   const [name, setName] = useState(task?.name ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
-  const [recurring, setRecurring] = useState(task?.kind === 'recurring');
+  const [recurring, setRecurring] = useState(startRepeating ?? task?.kind === 'recurring');
   const [deadline, setDeadline] = useState(task?.deadline ?? '');
   const [type, setType] = useState<RecurrenceType>(rec?.type ?? 'daily');
   const [days, setDays] = useState<number[]>(rec?.type === 'weekly' ? rec.daysOfWeek : [1, 3, 5]);
@@ -42,6 +47,9 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
     if (task) {
       const patch: PatchTaskRequest = {
         ...common,
+        ...(recurring !== (task.kind === 'recurring') && {
+          kind: recurring ? 'recurring' : 'one_off',
+        }),
         ...(recurring ? { recurrence: recurrence(), startsOn } : { deadline: deadline || null }),
         ...(target !== task.goalId && { goalId: target }),
       };
@@ -85,7 +93,7 @@ export function TaskFormDialog({ task, goalId, onClose }: Props) {
             setDescription(e.target.value);
           }}
         />
-        {!task && (
+        {(!task || canChangeKind(task)) && (
           <Select
             label="Type"
             value={recurring ? 'recurring' : 'one_off'}

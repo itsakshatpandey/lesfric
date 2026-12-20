@@ -55,7 +55,7 @@ export class ChroniclePublicApi implements ChronicleApi {
         categoryId: null,
         personIds: [],
         medium: null,
-        initiatedBy: null,
+        initiatedBy: [],
         topic: null,
         reason: null,
         source: 'manual',

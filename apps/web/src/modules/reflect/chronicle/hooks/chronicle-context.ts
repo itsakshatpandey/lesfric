@@ -16,6 +16,7 @@ export interface PeopleSlots {
   }>;
   /** Medium, topic and reason. Shown once someone is picked. */
   Details: ComponentType<{
+    personIds: string[];
     value: Omit<InteractionValue, 'personIds'>;
     onChange: (value: Omit<InteractionValue, 'personIds'>) => void;
   }>;

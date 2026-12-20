@@ -1,8 +1,5 @@
 export type Medium = 'in_person' | 'call' | 'video_call' | 'text' | 'other';
 
-/** Who reached out first. */
-export type Initiator = 'me' | 'them' | 'both';
-
 export interface Person {
   id: string;
   userId: string;
@@ -33,7 +30,8 @@ export interface Interaction {
   end: Date | null;
   summary: string | null;
   medium: Medium | null;
-  initiatedBy: Initiator | null;
+  /** Who reached out: 'me' for the user, and ids from `personIds`. */
+  initiatedBy: string[];
   topic: string | null;
   reason: string | null;
   /** The time entry it happened during. May point at an entry that has since been deleted. */

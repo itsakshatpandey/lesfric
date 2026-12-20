@@ -5,7 +5,7 @@ import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { EventDialog } from '../components/EventDialog';
-import { clockText } from '../domain/when';
+import { Linked } from '../components/Linked';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useEvents } from '../hooks/queries';
 import s from './capture-page.module.css';
@@ -33,18 +33,17 @@ export function EventsPage() {
       {events.data && events.data.length > 0 && (
         <ul className={`${s.rows ?? ''} rise`}>
           {events.data.map((event) => {
-            const { date, minutes } = zonedParts(new Date(event.at), timezone);
+            const { date } = zonedParts(new Date(event.at), timezone);
             return (
               <li key={event.id}>
                 <Link to={event.id} className={s.row}>
                   <span className={s.rowText}>
-                    <small>
-                      {date === today ? 'Today' : shortDate(date, today)} · {clockText(minutes)}
-                    </small>
+                    <small>{date === today ? 'Today' : shortDate(date, today)}</small>
                     <b>{event.description}</b>
                   </span>
                   <ChevronRight size={18} />
                 </Link>
+                <Linked eventId={event.id} />
               </li>
             );
           })}

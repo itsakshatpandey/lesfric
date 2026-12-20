@@ -3,6 +3,7 @@ import {
   EntryIdParamsSchema,
   EntryListQuerySchema,
   PatchEntryRequestSchema,
+  SplitEntryRequestSchema,
   StartTimerRequestSchema,
   StopTimerRequestSchema,
 } from '@lesfric/contracts';
@@ -35,6 +36,15 @@ export class EntryController {
       parseBody(PatchEntryRequestSchema, req),
     );
     res.json(toEntryResponse(view));
+  };
+
+  split = async (req: Request, res: Response) => {
+    const views = await this.entries.split(
+      requireCtx(req),
+      parseParams(EntryIdParamsSchema, req).id,
+      parseBody(SplitEntryRequestSchema, req),
+    );
+    res.status(201).json(views.map(toEntryResponse));
   };
 
   remove = async (req: Request, res: Response) => {

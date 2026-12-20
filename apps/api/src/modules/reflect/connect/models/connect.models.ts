@@ -46,7 +46,7 @@ export function createConnectModels(conn: Connection): ConnectModels {
         enum: ['in_person', 'call', 'video_call', 'text', 'other', null],
         default: null,
       },
-      initiatedBy: { type: String, enum: ['me', 'them', 'both', null], default: null },
+      initiatedBy: { type: [String], default: [] },
       topic: text,
       reason: text,
       timeEntryId: text,

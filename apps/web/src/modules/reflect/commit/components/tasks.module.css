@@ -162,6 +162,10 @@
   .row {
     grid-template-columns: 38px minmax(0, 1fr) auto;
   }
+  /* The gap left where a repeating task's history would be. */
+  .row > span:empty {
+    display: none;
+  }
 }
 .rowActions {
   display: flex;

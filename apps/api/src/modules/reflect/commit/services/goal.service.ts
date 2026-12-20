@@ -109,6 +109,7 @@ export class GoalService {
           priority:
             input.priority ?? ((await this.goals.maxPriority(ctx.userId, parentId, tx)) ?? -1) + 1,
           isRoot: parentId === null ? true : (input.isRoot ?? false),
+          isFocused: input.isFocused ?? false,
           categoryId,
           deadline,
           status: input.status ?? 'active',
@@ -202,6 +203,7 @@ export class GoalService {
         patch.priority = ((await this.goals.maxPriority(ctx.userId, parentId, tx)) ?? -1) + 1;
       if (input.isRoot !== undefined) patch.isRoot = input.isRoot;
       if (parentId === null) patch.isRoot = true;
+      if (input.isFocused !== undefined) patch.isFocused = input.isFocused;
       if (finalDeadline !== goal.deadline) patch.deadline = finalDeadline;
 
       if (input.status !== undefined && input.status !== goal.status) {

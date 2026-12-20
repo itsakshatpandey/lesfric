@@ -147,6 +147,20 @@
   font-size: 11.5px;
   color: var(--text-2);
 }
+/* Squeezed in before the next entry. */
+.block[data-tiny] {
+  min-height: 8px;
+  padding-block: 0;
+  border-radius: 5px;
+  line-height: 1;
+}
+.scroller .block[data-tiny] {
+  padding-block: 0;
+}
+.block[data-tiny] b,
+.block[data-tiny] span {
+  font-size: 9.5px;
+}
 .block[data-overlaps] {
   outline: 1.5px dashed var(--warn);
   outline-offset: -1.5px;

@@ -31,6 +31,12 @@ export interface CaptureDeps {
     value: string[];
     onChange: (ids: string[]) => void;
   }>;
+  /** Chooses which interactions it is about. Narrowed to those with `personIds`, if any. */
+  InteractionPicker: ComponentType<{
+    personIds: string[];
+    value: string[];
+    onChange: (ids: string[]) => void;
+  }>;
 }
 
 export const CaptureContext = createContext<CaptureDeps | null>(null);

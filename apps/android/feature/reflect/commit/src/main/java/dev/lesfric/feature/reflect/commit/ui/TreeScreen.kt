@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -72,10 +73,13 @@ import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.dotGrid
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
+import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
+import dev.lesfric.feature.reflect.commit.domain.hours
 import dev.lesfric.feature.reflect.commit.domain.GoalTree
 import dev.lesfric.feature.reflect.commit.domain.Point
 import dev.lesfric.feature.reflect.commit.domain.TreeLayout
 import dev.lesfric.feature.reflect.commit.domain.layoutTree
+import dev.lesfric.feature.reflect.commit.domain.collapsedIds
 import dev.lesfric.feature.reflect.commit.domain.plural
 import dev.lesfric.feature.reflect.commit.domain.summarise
 import kotlinx.coroutines.launch
@@ -84,7 +88,7 @@ import kotlinx.serialization.json.put
 import kotlin.math.roundToInt
 
 private val NodeW = 168.dp
-private val NodeH = 76.dp
+private val NodeH = 88.dp
 private val GapX = 22.dp
 private val GapY = 64.dp
 
@@ -98,13 +102,17 @@ private sealed interface TreeSheet {
 private class Drag(val node: GoalTree, val pointer: Offset)
 
 @Composable
-internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, onOpenGoal: (String) -> Unit) {
+internal fun TreeScreen(repo: CommitRepository, timeStats: TimeStatsSource, id: String, onBack: () -> Unit, onOpenGoal: (String) -> Unit) {
     val tree = load(repo, id) { repo.tree(id) }
     // The root's own parent isn't part of the tree, but deleting the root needs its name.
     val rootGoal = load(repo, id) { repo.goal(id) }
+    val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
     var sheet by remember { mutableStateOf<TreeSheet?>(null) }
-    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    // Goals the user has opened or closed, against what the tree does by itself.
+    var toggled by remember { mutableStateOf(emptySet<String>()) }
+    val collapsed = remember(tree.data, toggled) { tree.data?.let { collapsedIds(it, toggled) }.orEmpty() }
     var moveError by remember { mutableStateOf<Throwable?>(null) }
+    var pinError by remember { mutableStateOf<Throwable?>(null) }
     var pendingMove by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -128,7 +136,7 @@ internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, 
         }
         val root = tree.data
         if (root != null) {
-            TreeCanvas(root, collapsed, onOpen = { onOpenGoal(it.id) }, onActions = { sheet = TreeSheet.Actions(it) }, onMove = { node, parent -> move(node.id, parent.id) })
+            TreeCanvas(root, collapsed, totals, onOpen = { onOpenGoal(it.id) }, onActions = { sheet = TreeSheet.Actions(it) }, onMove = { node, parent -> move(node.id, parent.id) })
         } else if (tree.error != null) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ErrorNote(tree.error)
@@ -143,11 +151,21 @@ internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, 
         is TreeSheet.Actions -> Sheet(s.node.name, dismiss) {
             LButton("Open goal", { dismiss(); onOpenGoal(s.node.id) }, Modifier.fillMaxWidth(), variant = Variant.Primary)
             LButton("Add sub-goal", { sheet = TreeSheet.Add(s.node) }, Modifier.fillMaxWidth())
+            LButton(if (s.node.isFocused) "Unpin from focus" else "Pin to focus", {
+                dismiss()
+                scope.launch {
+                    try {
+                        repo.updateGoal(s.node.id, buildJsonObject { put("isFocused", !s.node.isFocused) })
+                    } catch (e: Exception) {
+                        pinError = e
+                    }
+                }
+            }, Modifier.fillMaxWidth())
             LButton("Edit", { sheet = TreeSheet.Edit(s.node) }, Modifier.fillMaxWidth())
             if (s.node.children.isNotEmpty()) {
                 val closed = s.node.id in collapsed
                 LButton(if (closed) "Expand branch" else "Collapse branch", {
-                    collapsed = if (closed) collapsed - s.node.id else collapsed + s.node.id
+                    toggled = if (s.node.id in toggled) toggled - s.node.id else toggled + s.node.id
                     dismiss()
                 }, Modifier.fillMaxWidth())
             }
@@ -164,6 +182,9 @@ internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, 
         }
         null -> Unit
     }
+    pinError?.let { error ->
+        Sheet("Couldn't change the focus", { pinError = null }) { WriteError(error) }
+    }
     moveError?.let { error ->
         Sheet("Couldn't move that goal", { moveError = null }) {
             WriteError(error) { pendingMove?.let { (g, p) -> move(g, p, clamp = true) } }
@@ -176,6 +197,8 @@ internal fun TreeScreen(repo: CommitRepository, id: String, onBack: () -> Unit, 
 internal fun TreeCanvas(
     root: GoalTree,
     collapsed: Set<String>,
+    /** Minutes tracked per task, for each goal's share of the tree's time. Null leaves it out. */
+    totals: Map<String, Int>?,
     onOpen: (GoalTree) -> Unit,
     onActions: ((GoalTree) -> Unit)?,
     onMove: ((GoalTree, GoalTree) -> Unit)?,
@@ -234,6 +257,9 @@ internal fun TreeCanvas(
         return hit.takeIf { d.node.find(it.id) == null && it.id != d.node.parentGoalId }
     }
     val target = drag?.let(::targetOf)
+
+    fun minutesOf(goal: GoalTree) = totals?.let { by -> summarise(goal).taskIds.sumOf { by[it] ?: 0 } }
+    val treeMinutes = minutesOf(root) ?: 0
 
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val viewW = constraints.maxWidth.toFloat()
@@ -303,6 +329,8 @@ internal fun TreeCanvas(
                 NodeCard(
                     n,
                     isRoot = n.id == root.id,
+                    minutes = minutesOf(n),
+                    treeMinutes = treeMinutes,
                     hidden = if (n.id in collapsed) summarise(n).subgoals else 0,
                     dragging = drag?.node?.id == n.id,
                     targeted = target?.id == n.id,
@@ -359,6 +387,8 @@ private fun lerp(a: Point, b: Point, t: Float) = Point(a.x + (b.x - a.x) * t, a.
 private fun NodeCard(
     node: GoalTree,
     isRoot: Boolean,
+    minutes: Int?,
+    treeMinutes: Int,
     hidden: Int,
     dragging: Boolean,
     targeted: Boolean,
@@ -381,9 +411,14 @@ private fun NodeCard(
     ) {
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 11.dp, top = 9.dp, bottom = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text(node.name, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (minutes != null) {
+                Box(Modifier.fillMaxWidth().height(5.dp).background(ink.copy(alpha = 0.14f), CircleShape)) {
+                    if (minutes > 0 && treeMinutes > 0) Box(Modifier.fillMaxWidth(minutes.toFloat() / treeMinutes).height(5.dp).background(ink, CircleShape))
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (isRoot) Box(Modifier.size(6.dp).background(ink, CircleShape)) else StatusDot(node.status, 6.dp)
-                val detail = if (hidden > 0) "+$hidden hidden" else plural(node.tasks.size, "task")
+                val detail = if (hidden > 0) "+$hidden hidden" else minutes?.let(::hours) ?: plural(node.tasks.size, "task")
                 Text(detail, style = Type.label.copy(fontSize = 11.5.sp, color = if (isRoot) ink.copy(alpha = 0.6f) else Tokens.text2), maxLines = 1)
             }
         }

@@ -43,7 +43,7 @@ data class Entry(
     val overlaps: Boolean = false,
     val personIds: List<String> = emptyList(),
     val medium: String? = null,
-    val initiatedBy: String? = null,
+    val initiatedBy: List<String> = emptyList(),
     val topic: String? = null,
     val reason: String? = null,
 )
@@ -81,6 +81,7 @@ internal interface ChronicleService {
     @POST("$H/entries") suspend fun createEntry(@Body body: JsonObject): Entry
     @PATCH("$H/entries/{id}") suspend fun updateEntry(@Path("id") id: String, @Body body: JsonObject): Entry
     @DELETE("$H/entries/{id}") suspend fun deleteEntry(@Path("id") id: String): Response<Unit>
+    @POST("$H/entries/{id}/split") suspend fun splitEntry(@Path("id") id: String, @Body body: JsonObject): List<Entry>
     @POST("$H/entries/{id}/resolve-overlaps") suspend fun resolveOverlaps(@Path("id") id: String): ResolveResult
     @POST("$H/overlap-undos/{id}") suspend fun undo(@Path("id") id: String): Response<Unit>
 
@@ -141,6 +142,11 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     suspend fun updateEntry(id: String, body: JsonObject) = write { service.updateEntry(id, body) }
         .also { if (it.end == null) _timer.value = it }
     suspend fun deleteEntry(id: String) = writeUnit { service.deleteEntry(id) }
+    /** Cuts an entry in two. If it was running, the second half is the timer from now on. */
+    suspend fun splitEntry(id: String, at: String) {
+        val parts = write { service.splitEntry(id, buildJsonObject { put("at", at) }) }
+        parts.firstOrNull { it.end == null }?.let { _timer.value = it }
+    }
     suspend fun resolveOverlaps(id: String) = write { service.resolveOverlaps(id) }
     suspend fun undo(id: String) = writeUnit { service.undo(id) }
 

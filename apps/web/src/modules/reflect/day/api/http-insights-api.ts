@@ -47,6 +47,8 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
       } as Awaited<ReturnType<InsightsApi['records']>>;
     },
     calendar: (from, to) => http.get(`${R}/commit/schedule${range(from, to)}`),
+    onThisDay: (date) => http.get(`${R}/capture/on-this-day?date=${date}`),
+    worries: () => http.get(`${R}/capture/worries`),
     setOutcome: async (id, outcome) => {
       await http.patch(`${R}/capture/feelings/${id}`, { outcome });
     },

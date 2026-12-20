@@ -1,5 +1,6 @@
 import { sessionOf } from '../../../../../shared/db/mongo-unit-of-work.js';
 import type { Tx } from '../../../../../shared/db/unit-of-work.js';
+import { readInitiators } from '../../../../../shared/initiators.js';
 import type { Interaction, NewInteraction, NewPerson, Person } from '../../domain/types.js';
 import type {
   ConnectModels,
@@ -41,8 +42,7 @@ function toInteraction(doc: InteractionDoc): Interaction {
     end: doc.end,
     summary: doc.summary,
     medium: doc.medium,
-    // Interactions from before this field existed have nothing in it.
-    initiatedBy: doc.initiatedBy ?? null,
+    initiatedBy: readInitiators(doc.initiatedBy, doc.personIds),
     topic: doc.topic,
     reason: doc.reason,
     timeEntryId: doc.timeEntryId,
@@ -110,6 +110,14 @@ export class MongoInteractionRepository implements InteractionRepository {
     return doc ? toInteraction(doc) : null;
   }
 
+  async idsAmong(userId: string, ids: readonly string[]): Promise<string[]> {
+    const docs = await this.model
+      .find({ userId, _id: { $in: [...ids] } })
+      .select('_id')
+      .lean<{ _id: string }[]>();
+    return docs.map((doc) => doc._id);
+  }
+
   async list(
     userId: string,
     {
@@ -160,6 +168,12 @@ export class MongoInteractionRepository implements InteractionRepository {
     await this.model.updateMany(
       { userId, personIds: personId },
       { $pull: { personIds: personId } },
+      { session },
+    );
+    // Matched on its own: `$pull` fails on the single word older records hold here.
+    await this.model.updateMany(
+      { userId, initiatedBy: personId },
+      { $pull: { initiatedBy: personId } },
       { session },
     );
   }

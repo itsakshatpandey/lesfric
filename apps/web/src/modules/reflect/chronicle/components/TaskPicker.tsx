@@ -10,7 +10,7 @@ import s from './entry-form.module.css';
 export type TaskChoice =
   | { kind: 'none' }
   | { kind: 'task'; id: string; name: string; goalId: string | null; goalName: string }
-  | { kind: 'new'; name: string; goalId: string };
+  | { kind: 'new'; name: string; goalId: string | null };
 
 interface Props {
   value: TaskChoice;
@@ -32,7 +32,7 @@ function choiceOf(task: TaskOption): TaskChoice {
 
 /** Whether the entry chooses its own category: a task under a goal brings the goal's. */
 export function takesCategory(choice: TaskChoice): boolean {
-  return choice.kind === 'none' || (choice.kind === 'task' && choice.goalId === null);
+  return choice.kind === 'none' || choice.goalId === null;
 }
 
 /** Picks the task for a time entry. Only tasks that aren't completed are offered. */
@@ -71,7 +71,6 @@ export function TaskPicker({ value, onChange, compact }: Props) {
     (t) =>
       !needle || t.name.toLowerCase().includes(needle) || t.goalName.toLowerCase().includes(needle),
   );
-  const firstGoal = goals.data?.[0];
 
   return (
     <>
@@ -162,12 +161,12 @@ export function TaskPicker({ value, onChange, compact }: Props) {
               <p className={s.none}>No open task matches.</p>
             )}
           </div>
-          {firstGoal && !compact && (
+          {!compact && (
             <button
               type="button"
               className={s.create}
               onClick={() => {
-                choose({ kind: 'new', name: query.trim(), goalId: firstGoal.id });
+                choose({ kind: 'new', name: query.trim(), goalId: null });
               }}
             >
               <Plus size={16} />
@@ -190,11 +189,14 @@ export function TaskPicker({ value, onChange, compact }: Props) {
           />
           <Select
             label="In goal"
-            value={value.goalId}
+            value={value.goalId ?? ''}
             onChange={(goalId) => {
-              onChange({ ...value, goalId });
+              onChange({ ...value, goalId: goalId || null });
             }}
-            options={(goals.data ?? []).map((g) => ({ value: g.id, label: g.name }))}
+            options={[
+              { value: '', label: 'No goal' },
+              ...(goals.data ?? []).map((g) => ({ value: g.id, label: g.name })),
+            ]}
           />
         </div>
       )}

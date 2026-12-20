@@ -29,6 +29,7 @@ export interface EntryLikeRepository<T, TNew> {
     userId: string,
     filter: { personId?: string; eventId?: string; from?: Date; to?: Date },
   ): Promise<T[]>;
+  findById(userId: string, id: string): Promise<T | null>;
   create(record: TNew): Promise<T>;
   update(userId: string, id: string, patch: Partial<TNew>): Promise<T | null>;
   delete(userId: string, id: string): Promise<boolean>;

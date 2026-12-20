@@ -8,7 +8,6 @@ import { EventDialog } from '../components/EventDialog';
 import { FeelingDialog } from '../components/FeelingDialog';
 import { ThoughtDialog } from '../components/ThoughtDialog';
 import { Track } from '../components/Track';
-import { clockText } from '../domain/when';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useEvent, useFeelings, useThoughts } from '../hooks/queries';
 import s from './capture-page.module.css';
@@ -38,10 +37,7 @@ export function EventPage() {
       {event.data && when && (
         <>
           <section className={`${s.hero ?? ''} rise`}>
-            <small>
-              {when.date === today ? 'Today' : shortDate(when.date, today)} ·{' '}
-              {clockText(when.minutes)}
-            </small>
+            <small>{when.date === today ? 'Today' : shortDate(when.date, today)}</small>
             <h1>{event.data.description}</h1>
             <div>
               <Button

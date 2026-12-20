@@ -50,7 +50,9 @@ import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.chronicle.data.Entry
 import dev.lesfric.feature.reflect.chronicle.domain.clock
 import dev.lesfric.feature.reflect.chronicle.domain.dayStart
+import dev.lesfric.feature.reflect.chronicle.domain.drawnEnd
 import dev.lesfric.feature.reflect.chronicle.domain.duration
+import dev.lesfric.feature.reflect.chronicle.domain.gapAt
 import dev.lesfric.feature.reflect.chronicle.domain.label
 import dev.lesfric.feature.reflect.chronicle.domain.minutesOf
 import dev.lesfric.feature.reflect.chronicle.domain.placeDay
@@ -78,7 +80,7 @@ internal fun WeekView(
     scroll: ScrollState,
     onDate: (String) -> Unit,
     onPickDay: (String) -> Unit,
-    onCreate: (Instant) -> Unit,
+    onCreate: (Instant, Instant) -> Unit,
     onOpen: (Entry) -> Unit,
 ) {
     fun mondayOf(d: String) = LocalDate.parse(d).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
@@ -143,14 +145,21 @@ internal fun WeekView(
                         drawLine(Tokens.line, Offset(x, 0f), Offset(x, size.height))
                     }
                 }
-                .pointerInput(monday, zone) {
+                .pointerInput(monday, zone, week.data) {
                     detectTapGestures { at ->
                         val left = gutter.toPx()
                         if (at.x < left) return@detectTapGestures
                         val index = ((at.x - left) / ((size.width - left) / 7)).toInt().coerceIn(0, 6)
+                        // A tap between two entries fills the whole gap.
+                        val tapped = dayStart(dates[index], zone).toEpochMilli() + (at.y / hourPx * HOUR_MS).toLong()
+                        val gap = gapAt(days[index].third.map { it.entry }, tapped, System.currentTimeMillis())
+                        if (gap != null) {
+                            create(Instant.ofEpochMilli(gap.first), Instant.ofEpochMilli(gap.second))
+                            return@detectTapGestures
+                        }
                         val quarter = (at.y / (hourPx / 4)).toLong()
                         val start = dayStart(dates[index], zone).toEpochMilli() + quarter * 15 * 60_000
-                        if (start < System.currentTimeMillis()) create(Instant.ofEpochMilli(start))
+                        if (start < System.currentTimeMillis()) create(Instant.ofEpochMilli(start), Instant.ofEpochMilli(start + HOUR_MS))
                     }
                 },
         ) {
@@ -165,7 +174,8 @@ internal fun WeekView(
             days.forEachIndexed { index, (d, from, placed) ->
                 placed.forEach { block ->
                     val top = hourHeight * ((block.start - from).toFloat() / HOUR_MS)
-                    val height = (hourHeight * ((block.end - block.start).toFloat() / HOUR_MS)).coerceAtLeast(18.dp)
+                    val drawn = drawnEnd(block, placed, (HOUR_MS * (18.dp / hourHeight)).toLong())
+                    val height = (hourHeight * ((drawn - block.start).toFloat() / HOUR_MS)).coerceAtLeast(7.dp)
                     val width = column / block.cols
                     val color = categories.firstOrNull { it.id == block.entry.categoryId }?.let { categoryColors[it.color] } ?: noCategory
                     Row(

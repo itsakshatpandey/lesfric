@@ -62,3 +62,21 @@ fun layoutTree(
     val positions = all.x.mapValues { (id, x) -> Point(x - minX, depthOf.getValue(id) * (nodeH + gapY)) }
     return TreeLayout(positions, all.right.max() - minX + nodeW, all.left.size * (nodeH + gapY) - gapY)
 }
+
+/** How many levels a tree shows before its branches start out collapsed, the root being the first. */
+private const val OPEN_DEPTH = 5
+
+/**
+ * The goals whose branches are collapsed: by default those on the last open level or deeper,
+ * except where the user has [toggled] one.
+ */
+fun collapsedIds(root: GoalTree, toggled: Set<String>): Set<String> {
+    val out = mutableSetOf<String>()
+    fun visit(node: GoalTree, depth: Int) {
+        val byDefault = depth >= OPEN_DEPTH && node.children.isNotEmpty()
+        if (byDefault != (node.id in toggled)) out += node.id
+        node.children.forEach { visit(it, depth + 1) }
+    }
+    visit(root, 1)
+    return out
+}

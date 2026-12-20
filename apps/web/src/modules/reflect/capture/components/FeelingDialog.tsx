@@ -24,6 +24,7 @@ interface Props {
   /** Who and what a new feeling starts out being about. */
   personIds?: string[];
   eventIds?: string[];
+  interactionIds?: string[];
   /** The part of the day a new feeling starts out in. */
   moment?: Moment;
   /** Where the time fields of a new feeling start out, when that isn't now. */
@@ -36,11 +37,12 @@ export function FeelingDialog({
   feeling,
   personIds: initialPeople = [],
   eventIds: initialEvents = [],
+  interactionIds: initialInteractions = [],
   moment: initialMoment = 'day',
   preset,
   onClose,
 }: Props) {
-  const { timezone, PeoplePicker, Nudge } = useCaptureDeps();
+  const { timezone, PeoplePicker, InteractionPicker, Nudge } = useCaptureDeps();
   const types = useFeelingTypes();
   const addType = useSaveFeelingType();
   const save = useSaveFeeling();
@@ -54,6 +56,9 @@ export function FeelingDialog({
   const [moment, setMoment] = useState(feeling?.moment ?? initialMoment);
   const [personIds, setPersonIds] = useState(feeling?.personIds ?? initialPeople);
   const [eventIds, setEventIds] = useState(feeling?.eventIds ?? initialEvents);
+  const [interactionIds, setInteractionIds] = useState(
+    feeling?.interactionIds ?? initialInteractions,
+  );
   const [creating, setCreating] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -77,6 +82,7 @@ export function FeelingDialog({
       moment,
       personIds,
       eventIds,
+      interactionIds,
       ...at,
     };
     save.mutate(feeling ? { id: feeling.id, patch: fields } : { input: fields }, {
@@ -169,6 +175,11 @@ export function FeelingDialog({
         <MomentField value={moment} onChange={setMoment} />
         <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />
         <EventsField value={eventIds} onChange={setEventIds} />
+        <InteractionPicker
+          personIds={personIds}
+          value={interactionIds}
+          onChange={setInteractionIds}
+        />
         {problem && (
           <p className={s.problem} role="alert">
             {problem}

@@ -35,6 +35,9 @@ export interface ConnectStore {
     people: {
       assertExist(userId: string, personIds: readonly string[], tx?: Tx): Promise<void>;
     };
+    interactions: {
+      idsAmong(userId: string, ids: readonly string[]): Promise<string[]>;
+    };
   };
 }
 
@@ -43,9 +46,10 @@ export async function createConnectStore(conn: Connection): Promise<ConnectStore
   // Also creates the collections, which has to happen before the first transaction uses them.
   await Promise.all([models.people.init(), models.interactions.init(), models.templates.init()]);
   const people = new MongoPersonRepository(models.people);
+  const interactions = new MongoInteractionRepository(models.interactions);
   return {
     people,
-    interactions: new MongoInteractionRepository(models.interactions),
+    interactions,
     templates: new MongoTemplateRepository(models.templates),
     ports: {
       people: {
@@ -54,6 +58,9 @@ export async function createConnectStore(conn: Connection): Promise<ConnectStore
             throw new NotFoundError('Person');
           }
         },
+      },
+      interactions: {
+        idsAmong: (userId, ids) => interactions.idsAmong(userId, ids),
       },
     },
   };

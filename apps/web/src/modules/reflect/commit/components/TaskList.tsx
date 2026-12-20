@@ -1,4 +1,4 @@
-import { Check, GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, GitFork, Pencil, Plus, Trash2, Repeat } from 'lucide-react';
 import { useCallback, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { addDays, dueIn, shortDate } from '../../../../shared/lib/dates';
@@ -23,10 +23,13 @@ import {
   useUpdateTask,
 } from '../hooks/queries';
 import { useCommitDeps } from '../hooks/commit-context';
-import { TaskFormDialog } from './TaskFormDialog';
+import { canChangeKind, TaskFormDialog } from './TaskFormDialog';
 import s from './tasks.module.css';
 
-type Open = { kind: 'create' } | { kind: 'edit'; task: Task } | { kind: 'delete'; task: Task };
+type Open =
+  | { kind: 'create' }
+  | { kind: 'edit'; task: Task; repeat?: boolean }
+  | { kind: 'delete'; task: Task };
 type OpenTask = Exclude<Open, { kind: 'create' }>;
 
 const HISTORY_DAYS = 28;
@@ -72,7 +75,9 @@ function Row({
   const toggle = useToggleCompletion();
   const convert = useConvertTaskToGoal();
   const recurring = task.kind === 'recurring';
-  const on = recurring ? task.isDoneToday === true : task.status === 'completed';
+  // Ticking a repeating task marks today, until the whole task is completed.
+  const daily = recurring && task.status !== 'completed';
+  const on = daily ? task.isDoneToday === true : task.status === 'completed';
   const error = update.error ?? toggle.error ?? convert.error;
   // Bumped on every tick, so the sparks play again each time.
   const [bursts, setBursts] = useState(0);
@@ -80,9 +85,9 @@ function Row({
   function check() {
     if (!on) {
       setBursts((n) => n + 1);
-      if (!recurring) onFinish(task.id);
+      if (!daily) onFinish(task.id);
     }
-    if (recurring) toggle.mutate({ taskId: task.id, date: today, done: on });
+    if (daily) toggle.mutate({ taskId: task.id, date: today, done: on });
     else update.mutate({ id: task.id, patch: { status: on ? 'started' : 'completed' } });
   }
 
@@ -100,6 +105,17 @@ function Row({
         open({ kind: 'edit', task });
       },
     },
+    ...(!recurring && canChangeKind(task)
+      ? [
+          {
+            label: 'Make recurring',
+            icon: <Repeat size={14} />,
+            onSelect: () => {
+              open({ kind: 'edit', task, repeat: true });
+            },
+          },
+        ]
+      : []),
     {
       label: task.goalId ? 'Turn into a sub-goal' : 'Turn into a goal',
       icon: <GitFork size={14} />,
@@ -118,7 +134,7 @@ function Row({
   ];
 
   const due = task.effectiveDeadline;
-  const action = recurring ? (on ? 'Undo today' : 'Mark done today') : on ? 'Reopen' : 'Mark done';
+  const action = daily ? (on ? 'Undo today' : 'Mark done today') : on ? 'Reopen' : 'Mark done';
   return (
     <li
       className={`${s.row} rise`}
@@ -287,7 +303,9 @@ export function AllTasks() {
         ))}
       </div>
       {open?.kind === 'create' && <TaskFormDialog goalId={null} onClose={close} />}
-      {open?.kind === 'edit' && <TaskFormDialog task={open.task} onClose={close} />}
+      {open?.kind === 'edit' && (
+        <TaskFormDialog task={open.task} startRepeating={open.repeat} onClose={close} />
+      )}
       {open?.kind === 'delete' && <DeleteTaskDialog task={open.task} onClose={close} />}
     </section>
   );
@@ -351,8 +369,51 @@ export function TaskList({ goalId }: { goalId: string | null }) {
         </ul>
       )}
       {open?.kind === 'create' && <TaskFormDialog goalId={goalId} onClose={close} />}
-      {open?.kind === 'edit' && <TaskFormDialog task={open.task} onClose={close} />}
+      {open?.kind === 'edit' && (
+        <TaskFormDialog task={open.task} startRepeating={open.repeat} onClose={close} />
+      )}
       {open?.kind === 'delete' && <DeleteTaskDialog task={open.task} onClose={close} />}
     </section>
+  );
+}
+
+/** The open tasks of a focused goal, with a way to add one. */
+export function FocusTasks({ goalId, tasks }: { goalId: string; tasks: Task[] }) {
+  const [open, setOpen] = useState<Open | null>(null);
+  // Tasks ticked off here stay in view, so that a slip can be undone.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const finish = useCallback((id: string) => {
+    setKept((prev) => new Set(prev).add(id));
+  }, []);
+  const close = () => {
+    setOpen(null);
+  };
+  const shown = tasks.filter((t) => isShown(t, 'open', kept));
+
+  return (
+    <>
+      {shown.length === 0 ? (
+        <p className={s.empty}>Nothing left open here.</p>
+      ) : (
+        <ul className={s.list}>
+          {shown.map((task, i) => (
+            <Row key={task.id} task={task} index={i} open={setOpen} onFinish={finish} />
+          ))}
+        </ul>
+      )}
+      <Button
+        onClick={() => {
+          setOpen({ kind: 'create' });
+        }}
+      >
+        <Plus size={16} />
+        Task
+      </Button>
+      {open?.kind === 'create' && <TaskFormDialog goalId={goalId} onClose={close} />}
+      {open?.kind === 'edit' && (
+        <TaskFormDialog task={open.task} startRepeating={open.repeat} onClose={close} />
+      )}
+      {open?.kind === 'delete' && <DeleteTaskDialog task={open.task} onClose={close} />}
+    </>
   );
 }

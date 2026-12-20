@@ -51,11 +51,18 @@ function AppRoutes({ modules }: { modules: Modules }) {
       EntryEditor: chronicle.EntryEditor,
       Impressions: capture.Impressions,
       UsualFeeling: capture.UsualFeeling,
+      Linked: capture.Linked,
     }),
     [modules.connect, timezone],
   );
   const captureDeps = useMemo(
-    () => ({ ...modules.capture, timezone, PeoplePicker: connect.PeoplePicker, Nudge: day.Nudge }),
+    () => ({
+      ...modules.capture,
+      timezone,
+      PeoplePicker: connect.PeoplePicker,
+      InteractionPicker: connect.InteractionPicker,
+      Nudge: day.Nudge,
+    }),
     [modules.capture, timezone],
   );
   const insightsDeps = useMemo(() => ({ ...modules.day, timezone }), [modules.day, timezone]);
@@ -102,6 +109,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
                     <Route path="/goals/:id" element={<commit.GoalPage />} />
                     <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
                     <Route path="/commit/calendar" element={<commit.CalendarPage />} />
+                    <Route path="/commit/focus" element={<commit.FocusPage />} />
                     <Route path="/commit/tasks" element={<commit.TasksPage />} />
                     <Route path="/chronicle/*" element={<chronicle.ChroniclePage />} />
                     <Route path="/connect/*" element={<connect.ConnectPage />} />
@@ -113,7 +121,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
                       path="/reflect/:date"
                       element={<day.ReflectPage timezone={timezone} />}
                     />
-                    <Route path="*" element={<Navigate to="/reflect" replace />} />
+                    <Route path="*" element={<Navigate to="/chronicle" replace />} />
                   </Route>
                 </Routes>
               </commit.CommitContext>

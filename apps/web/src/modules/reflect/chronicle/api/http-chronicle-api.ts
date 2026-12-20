@@ -15,6 +15,7 @@ export function createHttpChronicleApi(http: HttpClient): ChronicleApi {
     createEntry: (input) => http.post(`${H}/entries`, input),
     updateEntry: (id, patch) => http.patch(`${H}/entries/${id}`, patch),
     deleteEntry: (id) => http.delete(`${H}/entries/${id}`),
+    splitEntry: (id, at) => http.post(`${H}/entries/${id}/split`, { at }),
     resolveOverlaps: (keepId) => http.post(`${H}/entries/${keepId}/resolve-overlaps`),
     undoResolve: (undoId) => http.post(`${H}/overlap-undos/${undoId}`),
 

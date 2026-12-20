@@ -40,7 +40,6 @@ import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.feature.reflect.connect.data.ConnectRepository
-import dev.lesfric.feature.reflect.connect.domain.initiators
 import dev.lesfric.feature.reflect.connect.domain.mediums
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -116,7 +115,9 @@ internal fun PeoplePicker(repo: ConnectRepository, label: String, value: List<St
 
 /** How it happened, and behind "more" the topic and the reason. */
 @Composable
-internal fun DetailFields(value: PeopleLink, onChange: (PeopleLink) -> Unit) {
+internal fun DetailFields(repo: ConnectRepository, personIds: List<String>, value: PeopleLink, onChange: (PeopleLink) -> Unit) {
+    val people = load(repo, "people") { repo.people() }
+    val starters = listOf("me" to "Me") + personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.let { id to it.name } }
     var more by remember { mutableStateOf(value.topic != null || value.reason != null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Label("How")
@@ -129,8 +130,9 @@ internal fun DetailFields(value: PeopleLink, onChange: (PeopleLink) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Label("Initiated by")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            initiators.forEach { (id, label) ->
-                Chip(label, value.initiatedBy == id, { onChange(value.copy(initiatedBy = if (value.initiatedBy == id) null else id)) })
+            starters.forEach { (id, label) ->
+                val on = id in value.initiatedBy
+                Chip(label, on, { onChange(value.copy(initiatedBy = if (on) value.initiatedBy - id else value.initiatedBy + id)) })
             }
         }
     }

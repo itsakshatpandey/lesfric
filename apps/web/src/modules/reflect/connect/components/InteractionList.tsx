@@ -18,7 +18,7 @@ interface Props {
 
 /** Interactions grouped by the day they started on, newest first. */
 export function InteractionList({ items, namesOf, today, now, empty, onOpen }: Props) {
-  const { timezone } = useConnectDeps();
+  const { timezone, Linked } = useConnectDeps();
   if (items.length === 0) return <p className={s.empty}>{empty}</p>;
 
   const days = new Map<string, Interaction[]>();
@@ -38,6 +38,7 @@ export function InteractionList({ items, namesOf, today, now, empty, onOpen }: P
           <ul className={s.list}>
             {list.map((item) => {
               const names = namesOf(item.personIds);
+              const initiated = initiatedLabel(item.initiatedBy, namesOf);
               const title = item.kind === 'entry' ? item.timeEntry?.label : nameList(names);
               return (
                 <li key={`${item.kind}-${item.id}`}>
@@ -60,7 +61,7 @@ export function InteractionList({ items, namesOf, today, now, empty, onOpen }: P
                         </span>
                         {item.kind === 'entry' && <span>with {nameList(names)}</span>}
                         {item.medium && <span>{mediumLabel(item.medium)}</span>}
-                        {item.initiatedBy && <span>{initiatedLabel(item.initiatedBy)}</span>}
+                        {initiated && <span>{initiated}</span>}
                         {item.topic && <span>{item.topic}</span>}
                         {item.timeEntry && (
                           <span className={s.tracked}>
@@ -75,6 +76,7 @@ export function InteractionList({ items, namesOf, today, now, empty, onOpen }: P
                       <b className={`${s.length ?? ''} mono`}>{duration(length(item))}</b>
                     )}
                   </button>
+                  <Linked interactionId={item.id} personIds={item.personIds} />
                 </li>
               );
             })}

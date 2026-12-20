@@ -1,3 +1,5 @@
+import { LookBackService } from './services/look-back.service.js';
+import { createLookBackRouter } from './controllers/look-back.controller.js';
 import { Router } from 'express';
 import type { Connection } from '../../../shared/db/mongo.js';
 import type { Tx, UnitOfWork } from '../../../shared/db/unit-of-work.js';
@@ -8,7 +10,7 @@ import type { CaptureApi } from './capture.api.js';
 import { createCaptureRouter } from './controllers/capture.controller.js';
 import { createRecordsRouter } from './controllers/records.controller.js';
 import { createCaptureModels } from './models/capture.models.js';
-import type { CategoriesPort, GoalsPort, PeoplePort } from './ports.js';
+import type { CategoriesPort, GoalsPort, InteractionsPort, PeoplePort } from './ports.js';
 import type {
   FeelingRepository,
   FeelingTypeRepository,
@@ -35,7 +37,7 @@ import { CaptureService } from './services/capture.service.js';
 import { RecordsService } from './services/records.service.js';
 
 export type { CaptureApi, FeelingInfo } from './capture.api.js';
-export type { CategoriesPort, GoalsPort, PeoplePort } from './ports.js';
+export type { CategoriesPort, GoalsPort, InteractionsPort, PeoplePort } from './ports.js';
 
 /**
  * Capture's persistence, plus what it does for Commit and Chronicle when a goal or a category
@@ -102,6 +104,7 @@ export async function createCaptureStore(conn: Connection): Promise<CaptureStore
 export interface CaptureDeps {
   store: CaptureStore;
   people: PeoplePort;
+  interactions: InteractionsPort;
   goals: GoalsPort;
   categories: CategoriesPort;
   uow: UnitOfWork;
@@ -112,6 +115,7 @@ export interface CaptureDeps {
 export function createCaptureModule({
   store,
   people,
+  interactions,
   goals,
   categories,
   uow,
@@ -121,7 +125,9 @@ export function createCaptureModule({
   const { types, feelings, thoughts, events } = store;
   const router = Router();
   router.use(
-    createCaptureRouter(new CaptureService(types, feelings, thoughts, events, people, ids, clock)),
+    createCaptureRouter(
+      new CaptureService(types, feelings, thoughts, events, people, interactions, ids, clock),
+    ),
   );
   router.use(
     createRecordsRouter(
@@ -138,6 +144,12 @@ export function createCaptureModule({
         ids,
         clock,
       ),
+    ),
+  );
+
+  router.use(
+    createLookBackRouter(
+      new LookBackService(types, feelings, events, store.plans, store.progress, clock),
     ),
   );
 

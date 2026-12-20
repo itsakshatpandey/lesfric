@@ -3,6 +3,7 @@ export { createHttpCaptureApi } from './api/http-capture-api';
 export { CaptureContext, type CaptureDeps } from './hooks/capture-context';
 export { CapturePage } from './pages/CapturePage';
 export { Impressions, UsualFeeling } from './components/Impressions';
+export { Linked } from './components/Linked';
 export { TimerActions } from './components/TimerActions';
 export {
   DayEvents,

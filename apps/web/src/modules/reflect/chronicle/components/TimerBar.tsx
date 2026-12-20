@@ -56,7 +56,14 @@ function Bar({ running }: { running: Entry | null }) {
         )
         .sort((a, b) => Date.parse(b) - Date.parse(a))[0]
     : undefined;
-  const [title, setTitle] = useState(running?.title ?? '');
+  // The box follows the title when it is changed elsewhere, such as from the calendar.
+  const savedTitle = running?.title ?? '';
+  const [title, setTitle] = useState(savedTitle);
+  const [seenTitle, setSeenTitle] = useState(savedTitle);
+  if (savedTitle !== seenTitle) {
+    setSeenTitle(savedTitle);
+    setTitle(savedTitle);
+  }
   // While a timer runs the server holds these; before that they are just the draft.
   const [draftTask, setDraftTask] = useState<TaskChoice>({ kind: 'none' });
   const [draftCategory, setDraftCategory] = useState('');

@@ -23,13 +23,36 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 @Serializable
+data class ScheduledInfo(val id: String, val name: String, val kind: String, val status: String, val goalId: String? = null, val goalName: String = "")
+
+@Serializable
+data class Scheduled(val id: String, val date: String, val start: Int? = null, val end: Int? = null, val task: ScheduledInfo, val done: Boolean)
+
+@Serializable
+data class Deadline(val date: String, val task: ScheduledInfo)
+
+@Serializable
+data class Recurring(val date: String, val done: Boolean, val task: ScheduledInfo)
+
+@Serializable
+data class CalendarDays(val scheduled: List<Scheduled>, val deadlines: List<Deadline>, val recurring: List<Recurring>)
+
+private const val S = "reflect/commit/schedule"
+
+@Serializable
 data class CompletionHistory(val scheduledDates: List<String>, val missedDates: List<String>)
 
 private const val G = "reflect/commit/goals"
 private const val T = "reflect/commit/tasks"
 
 internal interface CommitService {
-    @GET(G) suspend fun listGoals(@Query("isRoot") isRoot: Boolean): List<Goal>
+    @GET(T) suspend fun allTasks(@Query("open") open: Boolean?): List<Task>
+    @POST(T) suspend fun createAnyTask(@Body body: JsonObject): Task
+    @GET(S) suspend fun calendar(@Query("from") from: String, @Query("to") to: String): CalendarDays
+    @POST(S) suspend fun schedule(@Body body: JsonObject): Scheduled
+    @PATCH("$S/{id}") suspend fun reschedule(@Path("id") id: String, @Body body: JsonObject): Scheduled
+    @DELETE("$S/{id}") suspend fun unschedule(@Path("id") id: String): Response<Unit>
+    @GET(G) suspend fun listGoals(@Query("isRoot") isRoot: Boolean?): List<Goal>
     @GET("$G/{id}") suspend fun getGoal(@Path("id") id: String): Goal
     @GET("$G/{id}/tree?include=tasks") suspend fun getTree(@Path("id") id: String): GoalTree
     @POST(G) suspend fun createGoal(@Body body: JsonObject): Goal
@@ -63,7 +86,14 @@ class CommitRepository(retrofit: Retrofit) {
 
     private fun mode(clamp: Boolean) = if (clamp) "clamp" else "reject"
 
+    suspend fun allTasks(open: Boolean?) = api { service.allTasks(open) }
+    suspend fun createAnyTask(body: JsonObject) = write { service.createAnyTask(body) }
+    suspend fun calendar(from: String, to: String) = api { service.calendar(from, to) }
+    suspend fun schedule(body: JsonObject) = write { service.schedule(body) }
+    suspend fun reschedule(id: String, body: JsonObject) = write { service.reschedule(id, body) }
+    suspend fun unschedule(id: String) = writeUnit { service.unschedule(id) }
     suspend fun rootGoals() = api { service.listGoals(true) }
+    suspend fun allGoals() = api { service.listGoals(null) }
     suspend fun goal(id: String) = api { service.getGoal(id) }
     suspend fun tree(id: String) = api { service.getTree(id) }
     suspend fun createGoal(body: JsonObject) = write { service.createGoal(body) }

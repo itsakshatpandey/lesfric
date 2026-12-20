@@ -5,6 +5,7 @@ export { CommitContext, type CommitDeps } from './hooks/commit-context';
 export { GoalPage } from './pages/GoalPage';
 export { GoalsPage } from './pages/GoalsPage';
 export { GoalTreePage } from './pages/GoalTreePage';
-export { CalendarPage } from './pages/CalendarPage';
+export { CalendarPage, DayCalendar } from './pages/CalendarPage';
+export { FocusPage } from './pages/FocusPage';
 export { TasksPage } from './pages/TasksPage';
 export { DayDone, DayTasks } from './components/Day';

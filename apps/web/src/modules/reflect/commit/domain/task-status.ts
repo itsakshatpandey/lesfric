@@ -29,12 +29,15 @@ const moves: Record<Kind, Partial<Record<Status, Move[]>>> = {
   recurring: {
     started: [
       { to: 'paused', label: 'Pause' },
+      { to: 'completed', label: 'Complete for good' },
       { to: 'cancelled', label: 'Cancel task' },
     ],
     paused: [
       { to: 'started', label: 'Resume' },
+      { to: 'completed', label: 'Complete for good' },
       { to: 'cancelled', label: 'Cancel task' },
     ],
+    completed: [{ to: 'started', label: 'Reopen' }],
     cancelled: [{ to: 'started', label: 'Restore' }],
   },
 };

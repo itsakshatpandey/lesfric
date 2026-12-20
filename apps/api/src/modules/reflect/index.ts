@@ -32,6 +32,14 @@ export async function createReflectModule(deps: CommitDeps): Promise<ReflectModu
     ...deps,
     store: captureStore,
     people,
+    interactions: {
+      async assertExist(ctx, ids) {
+        const standalone = await connectStore.ports.interactions.idsAmong(ctx.userId, ids);
+        const rest = ids.filter((id) => !standalone.includes(id));
+        const tracked = await chronicle.api.findEntries(ctx, rest);
+        if (tracked.length !== rest.length) throw new NotFoundError('Interaction');
+      },
+    },
     goals: { assertExist: (userId, goalIds) => commit.api.assertGoalsExist(userId, goalIds) },
     categories: {
       async assertExists(ctx, categoryId) {

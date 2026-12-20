@@ -11,22 +11,17 @@ export const mediums: { value: Medium; label: string }[] = [
 export const mediumLabel = (medium: Medium | null) =>
   mediums.find((m) => m.value === medium)?.label ?? null;
 
-type Initiator = 'me' | 'them' | 'both';
-
-export const initiators: { value: Initiator; label: string }[] = [
-  { value: 'me', label: 'Me' },
-  { value: 'them', label: 'Them' },
-  { value: 'both', label: 'Both of us' },
-];
-
-const reachedOut = {
-  me: 'You reached out',
-  them: 'They reached out',
-  both: 'You both reached out',
-};
-
-export const initiatedLabel = (initiatedBy: Initiator | null) =>
-  initiatedBy && reachedOut[initiatedBy];
+/** 'You reached out', 'You and Rahul reached out'. `me` in the list is the user. */
+export function initiatedLabel(
+  initiatedBy: string[],
+  namesOf: (personIds: string[]) => string[],
+): string | null {
+  const names = [
+    ...(initiatedBy.includes('me') ? ['You'] : []),
+    ...namesOf(initiatedBy.filter((id) => id !== 'me')),
+  ];
+  return names.length > 0 ? `${nameList(names)} reached out` : null;
+}
 
 export function initials(name: string): string {
   return name
