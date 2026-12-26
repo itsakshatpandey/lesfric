@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.feature.reflect.commit.domain.Goal
+import dev.lesfric.core.ui.SearchChoice
 import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.DateField
 import androidx.compose.animation.animateColorAsState
@@ -53,6 +55,7 @@ import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.commit.domain.Task
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -219,6 +222,15 @@ private fun History(repo: CommitRepository, taskId: String, today: String) {
     }
 }
 
+/** Every goal, indented under its parent, after "No goal". */
+private fun goalChoices(goals: List<Goal>): List<Pair<String, String>> {
+    val ids = goals.map { it.id }.toSet()
+    val children = goals.groupBy { g -> g.parentGoalId?.takeIf { it in ids } }
+    fun walk(parent: String?, depth: Int): List<Pair<String, String>> =
+        children[parent].orEmpty().flatMap { listOf(it.id to "    ".repeat(depth) + it.name) + walk(it.id, depth + 1) }
+    return listOf("" to "No goal") + walk(null, 0)
+}
+
 @Composable
 internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?, repeat: Boolean, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(task?.name ?: "") }
@@ -228,6 +240,14 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
     var type by remember { mutableStateOf(task?.recurrence?.type ?: "daily") }
     var days by remember { mutableStateOf(task?.recurrence?.daysOfWeek ?: listOf(1, 3, 5)) }
     var every by remember { mutableStateOf((task?.recurrence?.everyNDays ?: 3).toString()) }
+    // Empty means no goal.
+    val before = (if (task != null) task.goalId else goalId).orEmpty()
+    var goal by remember { mutableStateOf(before) }
+    val goals = load(repo, "all-goals") { repo.allGoals() }.data
+    // Only a task without a goal has a category of its own. Empty means none.
+    var category by remember { mutableStateOf(task?.categoryId.orEmpty()) }
+    val fetchCategories = LocalSlots.current.categories
+    val categories = load(repo, "task-categories") { fetchCategories?.invoke().orEmpty() }.data.orEmpty()
     var error by remember { mutableStateOf<Throwable?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -237,6 +257,10 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
             put("name", name.trim())
             put("description", JsonPrimitive(description.trim().ifEmpty { null }))
             if (task == null || kind != task.kind) put("kind", kind)
+            if (task != null && goal != before) put("goalId", JsonPrimitive(goal.ifEmpty { null }))
+            if (goal.isEmpty() && category != task?.categoryId.orEmpty()) {
+                put("categoryId", JsonPrimitive(category.ifEmpty { null }))
+            }
             if (kind == "recurring") putJsonObject("recurrence") {
                 put("type", type)
                 if (type == "weekly") put("daysOfWeek", JsonArray(days.sorted().map(::JsonPrimitive)))
@@ -248,7 +272,7 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
         busy = true
         scope.launch {
             try {
-                if (task == null) { if (goalId == null) repo.createAnyTask(body) else repo.createTask(goalId, body) } else repo.updateTask(task.id, body, clamp)
+                if (task == null) { if (goal.isEmpty()) repo.createAnyTask(body) else repo.createTask(goal, body) } else repo.updateTask(task.id, body, clamp)
                 onDismiss()
             } catch (e: Exception) {
                 error = e
@@ -260,6 +284,23 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
     Sheet(if (task == null) "New task" else "Edit task", onDismiss) {
         LTextField("Name", name, { name = it })
         LTextField("Description (optional)", description, { description = it }, singleLine = false, minLines = 2)
+        if (goals != null) {
+            SearchChoice("Goal", goalChoices(goals), goal, createLabel = "New goal", onCreate = { typed ->
+                if (typed.isNotBlank()) scope.launch {
+                    try {
+                        goal = repo.createGoal(buildJsonObject { put("name", typed) }).id
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = e
+                    }
+                } else error = IllegalArgumentException("Type the goal’s name in the box first")
+            }) { goal = it }
+        }
+        if (goal.isEmpty() && categories.isNotEmpty()) {
+            val options = listOf("" to "No category") + categories.filter { !it.archived || it.id == category }.map { it.id to it.name }
+            SearchChoice("Category", options, category) { category = it }
+        }
         if (task == null || task.canChangeKind()) {
             Choice("Kind", listOf("one_off" to "Once", "recurring" to "Repeating"), kind) { kind = it }
         }

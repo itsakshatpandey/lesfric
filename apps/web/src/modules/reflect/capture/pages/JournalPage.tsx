@@ -92,7 +92,7 @@ export function JournalPage() {
                 <Pencil size={16} />
               </Button>
             </header>
-            <Markdown source={page.text} />
+            <Markdown source={page.body} />
           </article>
         ))}
       {category && pages.data?.length === 0 && (

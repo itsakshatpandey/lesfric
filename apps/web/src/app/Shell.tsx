@@ -23,7 +23,14 @@ function initials(name: string) {
     .join('');
 }
 
-export function Shell({ actions }: { actions?: ReactNode }) {
+export function Shell({
+  actions,
+  sections,
+}: {
+  actions?: ReactNode;
+  /** Links to sections that aren't always there. */
+  sections?: (className: string) => ReactNode;
+}) {
   const user = useUser();
   const { logout } = useAuth();
   const [editing, setEditing] = useState(false);
@@ -67,6 +74,10 @@ export function Shell({ actions }: { actions?: ReactNode }) {
           <NavLink to="/capture" className={s.link ?? ''}>
             Capture
           </NavLink>
+          <NavLink to="/record" className={s.link ?? ''}>
+            Record
+          </NavLink>
+          {sections?.(s.link ?? '')}
         </nav>
         <span className={s.brand}>
           lesfric

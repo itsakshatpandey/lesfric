@@ -3,6 +3,7 @@ package dev.lesfric.feature.reflect.commit.ui
 import dev.lesfric.feature.reflect.commit.domain.collapsedIds
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
+import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.IconTap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -131,6 +132,7 @@ internal fun GoalScreen(
             Box(Modifier.height(6.dp))
             tree.data?.let { TaskList(repo, id, it.tasks, today) }
             LocalSlots.current.goalExtra(id)
+            LocalPhotoSlots.current?.Photos("goal", id)
             Box(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label("Tree", Modifier.weight(1f))

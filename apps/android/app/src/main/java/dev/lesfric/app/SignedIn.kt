@@ -1,5 +1,8 @@
 package dev.lesfric.app
 
+import dev.lesfric.feature.record.documentSlots
+import dev.lesfric.core.ui.PullToReload
+import dev.lesfric.core.ui.LocalDocumentSlots
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -44,8 +47,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.lesfric.core.ui.LocalPeopleSlots
+import dev.lesfric.core.ui.LocalPhotoSlots
+import dev.lesfric.feature.record.RecordScreens
+import dev.lesfric.feature.collect.CollectScreen
+import dev.lesfric.feature.reflect.album.photoSlots
 import dev.lesfric.core.ui.Pill
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
@@ -89,7 +97,7 @@ private class ChronicleStats(private val repo: ChronicleRepository) : TimeStatsS
 }
 
 private enum class Section(val title: String) {
-    Reflect("Reflect"), Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture")
+    Reflect("Reflect"), Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture"), Record("Record"), Collect("Collect")
 }
 
 @Composable
@@ -116,10 +124,28 @@ fun SignedIn(container: AppContainer, user: User) {
         peopleSlots(connect, user.timezone) { id, date, close -> EntryEditor(chronicle, user.timezone, id, date, close) }
     }
 
-    CompositionLocalProvider(LocalPeopleSlots provides people, LocalCaptureSlots provides captureForms) {
+    val photos = remember(container.album) { photoSlots(container.album) }
+
+    val documents = remember(container.record) { documentSlots(container.record) }
+
+    CompositionLocalProvider(
+        LocalPeopleSlots provides people, LocalCaptureSlots provides captureForms,
+        LocalPhotoSlots provides photos, LocalDocumentSlots provides documents,
+    ) {
     Column(Modifier.fillMaxSize()) {
-        // The bar below takes care of the navigation inset, so the screens must not add it again.
-        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+        // The bar below takes care of the keyboard and navigation insets, so the screens must not add them again.
+        PullToReload(
+            onReload = {
+                container.commit.invalidate()
+                chronicle.invalidate()
+                connect.invalidate()
+                capture.invalidate()
+                day.invalidate()
+                container.record.invalidate()
+                container.album.invalidate()
+            },
+            modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.ime.union(WindowInsets.navigationBars)),
+        ) {
             screens.SaveableStateProvider(section) {
                 when (section) {
                     Section.Reflect -> ReflectScreens(
@@ -135,7 +161,13 @@ fun SignedIn(container: AppContainer, user: User) {
                         timeStats = stats,
                         categories = { chronicle.categories().map { CategoryOption(it.id, it.name, it.archived) } },
                         taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
-                        goalExtra = { GoalFeeling(day, user.timezone, it) },
+                        goalExtra = {
+                            GoalFeeling(day, user.timezone, it)
+                            dev.lesfric.feature.record.GoalNotes(container.record, it) { note ->
+                                container.record.requestOpen(note)
+                                section = Section.Record
+                            }
+                        },
                     )
                     Section.Chronicle -> ChronicleScreen(chronicle, user.timezone)
                     Section.Connect -> ConnectScreen(
@@ -145,6 +177,10 @@ fun SignedIn(container: AppContainer, user: User) {
                         usualFeeling = { id -> usualFeeling(capture, id) },
                     )
                     Section.Capture -> CaptureScreen(capture, user.timezone)
+                    Section.Record -> RecordScreens(container.record)
+                    Section.Collect -> CollectScreen {
+                        chronicle.categories().filter { !it.archived }.map { it.id to it.name }
+                    }
                 }
             }
         }
@@ -170,12 +206,12 @@ private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
             val ink by animateColorAsState(if (on) Tokens.onSignal else Tokens.text2, tween(260), label = "sectionText")
             val source = remember { MutableInteractionSource() }
             Box(
-                Modifier.weight(if (section == Section.Chronicle) 1.3f else 1f).bouncy(source).heightIn(min = 46.dp).background(fill, Pill)
+                Modifier.weight(section.title.length + 3f).bouncy(source).heightIn(min = 46.dp).background(fill, Pill)
                     .clickable(source, indication = null) { onSelect(section) }
                     .semantics { contentDescription = "Open ${section.title}" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(section.title, style = Type.label.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 1)
+                Text(section.title, style = Type.label.copy(color = ink, fontWeight = Type.heading.fontWeight, fontSize = 10.5.sp), maxLines = 1)
             }
         }
     }

@@ -16,12 +16,12 @@ import type { RequestContext } from '../../../../shared/http/request-context.js'
 import { initiatorsAfter } from '../../../../shared/initiators.js';
 import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../../shared/time/clock.js';
-import { addDays, startOfDayInZone } from '../../../../shared/time/dates.js';
+import { addDays, startOfDayInZone, toDateStringInZone } from '../../../../shared/time/dates.js';
 import type { CommitApi, TaskInfo } from '../../commit/index.js';
 import { checkTimes, MAX_ENTRY_MS, overlappingIds, type TimeProblem } from '../domain/rules.js';
 import { snapshot } from '../domain/snapshot.js';
 import type { TimeEntry } from '../domain/types.js';
-import type { MediumPort, PeoplePort } from '../ports.js';
+import type { JournalPort, MediumPort, PeoplePort } from '../ports.js';
 import type { CategoryRepository } from '../repositories/category.repository.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
 
@@ -95,6 +95,7 @@ export class EntryService {
     private readonly commit: CommitApi,
     private readonly people: PeoplePort,
     private readonly mediums: MediumPort,
+    private readonly journal: JournalPort,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -109,11 +110,21 @@ export class EntryService {
     return this.views(ctx, entries);
   }
 
-  async create(ctx: RequestContext, input: CreateEntryRequest): Promise<EntryView> {
+  /** With `externalId`, the entry is an automatic one, and is made only once. */
+  async create(
+    ctx: RequestContext,
+    input: CreateEntryRequest,
+    externalId: string | null = null,
+  ): Promise<EntryView> {
     const start = new Date(input.start);
     const end = new Date(input.end);
     assertTimes(start, end, this.clock.now());
+    const source = externalId === null ? 'manual' : 'auto';
     const entry = await this.uow.run(async (tx) => {
+      if (externalId !== null) {
+        const known = await this.entries.findByExternal(ctx.userId, source, externalId, tx);
+        if (known) return known;
+      }
       await this.assertPeople(ctx, input, tx);
       const link = await this.resolveLink(ctx, input, null, tx);
       const title = input.title ?? null;
@@ -124,19 +135,21 @@ export class EntryService {
           userId: ctx.userId,
           title,
           description: input.description ?? null,
+          focus: input.focus ?? null,
           start,
           end,
           ...link,
           ...noInteraction,
           ...interactionPatch(input),
           initiatedBy: initiators(input, null),
-          source: 'manual',
-          externalId: null,
+          source,
+          externalId,
           reviewState: 'accepted',
         },
         tx,
       );
       await this.afterFinish(ctx, created, end, input.completeTask ?? false, tx);
+      await this.writeToJournal(ctx, created, tx);
       return created;
     });
     return this.view(ctx, entry);
@@ -164,6 +177,7 @@ export class EntryService {
           ...interactionPatch(input),
           initiatedBy: initiators(input, current),
           ...(input.description !== undefined && { description: input.description }),
+          ...(input.focus !== undefined && { focus: input.focus }),
         },
         tx,
       );
@@ -174,6 +188,7 @@ export class EntryService {
         if (workChanged || input.completeTask) {
           await this.afterFinish(ctx, updated, end, input.completeTask ?? false, tx);
         }
+        if (current.end === null) await this.writeToJournal(ctx, updated, tx);
       } else {
         if (input.completeTask) {
           throw new ValidationError('Stop the timer to complete its task', {
@@ -238,6 +253,7 @@ export class EntryService {
             userId: ctx.userId,
             title: input.title ?? null,
             description: input.description ?? null,
+            focus: input.focus ?? null,
             start: now,
             end: null,
             ...link,
@@ -286,11 +302,13 @@ export class EntryService {
           ...interactionPatch(input),
           initiatedBy: initiators(input, running),
           ...(input.description !== undefined && { description: input.description }),
+          ...(input.focus !== undefined && { focus: input.focus }),
         },
         tx,
       );
       if (!updated) throw new NotFoundError('Time entry', running.id);
       await this.afterFinish(ctx, updated, end, input.completeTask ?? false, tx);
+      await this.writeToJournal(ctx, updated, tx);
       return updated;
     });
     return this.view(ctx, entry);
@@ -316,8 +334,32 @@ export class EntryService {
       return;
     }
     const title = running.title ?? (running.taskId ? null : 'Untitled');
-    await this.entries.update(ctx.userId, running.id, { end: now, title }, tx);
+    const stopped = await this.entries.update(ctx.userId, running.id, { end: now, title }, tx);
     if (running.taskId) await this.commit.recordActivity(ctx, running.taskId, now, tx);
+    if (stopped) await this.writeToJournal(ctx, stopped, tx);
+  }
+
+  /**
+   * Adds a finished entry to the journal page of its category for the day it started, if that
+   * category has automatic journaling on. It happens once, when the entry is finished: editing
+   * the entry later leaves the page as it is, since the page can be edited too.
+   */
+  private async writeToJournal(ctx: RequestContext, entry: TimeEntry, tx: Tx): Promise<void> {
+    if (!entry.end) return;
+    const task = entry.taskId
+      ? ((await this.commit.describeTasks(ctx, [entry.taskId], tx)).get(entry.taskId) ?? null)
+      : null;
+    const categoryId = task?.goalId || task?.categoryId ? task.categoryId : entry.categoryId;
+    if (!categoryId) return;
+    const category = await this.categories.findById(ctx.userId, categoryId, tx);
+    if (!category?.autoJournal) return;
+    await this.journal.append(
+      ctx.userId,
+      categoryId,
+      toDateStringInZone(entry.start, ctx.timezone),
+      entry.id,
+      tx,
+    );
   }
 
   private async afterFinish(
@@ -361,26 +403,33 @@ export class EntryService {
     let taskId = input.taskId !== undefined ? input.taskId : (current?.taskId ?? null);
     if (input.newTask) {
       const { name, goalId = null } = input.newTask;
-      taskId = await this.commit.createTask(ctx, { name, goalId }, tx);
+      // A new task without a goal keeps the category chosen for it.
+      const categoryId = goalId ? null : (input.categoryId ?? null);
+      if (categoryId) await this.assertUsableCategory(ctx, categoryId, tx);
+      taskId = await this.commit.createTask(ctx, { name, goalId, categoryId }, tx);
     }
     if (taskId) {
       const task = (await this.commit.describeTasks(ctx, [taskId], tx)).get(taskId);
       if (!task && taskId !== current?.taskId) throw new NotFoundError('Task', taskId);
-      // A task under a goal brings its category with it. One without a goal leaves the
-      // category to the entry.
-      if (!task || task.goalId) return { taskId, categoryId: null };
+      // A task under a goal brings its category with it, and so does one without a goal that
+      // has its own. Otherwise the category is left to the entry.
+      if (!task || task.goalId || task.categoryId) return { taskId, categoryId: null };
     }
 
     const categoryId =
       input.categoryId !== undefined ? input.categoryId : (current?.categoryId ?? null);
     if (categoryId && categoryId !== current?.categoryId) {
-      const category = await this.categories.findById(ctx.userId, categoryId, tx);
-      if (!category) throw new NotFoundError('Category', categoryId);
-      if (category.archivedAt) {
-        throw new ConflictError('CATEGORY_ARCHIVED', 'That category is archived');
-      }
+      await this.assertUsableCategory(ctx, categoryId, tx);
     }
     return { taskId, categoryId };
+  }
+
+  private async assertUsableCategory(ctx: RequestContext, categoryId: string, tx: Tx) {
+    const category = await this.categories.findById(ctx.userId, categoryId, tx);
+    if (!category) throw new NotFoundError('Category', categoryId);
+    if (category.archivedAt) {
+      throw new ConflictError('CATEGORY_ARCHIVED', 'That category is archived');
+    }
   }
 
   private async views(ctx: RequestContext, entries: TimeEntry[]): Promise<EntryView[]> {
@@ -400,7 +449,7 @@ export class EntryService {
       return {
         ...entry,
         task,
-        categoryId: task?.goalId ? task.categoryId : entry.categoryId,
+        categoryId: task?.goalId || task?.categoryId ? task.categoryId : entry.categoryId,
         overlaps: overlapping.has(entry.id),
       };
     });

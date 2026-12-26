@@ -25,12 +25,16 @@ import {
   type Preset,
   type Range,
 } from '../domain/stats';
+import { FocusView } from './FocusPanel';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import { useCategories, useEntries, useNow } from '../hooks/queries';
 import s from './stats.module.css';
 
-/** Time statistics for a range of dates: all tracked time, or one category's. */
-export function Stats({ categoryId }: { categoryId?: string }) {
+/**
+ * Time statistics for a range of dates: all tracked time, one category's, or with `null` the
+ * time that has no category.
+ */
+export function Stats({ categoryId }: { categoryId?: string | null }) {
   const { timezone } = useChronicleDeps();
   const today = todayIn(timezone);
   const now = useNow(60_000);
@@ -164,6 +168,7 @@ export function Stats({ categoryId }: { categoryId?: string }) {
             inCategory={categoryId !== undefined}
           />
           <Heat grid={heatmap(entries, ctx)} />
+          <FocusView entries={entries} categories={all} range={safe} />
         </>
       )}
     </div>

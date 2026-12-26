@@ -1,0 +1,3 @@
+<resources>
+    <string name="browser_service_description">Reads the address bar in Chrome and Edge, and keeps only the site name. Records nothing while Chrome is in incognito: to notice that, it asks to capture the Chrome window, which Android refuses for incognito. No picture is looked at or kept. It receives nothing from other apps.</string>
+</resources>

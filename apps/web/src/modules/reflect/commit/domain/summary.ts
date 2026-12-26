@@ -51,6 +51,34 @@ export function taskCounts(roots: readonly GoalTreeNodeResponse[]) {
   return { open: open.length, overdue: open.filter((t) => t.isOverdue).length };
 }
 
+/**
+ * What is coming up in several trees: open tasks due by `until`, and the recurring tasks
+ * scheduled for today with how many of those are done.
+ */
+export function upcoming(roots: readonly GoalTreeNodeResponse[], until: string) {
+  const tasks = new Map<string, NonNullable<GoalTreeNodeResponse['tasks']>[number]>();
+  const visit = (node: GoalTreeNodeResponse) => {
+    for (const task of node.tasks ?? []) tasks.set(task.id, task);
+    node.children.forEach(visit);
+  };
+  roots.forEach(visit);
+  const open = [...tasks.values()].filter(
+    (t) => t.status !== 'completed' && t.status !== 'cancelled',
+  );
+  const repeats = open.filter((t) => t.kind === 'recurring' && t.isScheduledToday);
+  return {
+    dueSoon: open.filter(
+      (t) =>
+        t.kind !== 'recurring' &&
+        !t.isOverdue &&
+        t.effectiveDeadline &&
+        t.effectiveDeadline <= until,
+    ).length,
+    repeats: repeats.length,
+    repeatsDone: repeats.filter((t) => t.isDoneToday).length,
+  };
+}
+
 /** '45m', '12h 05m' */
 export function hours(minutes: number): string {
   if (minutes < 60) return `${String(minutes)}m`;

@@ -20,7 +20,8 @@ import {
   type DateString,
 } from '../../../../shared/time/dates.js';
 import type { CaptureEvent, Journal, Plan, Progress } from '../domain/types.js';
-import type { CategoriesPort, GoalsPort } from '../ports.js';
+import { entryIdsIn, renderJournal } from '../domain/journal-render.js';
+import type { CategoriesPort, EntriesPort, GoalsPort } from '../ports.js';
 import type { FeelingRepository, ThoughtRepository } from '../repositories/capture.repository.js';
 import type {
   DateRange,
@@ -44,6 +45,7 @@ export class RecordsService {
     private readonly thoughts: ThoughtRepository,
     private readonly categories: CategoriesPort,
     private readonly goals: GoalsPort,
+    private readonly entries: EntriesPort,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -104,6 +106,14 @@ export class RecordsService {
       ...(query.categoryId && { categoryId: query.categoryId }),
       ...(days && { range: days }),
     });
+  }
+
+  /** Each page as it reads, with its time entries filled in. */
+  async readJournals(ctx: RequestContext, pages: Journal[]): Promise<string[]> {
+    const ids = [...new Set(pages.flatMap((p) => entryIdsIn(p.text)))];
+    const found = ids.length > 0 ? await this.entries.find(ctx, ids) : [];
+    const byId = new Map(found.map((e) => [e.id, e]));
+    return pages.map((p) => renderJournal(p.text, byId, ctx.timezone));
   }
 
   async putJournal(

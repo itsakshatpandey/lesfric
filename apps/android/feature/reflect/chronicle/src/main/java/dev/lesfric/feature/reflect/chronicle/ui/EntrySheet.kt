@@ -1,5 +1,9 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.core.ui.Fact
+import dev.lesfric.core.ui.Prose
+import dev.lesfric.core.ui.ViewSheet
+import dev.lesfric.core.ui.LocalPhotoSlots
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +55,7 @@ import dev.lesfric.feature.reflect.chronicle.domain.clock
 import dev.lesfric.feature.reflect.chronicle.domain.instantAt
 import dev.lesfric.feature.reflect.chronicle.domain.minutesOf
 import dev.lesfric.feature.reflect.chronicle.domain.parseClock
+import dev.lesfric.core.ui.SearchChoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -77,9 +82,43 @@ internal sealed interface TaskChoice {
 
 private const val HOUR_MS = 3_600_000L
 
-/** One form for everything that writes a time entry: logging, editing, starting and stopping. */
+/** A finished entry opens to be read first. Everything else goes straight to the form. */
 @Composable
 internal fun EntrySheet(
+    repo: ChronicleRepository,
+    zone: ZoneId,
+    mode: EntryMode,
+    onDismiss: () -> Unit,
+    onResolved: (ResolveResult) -> Unit = {},
+) {
+    val finished = (mode as? EntryMode.Edit)?.entry?.takeIf { it.end != null }
+    var editing by remember { mutableStateOf(finished == null) }
+    if (finished != null && !editing) EntryView(repo, zone, finished, { editing = true }, onDismiss)
+    else EntryForm(repo, zone, mode, onDismiss, onResolved)
+}
+
+@Composable
+private fun EntryView(repo: ChronicleRepository, zone: ZoneId, entry: Entry, onEdit: () -> Unit, onDismiss: () -> Unit) {
+    val categories = load(repo, Unit) { repo.categories() }.data.orEmpty()
+    val from = Instant.parse(entry.start)
+    val to = Instant.parse(entry.end ?: entry.start)
+    val categoryName = categories.firstOrNull { it.id == entry.categoryId }?.name
+    ViewSheet(entry.title?.takeIf { it.isNotBlank() } ?: entry.task?.name ?: "Time entry", onEdit, onDismiss) {
+        Fact("When", dateOf(from, zone) + " · " + clock(minutesOf(from, zone)) + "–" + clock(minutesOf(to, zone)) + " · " + duration(to.toEpochMilli() - from.toEpochMilli()))
+        Fact("Task", entry.task?.let { it.name + if (it.goalName.isNotBlank()) " · ${it.goalName}" else "" })
+        Fact("Category", categoryName)
+        Fact("Focus", entry.focus?.let { "$it%" })
+        Prose(if (entry.personIds.isEmpty()) "Notes" else "Interaction summary", entry.description)
+        LocalPeopleSlots.current?.Names("With", entry.personIds)
+        Fact("Topic", entry.topic)
+        Fact("Why", entry.reason)
+        if (entry.personIds.isNotEmpty()) LocalPhotoSlots.current?.Photos("interaction", entry.id)
+    }
+}
+
+/** One form for everything that writes a time entry: logging, editing, starting and stopping. */
+@Composable
+private fun EntryForm(
     repo: ChronicleRepository,
     zone: ZoneId,
     mode: EntryMode,
@@ -98,6 +137,7 @@ internal fun EntrySheet(
 
     var title by remember { mutableStateOf(entry?.title ?: "") }
     var description by remember { mutableStateOf(entry?.description ?: "") }
+    var focus by remember { mutableStateOf(entry?.focus?.toString() ?: "") }
     var people by remember {
         mutableStateOf(entry?.let { PeopleLink(it.personIds, it.medium, it.topic, it.reason, it.initiatedBy) } ?: PeopleLink())
     }
@@ -106,6 +146,7 @@ internal fun EntrySheet(
     }
     var categoryId by remember { mutableStateOf(if (entry?.task == null) entry?.categoryId ?: "" else "") }
     var creatingCategory by remember { mutableStateOf(false) }
+    var newCategoryName by remember { mutableStateOf("") }
     var complete by remember { mutableStateOf(false) }
     var startDate by remember { mutableStateOf(dateOf(initialStart, zone)) }
     var startTime by remember { mutableStateOf(clock(minutesOf(initialStart, zone))) }
@@ -164,6 +205,7 @@ internal fun EntrySheet(
         val body = buildJsonObject {
             put("title", JsonPrimitive(title.trim().ifEmpty { null }))
             put("description", JsonPrimitive(description.trim().ifEmpty { null }))
+            put("focus", JsonPrimitive(focus.toIntOrNull()))
             when (val t = task) {
                 is TaskChoice.New -> putJsonObject("newTask") {
                     put("name", t.name.trim())
@@ -229,7 +271,7 @@ internal fun EntrySheet(
                 .filter { !it.archived || it.id == categoryId }
             val options = listOf("" to "No category") + categories.map { it.id to it.name } + ("new" to "+  New category")
             if (options.any { it.first == categoryId }) {
-                Choice("Category", options, categoryId) { if (it == "new") creatingCategory = true else categoryId = it }
+                SearchChoice("Category", options.filter { it.first != "new" }, categoryId, createLabel = "New category", onCreate = { newCategoryName = it; creatingCategory = true }) { categoryId = it }
             }
         }
         if (hasStart) {
@@ -270,7 +312,10 @@ internal fun EntrySheet(
         if (mode is EntryMode.Stop && !endedEarlier) {
             LButton("It actually ended earlier", { endedEarlier = true }, variant = Variant.Ghost)
         }
+        // Pictures of a timed entry belong to the interaction it is, once it has people and is saved.
+        if (entry != null && entry.personIds.isNotEmpty()) LocalPhotoSlots.current?.Photos("interaction", entry.id)
         LocalPeopleSlots.current?.EntryFields(people) { people = it }
+        LTextField("Focus % (optional)", focus, { typed -> focus = typed.filter(Char::isDigit).take(3).let { if ((it.toIntOrNull() ?: 0) > 100) "100" else it } })
         LTextField(
             if (people.personIds.isEmpty()) "Notes (optional)" else "Interaction summary (optional)",
             description, { description = it }, singleLine = false, minLines = 2,
@@ -286,7 +331,7 @@ internal fun EntrySheet(
                 }
             }
         }
-        if (creatingCategory) CategorySheet(repo, null, onSaved = { categoryId = it.id }) { creatingCategory = false }
+        if (creatingCategory) CategorySheet(repo, null, onSaved = { categoryId = it.id }, initialName = newCategoryName) { creatingCategory = false }
         ErrorNote(error)
         val valid = !busy && (task as? TaskChoice.New)?.name?.isBlank() != true
         SheetActions(
@@ -427,7 +472,10 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
     if (value is TaskChoice.New) {
         LTextField("New task", value.name, { onChange(value.copy(name = it)) })
         val options = listOf("" to "No goal") + goals.map { it.id to it.name }
-        Choice("In goal", options, value.goalId.orEmpty()) { onChange(value.copy(goalId = it.ifEmpty { null })) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        SearchChoice("In goal", options, value.goalId.orEmpty(), createLabel = "New goal", onCreate = { typed ->
+            if (typed.isNotBlank()) scope.launch { runCatching { repo.createGoal(typed) }.onSuccess { onChange(value.copy(goalId = it.id)) } }
+        }) { onChange(value.copy(goalId = it.ifEmpty { null })) }
     }
 }
 

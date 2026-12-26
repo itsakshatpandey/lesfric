@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
+import { Photos } from '../../album';
 import { todayIn, zonedInstant, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
@@ -18,6 +19,7 @@ import {
   useMediums,
 } from '../hooks/queries';
 import { InteractionFields, type InteractionDetails } from './InteractionFields';
+import { InteractionView } from './InteractionView';
 import { PeoplePicker } from './PeoplePicker';
 import s from './connect.module.css';
 
@@ -35,7 +37,10 @@ export type InteractionDialogMode =
 /** Allows for times typed to the minute against entries that start and end on a second. */
 const SLACK_MS = 60_000;
 
-/** Records or edits a standalone interaction, and links it to the time tracker if wanted. */
+/**
+ * Records a standalone interaction, or shows one: an existing interaction opens read-only,
+ * with everything about it, and Edit turns the view into the form.
+ */
 export function InteractionDialog({
   mode,
   onClose,
@@ -43,6 +48,23 @@ export function InteractionDialog({
   mode: InteractionDialogMode;
   onClose: () => void;
 }) {
+  const [editing, setEditing] = useState(mode.kind !== 'edit');
+  if (mode.kind === 'edit' && !editing) {
+    return (
+      <InteractionView
+        interaction={mode.interaction}
+        onClose={onClose}
+        onEdit={() => {
+          setEditing(true);
+        }}
+      />
+    );
+  }
+  return <InteractionForm mode={mode} onClose={onClose} />;
+}
+
+/** Records or edits a standalone interaction, and links it to the time tracker if wanted. */
+function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClose: () => void }) {
   const mediums = useMediums();
   const { timezone } = useConnectDeps();
   const people = usePeople();
@@ -330,6 +352,11 @@ export function InteractionDialog({
           <p className={s.problem} role="alert">
             {problem}
           </p>
+        )}
+        {current ? (
+          <Photos kind="interaction" targetId={current.id} plain />
+        ) : (
+          <p className={s.note}>Save the interaction first to add pictures to it.</p>
         )}
         <ErrorNote error={create.error ?? update.error ?? remove.error} />
         {current && (

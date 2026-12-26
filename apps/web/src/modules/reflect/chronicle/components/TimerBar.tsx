@@ -35,6 +35,7 @@ function choiceFor(entry: Entry | null): TaskChoice {
         name: entry.task.name,
         goalId: entry.task.goalId,
         goalName: entry.task.goalName,
+        categoryId: entry.task.categoryId,
       }
     : { kind: 'none' };
 }

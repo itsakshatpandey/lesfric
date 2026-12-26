@@ -2,6 +2,7 @@
 
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.matches
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,9 @@ import dev.lesfric.core.network.Dates
 import dev.lesfric.core.ui.CaptureRequest
 import dev.lesfric.core.ui.CaptureSlots
 import dev.lesfric.core.ui.DateField
+import dev.lesfric.core.ui.Fact
+import dev.lesfric.core.ui.Prose
+import dev.lesfric.core.ui.ViewSheet
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.LTextField
@@ -117,7 +121,7 @@ private fun EventChips(repo: CaptureRepository, zone: ZoneId, value: List<String
 }
 
 @Composable
-internal fun FeelingSheet(
+private fun FeelingForm(
     repo: CaptureRepository,
     zone: ZoneId,
     feeling: Feeling?,
@@ -235,7 +239,7 @@ private fun Nudge(repo: CaptureRepository, zone: ZoneId, feeling: Feeling, onDis
 }
 
 @Composable
-internal fun ThoughtSheet(
+private fun ThoughtForm(
     repo: CaptureRepository,
     zone: ZoneId,
     thought: Thought?,
@@ -279,7 +283,7 @@ internal fun ThoughtSheet(
 }
 
 @Composable
-internal fun EventSheet(repo: CaptureRepository, zone: ZoneId, event: Event?, date: String? = null, onDismiss: () -> Unit) {
+private fun EventForm(repo: CaptureRepository, zone: ZoneId, event: Event?, date: String? = null, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(event?.description ?: "") }
     val today = remember { LocalDate.now(zone).toString() }
     val firstDay = remember { event?.let { Instant.parse(it.at).atZone(zone).toLocalDate().toString() } ?: date ?: today }
@@ -288,6 +292,8 @@ internal fun EventSheet(repo: CaptureRepository, zone: ZoneId, event: Event?, da
     Sheet(if (event == null) "New event" else "Edit event", onDismiss) {
         LTextField("What happened?", text, { text = it }, singleLine = false, minLines = 3)
         DateField("On", day) { if (it != null) day = it }
+        if (event == null) Text("Save the event first to add pictures to it.", style = Type.bodySmall)
+        else LocalPhotoSlots.current?.Photos("event", event.id)
         ErrorNote(action.error)
         SheetActions("Save", {
             val body = buildJsonObject {
@@ -343,6 +349,9 @@ internal fun JournalSheet(repo: CaptureRepository, zone: ZoneId, categoryId: Str
         if (categories.data?.isEmpty() == true) Text("Journals are kept per category. Add a category in Chronicle first.", style = Type.bodySmall)
         DateField("On", day) { if (it != null) day = it }
         LTextField("Write", text, { text = it }, singleLine = false, minLines = 6)
+        if (text.contains("{{entry:")) {
+            Text("Lines like {{entry:…}} are time entries. They fill in with the entry’s details when the page is read, so keep each one where you want it to appear.", style = Type.bodySmall)
+        }
         ErrorNote(action.error ?: categories.error ?: pages.error)
         SheetActions("Save", {
             val id = category
@@ -354,7 +363,7 @@ internal fun JournalSheet(repo: CaptureRepository, zone: ZoneId, categoryId: Str
 }
 
 @Composable
-internal fun ProgressSheet(repo: CaptureRepository, zone: ZoneId, note: ProgressNote?, date: String?, onDismiss: () -> Unit) {
+private fun ProgressForm(repo: CaptureRepository, zone: ZoneId, note: ProgressNote?, date: String?, onDismiss: () -> Unit) {
     var day by remember { mutableStateOf(note?.date ?: date ?: LocalDate.now(zone).toString()) }
     var text by remember { mutableStateOf(note?.text ?: "") }
     var goalIds by remember { mutableStateOf(note?.goalIds ?: emptyList()) }
@@ -386,6 +395,81 @@ internal fun ProgressSheet(repo: CaptureRepository, zone: ZoneId, note: Progress
             action.run(then = onDismiss) { repo.saveProgress(note?.id, body) }
         }, onDismiss, enabled = !action.busy && text.isNotBlank())
         if (note != null) DeleteButton("entry", action, onDismiss) { repo.deleteProgress(note.id) }
+    }
+}
+
+private fun whenLabel(at: String, zone: ZoneId): String {
+    val time = Instant.parse(at).atZone(zone)
+    return time.toLocalDate().toString() + " · " + time.format(clockFormat)
+}
+
+private fun momentLabel(moment: String) = moments.firstOrNull { it.first == moment }?.second
+
+/** Feelings, thoughts, events and progress notes open to be read; Edit opens the form. */
+@Composable
+internal fun FeelingSheet(
+    repo: CaptureRepository, zone: ZoneId, feeling: Feeling?, initialPeople: List<String>, date: String? = null,
+    initialMoment: String = "day", onDismiss: () -> Unit, initialEvents: List<String> = emptyList(),
+    initialInteractions: List<String> = emptyList(),
+) {
+    var editing by remember { mutableStateOf(feeling == null) }
+    if (editing || feeling == null) {
+        FeelingForm(repo, zone, feeling, initialPeople, date, initialMoment, onDismiss, initialEvents, initialInteractions)
+        return
+    }
+    val types = load(repo, "types") { repo.feelingTypes() }
+    ViewSheet(types.data?.firstOrNull { it.id == feeling.feelingTypeId }?.name ?: "Feeling", { editing = true }, onDismiss) {
+        Fact("When", whenLabel(feeling.at, zone) + (momentLabel(feeling.moment)?.let { " · $it" } ?: ""))
+        Prose("Description", feeling.note)
+        Prose("How it turned out", feeling.outcome)
+        LocalPeopleSlots.current?.Names("About", feeling.personIds)
+    }
+}
+
+@Composable
+internal fun ThoughtSheet(
+    repo: CaptureRepository, zone: ZoneId, thought: Thought?, initialPeople: List<String>, date: String? = null,
+    initialMoment: String = "day", onDismiss: () -> Unit, initialEvents: List<String> = emptyList(),
+    initialInteractions: List<String> = emptyList(),
+) {
+    var editing by remember { mutableStateOf(thought == null) }
+    if (editing || thought == null) {
+        ThoughtForm(repo, zone, thought, initialPeople, date, initialMoment, onDismiss, initialEvents, initialInteractions)
+        return
+    }
+    ViewSheet("Thought", { editing = true }, onDismiss) {
+        Fact("When", whenLabel(thought.at, zone) + (momentLabel(thought.moment)?.let { " · $it" } ?: ""))
+        Prose("Thought", thought.text)
+        LocalPeopleSlots.current?.Names("About", thought.personIds)
+    }
+}
+
+@Composable
+internal fun EventSheet(repo: CaptureRepository, zone: ZoneId, event: Event?, date: String? = null, onDismiss: () -> Unit) {
+    var editing by remember { mutableStateOf(event == null) }
+    if (editing || event == null) {
+        EventForm(repo, zone, event, date, onDismiss)
+        return
+    }
+    ViewSheet("Event", { editing = true }, onDismiss) {
+        Fact("On", Instant.parse(event.at).atZone(zone).toLocalDate().toString())
+        Prose("What happened", event.description)
+        LocalPhotoSlots.current?.Photos("event", event.id)
+    }
+}
+
+@Composable
+internal fun ProgressSheet(repo: CaptureRepository, zone: ZoneId, note: ProgressNote?, date: String?, onDismiss: () -> Unit) {
+    var editing by remember { mutableStateOf(note == null) }
+    if (editing || note == null) {
+        ProgressForm(repo, zone, note, date, onDismiss)
+        return
+    }
+    val goals = load(repo, "goals") { repo.goals() }
+    ViewSheet("Progress", { editing = true }, onDismiss) {
+        Fact("On", note.date)
+        Prose("Progress", note.text)
+        Fact("Goals", note.goalIds.mapNotNull { id -> goals.data?.firstOrNull { it.id == id }?.name }.joinToString(", "))
     }
 }
 

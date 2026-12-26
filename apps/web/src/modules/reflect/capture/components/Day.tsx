@@ -201,6 +201,7 @@ export function DayPlan({ date }: { date: string }) {
           placeholder="What do you want this day to look like?"
           existing={plans.data ?? []}
           date={date}
+          view
           allowFuture
           onSave={(day, text) => write.mutateAsync({ date: day, text })}
           onDelete={(day) => remove.mutateAsync(day)}
@@ -293,6 +294,7 @@ function JournalDialog({
       placeholder="How did it go?"
       existing={pages.data}
       date={date}
+      view
       onSave={(day, text) => write.mutateAsync({ categoryId, date: day, text })}
       onDelete={(day) => remove.mutateAsync({ categoryId, date: day })}
       onClose={onClose}
@@ -327,7 +329,7 @@ export function DayJournal({ date }: { date: string }) {
               >
                 <span className={d.body}>
                   <b>{nameOf(p.categoryId)}</b>
-                  <span className={d.clamp}>{p.text}</span>
+                  <span className={d.clamp}>{p.body}</span>
                 </span>
               </button>
             </li>

@@ -11,6 +11,8 @@ export interface CommitDeps {
   taskAction?: (task: { id: string; name: string }) => ReactNode;
   /** Extra cards for a goal's page, such as how the goal feels. */
   goalInsights?: (goalId: string) => ReactNode;
+  /** The notes taken about a goal. Notes belong to Record. */
+  goalNotes?: (goalId: string) => ReactNode;
   /** The user's timezone, which decides what "today" is. */
   timezone: string;
 }

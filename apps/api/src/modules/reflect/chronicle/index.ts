@@ -24,10 +24,10 @@ import { CategoryService } from './services/category.service.js';
 import { EntryService } from './services/entry.service.js';
 import { ChroniclePublicApi } from './services/public-api.service.js';
 import type { ChronicleApi } from './chronicle.api.js';
-import type { CategoryUsagePort, MediumPort, PeoplePort } from './ports.js';
+import type { CategoryUsagePort, JournalPort, MediumPort, PeoplePort } from './ports.js';
 
 export type { ChronicleApi, EntryInfo, CategoryInfo } from './chronicle.api.js';
-export type { CategoryUsagePort, MediumPort, PeoplePort } from './ports.js';
+export type { CategoryUsagePort, JournalPort, MediumPort, PeoplePort } from './ports.js';
 
 /**
  * Chronicle's persistence, plus the ports it implements for Commit. It is built before
@@ -80,6 +80,7 @@ export interface ChronicleDeps {
   people: PeoplePort;
   mediums: MediumPort;
   categoryUsage: CategoryUsagePort;
+  journal: JournalPort;
   uow: UnitOfWork;
   ids: IdGenerator;
   clock: Clock;
@@ -89,7 +90,7 @@ export function createChronicleModule(deps: ChronicleDeps): {
   router: Router;
   api: ChronicleApi;
 } {
-  const { store, commit, people, mediums, categoryUsage, uow, ids, clock } = deps;
+  const { store, commit, people, mediums, categoryUsage, journal, uow, ids, clock } = deps;
   const categories = new CategoryService(
     store.categories,
     store.entries,
@@ -105,12 +106,13 @@ export function createChronicleModule(deps: ChronicleDeps): {
     commit,
     people,
     mediums,
+    journal,
     uow,
     ids,
     clock,
   );
   return {
-    api: new ChroniclePublicApi(store.entries, store.categories, commit, ids, clock),
+    api: new ChroniclePublicApi(store.entries, store.categories, commit, ids, clock, entries),
     router: createChronicleRouter({
       categories: new CategoryController(categories),
       entries: new EntryController(entries),

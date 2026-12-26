@@ -2,7 +2,12 @@ import { Schema, type Connection, type Model } from 'mongoose';
 import { baseSchemaOptions, idField } from '../../../../shared/db/schema-helpers.js';
 import type { Category } from '../domain/types.js';
 
-export type CategoryDoc = Omit<Category, 'id'> & { _id: string; nameKey: string };
+/** `autoJournal` is missing from categories made before it existed. */
+export type CategoryDoc = Omit<Category, 'id' | 'autoJournal'> & {
+  _id: string;
+  nameKey: string;
+  autoJournal?: boolean;
+};
 export type CategoryModel = Model<CategoryDoc>;
 
 export function createCategoryModel(conn: Connection): CategoryModel {
@@ -19,6 +24,7 @@ export function createCategoryModel(conn: Connection): CategoryModel {
         required: true,
       },
       archivedAt: { type: Date, default: null },
+      autoJournal: { type: Boolean, default: false },
     },
     baseSchemaOptions,
   );

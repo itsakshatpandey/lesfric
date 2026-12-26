@@ -1,6 +1,7 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
 import androidx.compose.ui.unit.sp
+import dev.lesfric.feature.reflect.chronicle.domain.focusOf
 import dev.lesfric.feature.reflect.chronicle.domain.drawnEnd
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -258,7 +259,8 @@ private fun DayView(
         IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous day", { onDate(Dates.addDays(date, -1)) })
         Column(Modifier.weight(1f).clickable { onDate(today) }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (date == today) "Today" else Dates.short(date, today), style = Type.heading)
-            Text(if (total > 0) "${duration(total)} tracked" else "Nothing tracked", style = Type.label)
+            val focus = focusOf(day.data.orEmpty(), listOf(date), zone, now)?.let { " · ${it.percent}% focus" }.orEmpty()
+            Text(if (total > 0) "${duration(total)} tracked$focus" else "Nothing tracked", style = Type.label)
         }
         IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next day", { if (date < today) onDate(Dates.addDays(date, 1)) })
     }
@@ -399,7 +401,7 @@ private fun ListView(
                         val start = clock(minutesOf(Instant.ofEpochMilli(entry.startMs()), zone))
                         val end = entry.end?.let { clock(minutesOf(Instant.parse(it), zone)) } ?: "now"
                         Text(
-                            listOfNotNull("$start – $end", entry.task?.goalName?.ifEmpty { null }, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
+                            listOfNotNull("$start – $end", entry.focus?.let { "$it% focus" }, entry.task?.goalName?.ifEmpty { null }, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
                             style = Type.label.copy(color = if (entry.overlaps) Tokens.warn else Tokens.text2),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )

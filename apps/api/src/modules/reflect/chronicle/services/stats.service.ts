@@ -3,7 +3,7 @@ import type { RequestContext } from '../../../../shared/http/request-context.js'
 import type { Clock } from '../../../../shared/time/clock.js';
 import { startOfDayInZone, todayIn, type DateString } from '../../../../shared/time/dates.js';
 import type { CommitApi } from '../../commit/index.js';
-import { bucketEdges, msWithin, type StatsRange } from '../domain/buckets.js';
+import { bucketEdges, focusOver, msWithin, type StatsRange } from '../domain/buckets.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
 
 function label(date: DateString, range: StatsRange): string {
@@ -45,15 +45,20 @@ export class StatsService {
     const taskIds = [...scope.tasks.map((t) => t.id), ...scope.children.flatMap((c) => c.taskIds)];
     const entries = await this.entries.listForTasks(ctx.userId, taskIds, from, to);
 
-    const series = dates.slice(0, -1).map((date, i) => ({
-      label: label(date, range),
-      minutes: minutes(
-        entries.reduce(
-          (sum, e) => sum + msWithin(e, edges[i] as Date, edges[i + 1] as Date, now),
-          0,
-        ),
-      ),
-    }));
+    const series = dates.slice(0, -1).map((date, i) => {
+      const parts = entries.map((e) => ({
+        ms: msWithin(e, edges[i] as Date, edges[i + 1] as Date, now),
+        focus: e.focus,
+      }));
+      return {
+        label: label(date, range),
+        minutes: minutes(parts.reduce((sum, p) => sum + p.ms, 0)),
+        focus: focusOver(parts).focus,
+      };
+    });
+    const overall = focusOver(
+      entries.map((e) => ({ ms: msWithin(e, from, to, now), focus: e.focus })),
+    );
 
     const perTask = new Map<string, number>();
     let total = 0;
@@ -74,6 +79,9 @@ export class StatsService {
     return {
       totalMinutes: minutes(total),
       series,
+      focus: overall.focus,
+      distractedMinutes: minutes(overall.distractedMs),
+      measuredMinutes: minutes(overall.measuredMs),
       breakdown: slices
         .map(({ id, name, ms }) => ({ id, name, minutes: minutes(ms) }))
         .filter((s) => s.minutes > 0)

@@ -7,6 +7,7 @@ export function snapshot(entry: TimeEntry): NewTimeEntry {
     userId: entry.userId,
     title: entry.title,
     description: entry.description,
+    focus: entry.focus,
     start: entry.start,
     end: entry.end,
     taskId: entry.taskId,

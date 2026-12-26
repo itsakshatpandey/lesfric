@@ -10,6 +10,7 @@ import type { Config } from './config/env.js';
 import { createBatchRouter, isBatchedRead } from './shared/http/batch.js';
 import { notFound } from './shared/http/not-found.js';
 import { createRequestId } from './shared/http/request-id.js';
+import { createWebRouter } from './shared/http/web.js';
 import type { IdGenerator } from './shared/ids/id-generator.js';
 import type { Logger } from './shared/logger.js';
 
@@ -25,7 +26,7 @@ interface AppDeps {
 export function createApp({ config, logger, ids, routers, errorMiddleware }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', false);
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);
   app.use(createRequestId(ids));
   app.use(
     pinoHttp({
@@ -51,9 +52,14 @@ export function createApp({ config, logger, ids, routers, errorMiddleware }: App
     }),
   );
   app.use(cors({ origin: config.CORS_ORIGIN }));
+  // Record takes whole chats and notes. A body parsed here is left alone by the next parser.
+  app.use('/api/v1/record', express.json({ limit: '5mb' }));
+  // Devices upload their logs in batches.
+  app.use('/api/v1/collect', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/v1', createBatchRouter());
   for (const router of routers) app.use('/api/v1', router);
+  if (config.WEB_DIR) app.use(createWebRouter(config.WEB_DIR));
   app.use(notFound);
   app.use(errorMiddleware);
   return app;

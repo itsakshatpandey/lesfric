@@ -135,11 +135,14 @@
   .nav {
     order: 3;
     flex: 1 1 100%;
+    min-width: 0;
     margin: 0;
+    /* More sections than a narrow phone holds: the row scrolls. */
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .link {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 0 auto;
     padding: 0 6px;
     font-size: 13px;
   }

@@ -260,6 +260,7 @@ export class GoalService {
           id: this.ids.next(),
           userId: ctx.userId,
           goalId: goal.parentGoalId,
+          categoryId: null,
           name: goal.name,
           description: goal.description,
           kind: 'one_off',

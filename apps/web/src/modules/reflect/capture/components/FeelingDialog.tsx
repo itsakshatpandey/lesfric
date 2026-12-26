@@ -14,6 +14,7 @@ import {
   useSaveFeelingType,
 } from '../hooks/queries';
 import { FeelingTypeDialog } from './FeelingTypeDialog';
+import { FeelingView } from './Views';
 import { EventsField, MomentField } from './LinkFields';
 import { useWhen, WhenFields } from './When';
 import s from './feelings.module.css';
@@ -32,8 +33,28 @@ interface Props {
   onClose: () => void;
 }
 
+/**
+ * Logs a feeling, or shows one that was logged. An existing feeling opens as a read-only view
+ * with everything about it, and Edit turns it into the form.
+ */
+export function FeelingDialog(props: Props) {
+  const [editing, setEditing] = useState(!props.feeling);
+  if (props.feeling && !editing) {
+    return (
+      <FeelingView
+        feeling={props.feeling}
+        onClose={props.onClose}
+        onEdit={() => {
+          setEditing(true);
+        }}
+      />
+    );
+  }
+  return <FeelingForm {...props} />;
+}
+
 /** Logs a feeling the way a time entry is logged: a category, a description and a time. */
-export function FeelingDialog({
+function FeelingForm({
   feeling,
   personIds: initialPeople = [],
   eventIds: initialEvents = [],

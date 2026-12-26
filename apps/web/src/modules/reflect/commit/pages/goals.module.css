@@ -369,3 +369,54 @@
 .focusStats {
   margin: 0 0 16px;
 }
+.week {
+  margin-bottom: 16px;
+  padding: 22px 24px;
+  background: var(--surface);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+.week h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px;
+  margin: 16px 0 20px;
+}
+.facts div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.facts dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.facts dd {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.shares {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shares li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  font-size: 14px;
+}
+.shares span {
+  overflow-wrap: anywhere;
+}
+.shares li > div {
+  grid-column: 1 / -1;
+}

@@ -141,6 +141,7 @@ export class OverlapService {
             // An undo recorded before Connect has none of the interaction fields.
             ...{ personIds: [], medium: null, initiatedBy: [], topic: null, reason: null },
             ...entry,
+            focus: entry.focus ?? null,
             // One recorded before `initiatedBy` became a list holds a single word.
             initiatedBy: readInitiators(entry.initiatedBy, entry.personIds),
             ...(orphaned && { taskId: null, title: entry.title ?? 'Untitled' }),

@@ -15,7 +15,25 @@ const EnvSchema = z
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
     AUTO_PAUSE_INTERVAL_MINUTES: z.coerce.number().int().positive().default(60),
+    RECORD_DATA_DIR: z.string().min(1).default('data/record'),
+    /** Where the pictures added in Reflect are kept. */
+    ALBUM_DATA_DIR: z.string().min(1).default('data/album'),
+    /** The installed browser that prints Record's PDFs: `chrome`, `msedge` or `chromium`. */
+    RECORD_BROWSER_CHANNEL: z.string().min(1).default('chrome'),
+    /** The built web app. When set, the API serves it too. */
+    WEB_DIR: z.string().min(1).optional(),
+    /** How many proxies are in front, so that rate limits see the visitor's address. */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    REGISTRATION_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
     DOCS_ENABLED: z.enum(['true', 'false']).optional(),
+    /** Automatic time tracking from the user's devices. */
+    COLLECT_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
   })
   .transform((env) => ({
     ...env,

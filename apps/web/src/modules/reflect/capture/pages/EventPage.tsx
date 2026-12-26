@@ -1,6 +1,7 @@
 import { ArrowLeft, Heart, MessageSquare, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Photos } from '../../album';
 import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -50,6 +51,7 @@ export function EventPage() {
               </Button>
             </div>
           </section>
+          <Photos kind="event" targetId={id} />
           <section className={`${s.panel ?? ''} rise`}>
             <header>
               <h3>What you thought and felt</h3>
@@ -83,6 +85,7 @@ export function EventPage() {
       {open === 'edit' && event.data && (
         <EventDialog
           event={event.data}
+          edit
           onClose={close}
           onDeleted={() => void navigate('/capture/events', { replace: true })}
         />

@@ -22,7 +22,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 @Serializable
-data class Category(val id: String, val name: String, val color: String, val archived: Boolean)
+data class Category(val id: String, val name: String, val color: String, val archived: Boolean, val autoJournal: Boolean = false)
 
 @Serializable
 data class TaskTotal(val taskId: String, val minutes: Int)
@@ -35,6 +35,8 @@ data class Entry(
     val id: String,
     val title: String? = null,
     val description: String? = null,
+    /** 0 to 100: the share not lost to distractions. Null if it wasn't measured. */
+    val focus: Int? = null,
     val start: String,
     /** Null while the timer is running. */
     val end: String? = null,
@@ -95,6 +97,7 @@ internal interface ChronicleService {
 
     @GET("reflect/commit/tasks?open=true") suspend fun openTasks(): List<OpenTask>
     @GET("reflect/commit/goals") suspend fun goals(): List<GoalOption>
+    @POST("reflect/commit/goals") suspend fun createGoal(@Body body: JsonObject): GoalOption
     @PATCH("reflect/commit/goals/{id}") suspend fun patchGoal(@Path("id") id: String, @Body body: JsonObject): GoalOption
 }
 
@@ -132,8 +135,8 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     }
 
     suspend fun categories() = api { service.categories() }
-    suspend fun createCategory(name: String, color: String) =
-        write { service.createCategory(buildJsonObject { put("name", name); put("color", color) }) }
+    suspend fun createCategory(name: String, color: String, autoJournal: Boolean = false) =
+        write { service.createCategory(buildJsonObject { put("name", name); put("color", color); put("autoJournal", autoJournal) }) }
     suspend fun updateCategory(id: String, patch: JsonObject) = write { service.updateCategory(id, patch) }
     suspend fun deleteCategory(id: String) = writeUnit { service.deleteCategory(id) }
 
@@ -162,6 +165,7 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     suspend fun goalStats(goalId: String, range: String) = api { service.goalStats(goalId, range) }
     suspend fun openTasks() = api { service.openTasks() }
     suspend fun goals() = api { service.goals() }
+    suspend fun createGoal(name: String) = write { service.createGoal(buildJsonObject { put("name", name) }) }
     /** Sets the category of a goal and everything below it. */
     suspend fun setGoalCategory(goalId: String, categoryId: String?) {
         write { service.patchGoal(goalId, buildJsonObject { put("categoryId", JsonPrimitive(categoryId)) }) }

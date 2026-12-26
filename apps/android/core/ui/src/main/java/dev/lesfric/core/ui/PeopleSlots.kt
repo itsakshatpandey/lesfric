@@ -33,6 +33,10 @@ interface PeopleSlots {
     @Composable
     fun DayInteractions(date: String)
 
+    /** Who a record is about, as names, for reading. Nothing is shown for an empty list. */
+    @Composable
+    fun Names(label: String, personIds: List<String>)
+
     /** A button that records a standalone interaction on the given local date. */
     @Composable
     fun TrackerAction(date: String)

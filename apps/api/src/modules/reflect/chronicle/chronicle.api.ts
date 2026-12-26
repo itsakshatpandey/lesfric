@@ -1,3 +1,4 @@
+import type { CreateEntryRequest } from '@lesfric/contracts';
 import type { Tx } from '../../../shared/db/unit-of-work.js';
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { CategoryColor, TimeEntry } from './domain/types.js';
@@ -17,6 +18,7 @@ export interface EntryInfo {
   reason: string | null;
   /** The category that applies: the goal's when a task is linked. */
   categoryId: string | null;
+  focus: number | null;
 }
 
 export interface CategoryInfo {
@@ -27,6 +29,8 @@ export interface CategoryInfo {
 
 /** Chronicle's surface for other Reflect submodules. */
 export interface ChronicleApi {
+  /** Creates an entry marked as automatic, once: the same `externalId` returns the first one. */
+  importEntry(ctx: RequestContext, input: CreateEntryRequest, externalId: string): Promise<string>;
   /** Accepted entries covering any part of [from, to), or all of them without a range. */
   listEntries(
     ctx: RequestContext,
@@ -40,6 +44,7 @@ export interface ChronicleApi {
     tx: Tx,
   ): Promise<string>;
   categories(ctx: RequestContext): Promise<CategoryInfo[]>;
+  setFocus(ctx: RequestContext, entryId: string, focus: number): Promise<void>;
   /** Takes a deleted person off every entry. */
   detachPerson(userId: string, personId: string, tx: Tx): Promise<void>;
 }

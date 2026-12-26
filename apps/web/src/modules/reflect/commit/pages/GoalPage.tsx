@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Photos } from '../../album';
 import { ago, dueIn, shortDate } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -137,6 +138,12 @@ function TimePanels({ goalId }: { goalId: string }) {
               <b className="mono">{hours(stats.data.totalMinutes)}</b>
               <span>in the last {range}</span>
             </p>
+            {stats.data.focus != null && (
+              <p className={s.tracked}>
+                <b className="mono">{stats.data.focus}%</b>
+                <span>focus · {hours(stats.data.distractedMinutes ?? 0)} distracted</span>
+              </p>
+            )}
             <LineChart points={stats.data.series} />
           </>
         )}
@@ -167,7 +174,7 @@ function GoalView({ id }: { id: string }) {
   const tree = useTree(id);
   const convert = useConvertGoalToTask();
   const pin = useUpdateGoal();
-  const { goalInsights } = useCommitDeps();
+  const { goalInsights, goalNotes } = useCommitDeps();
   const [open, setOpen] = useState<'subgoal' | 'edit' | 'delete' | null>(null);
   const [expanded, setExpanded] = useState(false);
   const close = () => {
@@ -275,6 +282,8 @@ function GoalView({ id }: { id: string }) {
         <div className={s.main}>
           <Progress tree={tree.data} />
           <TaskList goalId={id} />
+          <Photos kind="goal" targetId={id} />
+          {goalNotes?.(id)}
         </div>
         <aside className={s.side}>
           <Readout goal={goal} />

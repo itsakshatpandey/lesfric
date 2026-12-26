@@ -1,0 +1,83 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.panel header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.panel header span,
+.figures span,
+.chart small,
+.categories small {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 26px;
+}
+.figures div {
+  display: flex;
+  flex-direction: column;
+}
+.figures b {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.chart div {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 56px;
+  margin-top: 6px;
+}
+.chart span {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  min-width: 0;
+  background: var(--raised);
+  border-radius: 3px;
+}
+.chart i {
+  width: 100%;
+  background: var(--ink);
+  border-radius: 3px;
+  transition: height 400ms var(--spring);
+}
+.categories {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.categories li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.categories i {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+}
+.categories span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

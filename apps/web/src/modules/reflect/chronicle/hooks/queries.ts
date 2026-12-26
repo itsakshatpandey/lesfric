@@ -18,9 +18,6 @@ const keys = {
   goals: ['chronicle', 'goals'] as const,
 };
 
-/** Other devices can change things, so what is on screen is refetched this often. */
-const SYNC_MS = 30_000;
-
 export function useCategories() {
   const { api } = useChronicleDeps();
   return useQuery({ queryKey: keys.categories, queryFn: () => api.listCategories() });
@@ -32,7 +29,6 @@ export function useEntries(from: string, to: string) {
     queryKey: keys.entries(from, to),
     queryFn: () => api.listEntries(from, to),
     placeholderData: keepPreviousData,
-    refetchInterval: SYNC_MS,
   });
 }
 
@@ -41,7 +37,6 @@ export function useTimer() {
   return useQuery({
     queryKey: keys.timer,
     queryFn: () => api.getTimer(),
-    refetchInterval: SYNC_MS,
   });
 }
 

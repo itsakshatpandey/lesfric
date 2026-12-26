@@ -89,6 +89,14 @@ fun peopleSlots(repo: ConnectRepository, timezone: String, entryEditor: EntryEdi
         InteractionChips(repo, ZoneId.of(timezone), personIds, value, onChange)
 
     @Composable
+    override fun Names(label: String, personIds: List<String>) {
+        if (personIds.isEmpty()) return
+        val people = load(repo, "people") { repo.people() }
+        val names = personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name }
+        dev.lesfric.core.ui.Fact(label, names.joinToString(", "))
+    }
+
+    @Composable
     override fun TrackerAction(date: String) {
         var open by remember { mutableStateOf(false) }
         LButton("+  Interaction", { open = true })
@@ -161,7 +169,7 @@ private fun TemplateView(repo: ConnectRepository) {
             LButton("Try again", template.retry)
         }
         template.data?.let {
-            DocumentCard("Template for new people", it, "New people start with empty notes.", null) { text -> repo.saveTemplate(text) }
+            DocumentCard("Template for new people", "template", it, null) { text -> repo.saveTemplate(text) }
         }
     }
 }
@@ -197,7 +205,7 @@ private fun Interactions(repo: ConnectRepository, zone: ZoneId, today: String, o
         LButton("+  New interaction", { onOpen(Opened.Create(today, personIds = preset)) }, Modifier.fillMaxWidth(), variant = Variant.Primary)
         if (filtering) {
             val options = listOf("" to "Everyone") + people.data.orEmpty().map { it.id to it.name }
-            if (options.any { it.first == person }) Choice("Person", options, person) { person = it }
+            if (options.any { it.first == person }) dev.lesfric.core.ui.SearchChoice("Person", options, person) { person = it }
             val ways = listOf("" to "Any way") + mediumOptions(repo)
             if (ways.any { it.first == medium }) Choice("How", ways, medium) { medium = it }
         }

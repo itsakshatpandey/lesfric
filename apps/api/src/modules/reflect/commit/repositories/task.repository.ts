@@ -23,6 +23,7 @@ export interface TaskRepository {
   create(task: NewTask, tx?: Tx): Promise<Task>;
   update(userId: string, id: string, patch: TaskPatch, tx?: Tx): Promise<Task | null>;
   reassign(userId: string, taskIds: string[], goalId: string | null, tx?: Tx): Promise<void>;
+  clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void>;
   setDeadlines(
     userId: string,
     updates: { id: string; deadline: DateString }[],

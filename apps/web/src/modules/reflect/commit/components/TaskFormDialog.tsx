@@ -4,7 +4,14 @@ import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
 import type { PatchTaskRequest, Task } from '../api/commit-api';
-import { useAllGoals, useCreateTask, useToday, useUpdateTask } from '../hooks/queries';
+import {
+  useAllGoals,
+  useCategories,
+  useCreateTask,
+  useToday,
+  useUpdateTask,
+} from '../hooks/queries';
+import { GoalSelect } from './GoalSelect';
 import { WriteError } from './DeadlineConflict';
 import s from './forms.module.css';
 
@@ -35,6 +42,8 @@ export function TaskFormDialog({ task, goalId, startRepeating, onClose }: Props)
   const [every, setEvery] = useState(String(rec?.type === 'interval' ? rec.everyNDays : 2));
   const [startsOn, setStartsOn] = useState(task?.startsOn ?? today);
   const [target, setTarget] = useState(task ? task.goalId : goalId);
+  const categories = useCategories();
+  const [categoryId, setCategoryId] = useState(task?.categoryId ?? '');
 
   function recurrence() {
     if (type === 'weekly') return { type, daysOfWeek: days };
@@ -52,15 +61,19 @@ export function TaskFormDialog({ task, goalId, startRepeating, onClose }: Props)
         }),
         ...(recurring ? { recurrence: recurrence(), startsOn } : { deadline: deadline || null }),
         ...(target !== task.goalId && { goalId: target }),
+        ...(target === null &&
+          (categoryId || null) !== task.categoryId && { categoryId: categoryId || null }),
       };
       update.mutate({ id: task.id, patch, clamp }, { onSuccess: onClose });
     } else {
+      // Only a task without a goal has a category of its own.
+      const own = target === null && categoryId ? { categoryId } : {};
       create.mutate(
         {
           goalId: target,
           input: recurring
-            ? { ...common, kind: 'recurring', recurrence: recurrence(), startsOn }
-            : { ...common, kind: 'one_off', deadline: deadline || null },
+            ? { ...common, ...own, kind: 'recurring', recurrence: recurrence(), startsOn }
+            : { ...common, ...own, kind: 'one_off', deadline: deadline || null },
         },
         { onSuccess: onClose },
       );
@@ -157,16 +170,23 @@ export function TaskFormDialog({ task, goalId, startRepeating, onClose }: Props)
           <DateField label="Deadline (optional)" value={deadline} onChange={setDeadline} />
         )}
         {(task || goalId === null) && goals.data && (
-          <Select
-            label="Goal"
-            searchable
+          <GoalSelect
             value={target ?? ''}
             onChange={(id) => {
               setTarget(id || null);
             }}
+          />
+        )}
+        {target === null && categories.data && (
+          <Select
+            label="Category"
+            value={categoryId}
+            onChange={setCategoryId}
             options={[
-              { value: '', label: 'No goal' },
-              ...goals.data.map((g) => ({ value: g.id, label: g.name })),
+              { value: '', label: 'No category' },
+              ...categories.data
+                .filter((c) => !c.archived || c.id === categoryId)
+                .map((c) => ({ value: c.id, label: c.name })),
             ]}
           />
         )}

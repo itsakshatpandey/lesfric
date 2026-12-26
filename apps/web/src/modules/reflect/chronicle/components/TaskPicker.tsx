@@ -3,13 +3,21 @@ import { useId, useRef, useState } from 'react';
 import { Select, TextField } from '../../../../shared/ui/Field';
 import ui from '../../../../shared/ui/ui.module.css';
 import type { TaskOption } from '../api/chronicle-api';
+import { useChronicleDeps } from '../hooks/chronicle-context';
 import { useGoalOptions, useOpenTasks } from '../hooks/queries';
 import s from './entry-form.module.css';
 
 /** What the entry should be linked to: nothing, an existing task, or a task to create. */
 export type TaskChoice =
   | { kind: 'none' }
-  | { kind: 'task'; id: string; name: string; goalId: string | null; goalName: string }
+  | {
+      kind: 'task';
+      id: string;
+      name: string;
+      goalId: string | null;
+      goalName: string;
+      categoryId: string | null;
+    }
   | { kind: 'new'; name: string; goalId: string | null };
 
 interface Props {
@@ -27,11 +35,13 @@ function choiceOf(task: TaskOption): TaskChoice {
     name: task.name,
     goalId: task.goalId,
     goalName: task.goalName,
+    categoryId: task.categoryId,
   };
 }
 
-/** Whether the entry chooses its own category: a task under a goal brings the goal's. */
+/** Whether the entry chooses its own category: a task under a goal, or with one, brings it. */
 export function takesCategory(choice: TaskChoice): boolean {
+  if (choice.kind === 'task') return choice.goalId === null && !choice.categoryId;
   return choice.kind === 'none' || choice.goalId === null;
 }
 
@@ -40,6 +50,8 @@ export function TaskPicker({ value, onChange, compact }: Props) {
   const id = useId();
   const tasks = useOpenTasks();
   const goals = useGoalOptions();
+  const { NewGoal } = useChronicleDeps();
+  const [newGoal, setNewGoal] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -193,11 +205,26 @@ export function TaskPicker({ value, onChange, compact }: Props) {
             onChange={(goalId) => {
               onChange({ ...value, goalId: goalId || null });
             }}
+            searchable
             options={[
               { value: '', label: 'No goal' },
               ...(goals.data ?? []).map((g) => ({ value: g.id, label: g.name })),
             ]}
+            {...(NewGoal && {
+              create: { label: 'New goal', onCreate: setNewGoal },
+            })}
           />
+          {NewGoal && newGoal !== null && (
+            <NewGoal
+              initialName={newGoal}
+              onSaved={(goalId) => {
+                onChange({ ...value, goalId });
+              }}
+              onClose={() => {
+                setNewGoal(null);
+              }}
+            />
+          )}
         </div>
       )}
     </>

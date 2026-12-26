@@ -1,21 +1,32 @@
 import { Router } from 'express';
 import type { Job } from '../../shared/scheduler/scheduler.js';
 import { NotFoundError } from '../../shared/errors/app-error.js';
+import { addDays, startOfDayInZone } from '../../shared/time/dates.js';
+import type { RequestContext } from '../../shared/http/request-context.js';
+import { createAlbumModule } from './album/index.js';
 import { createCaptureModule, createCaptureStore } from './capture/index.js';
-import { createChronicleModule, createChronicleStore } from './chronicle/index.js';
+import {
+  createChronicleModule,
+  createChronicleStore,
+  type ChronicleApi,
+} from './chronicle/index.js';
 import { createCommitModule, type CommitDeps } from './commit/index.js';
 import { createConnectModule, createConnectStore } from './connect/index.js';
 
 export interface ReflectModule {
   router: Router;
   jobs: Job[];
+  chronicle: ChronicleApi;
+  connect: ReturnType<typeof createConnectModule>['interactions'];
 }
 
 /** Builds each Reflect submodule and mounts it under its own path. */
-export async function createReflectModule(deps: CommitDeps): Promise<ReflectModule> {
+export async function createReflectModule(
+  deps: CommitDeps & { albumDir: string },
+): Promise<ReflectModule> {
   const connectStore = await createConnectStore(deps.conn);
   const { people } = connectStore.ports;
-  const captureStore = await createCaptureStore(deps.conn);
+  const captureStore = await createCaptureStore(deps.conn, deps.ids);
   const store = await createChronicleStore(deps.conn);
   const commit = await createCommitModule(deps, {
     ...store.ports,
@@ -28,20 +39,24 @@ export async function createReflectModule(deps: CommitDeps): Promise<ReflectModu
     mediums: connectStore.ports.mediums,
     commit: commit.api,
     categoryUsage: captureStore.ports.categoryUsage,
+    journal: captureStore.ports.journal,
   });
+  /** An interaction is either a standalone one, or a time entry with people on it. */
+  const interactions = {
+    async assertExist(ctx: RequestContext, ids: readonly string[]) {
+      const standalone = await connectStore.ports.interactions.idsAmong(ctx.userId, ids);
+      const rest = ids.filter((id) => !standalone.includes(id));
+      const tracked = await chronicle.api.findEntries(ctx, rest);
+      if (tracked.length !== rest.length) throw new NotFoundError('Interaction');
+    },
+  };
   const capture = createCaptureModule({
     ...deps,
     store: captureStore,
     people,
-    interactions: {
-      async assertExist(ctx, ids) {
-        const standalone = await connectStore.ports.interactions.idsAmong(ctx.userId, ids);
-        const rest = ids.filter((id) => !standalone.includes(id));
-        const tracked = await chronicle.api.findEntries(ctx, rest);
-        if (tracked.length !== rest.length) throw new NotFoundError('Interaction');
-      },
-    },
+    interactions,
     goals: { assertExist: (userId, goalIds) => commit.api.assertGoalsExist(userId, goalIds) },
+    entries: { find: (ctx, ids) => chronicle.api.findEntries(ctx, ids) },
     categories: {
       async assertExists(ctx, categoryId) {
         const known = await chronicle.api.categories(ctx);
@@ -56,10 +71,80 @@ export async function createReflectModule(deps: CommitDeps): Promise<ReflectModu
     chronicle: chronicle.api,
     capture: capture.api,
   });
+  /** True if `check` passes, false if what it looked for isn't there. */
+  const found = async (check: () => Promise<unknown>) => {
+    try {
+      await check();
+      return true;
+    } catch (err) {
+      if (err instanceof NotFoundError) return false;
+      throw err;
+    }
+  };
+  const album = await createAlbumModule({
+    ...deps,
+    dir: deps.albumDir,
+    async onDay(ctx, date) {
+      const from = startOfDayInZone(date, ctx.timezone);
+      const to = startOfDayInZone(addDays(date, 1), ctx.timezone);
+      const starts = (d: Date) => d >= from && d < to;
+      const [standalone, entries, events] = await Promise.all([
+        connectStore.interactions.list(ctx.userId, {
+          range: { from, to, fromDate: date, toDate: date },
+        }),
+        chronicle.api.listEntries(ctx, { from, to }),
+        captureStore.events.list(ctx.userId, { from, to }),
+      ]);
+      return [
+        ...[
+          ...standalone.filter((i) => (i.start ? starts(i.start) : i.date === date)),
+          ...entries.filter((e) => starts(e.start)),
+        ].map((i) => ({ kind: 'interaction' as const, targetId: i.id })),
+        ...events
+          .filter((e) => starts(e.at))
+          .map((e) => ({ kind: 'event' as const, targetId: e.id })),
+      ];
+    },
+    async ofPerson(ctx, personId) {
+      const [standalone, entries] = await Promise.all([
+        connectStore.interactions.list(ctx.userId, { personId }),
+        chronicle.api.listEntries(ctx, { withPerson: personId }),
+      ]);
+      return [...standalone, ...entries].map((i) => ({
+        kind: 'interaction' as const,
+        targetId: i.id,
+      }));
+    },
+    targets: {
+      person: (ctx, id) => found(() => people.assertExist(ctx.userId, [id])),
+      interaction: (ctx, id) => found(() => interactions.assertExist(ctx, [id])),
+      goal: (ctx, id) => found(() => commit.api.assertGoalsExist(ctx.userId, [id])),
+      event: async (ctx, id) => (await captureStore.events.countByIds(ctx.userId, [id])) === 1,
+    },
+  });
+
   const router = Router();
+  // Whatever was deleted, its pictures go too. Checked afterwards, so no module has to know.
+  router.use((req, res, next) => {
+    if (req.method === 'DELETE' && !req.path.startsWith('/album/')) {
+      res.on('finish', () => {
+        if (res.statusCode >= 300 || !req.ctx) return;
+        album.prune(req.ctx).catch((err: unknown) => {
+          deps.logger.error({ err }, 'removing orphaned pictures failed');
+        });
+      });
+    }
+    next();
+  });
+  router.use('/album', album.router);
   router.use('/commit', commit.router);
   router.use('/chronicle', chronicle.router);
   router.use('/capture', capture.router);
   router.use('/connect', connect.router);
-  return { router, jobs: [...commit.jobs] };
+  return {
+    router,
+    jobs: [...commit.jobs],
+    chronicle: chronicle.api,
+    connect: connect.interactions,
+  };
 }

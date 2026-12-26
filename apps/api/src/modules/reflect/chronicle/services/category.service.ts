@@ -29,7 +29,9 @@ export class CategoryService {
     return this.categories.create({
       id: this.ids.next(),
       userId: ctx.userId,
-      ...input,
+      name: input.name,
+      color: input.color,
+      autoJournal: input.autoJournal ?? false,
       archivedAt: null,
     });
   }
@@ -38,6 +40,7 @@ export class CategoryService {
     const updated = await this.categories.update(ctx.userId, id, {
       ...(input.name !== undefined && { name: input.name }),
       ...(input.color !== undefined && { color: input.color }),
+      ...(input.autoJournal !== undefined && { autoJournal: input.autoJournal }),
       ...(input.archived !== undefined && { archivedAt: input.archived ? this.clock.now() : null }),
     });
     if (!updated) throw new NotFoundError('Category', id);

@@ -31,7 +31,15 @@ fun matches(query: String, vararg texts: String?): Boolean {
 
 /** Like [Choice], for long lists: it opens in place with a box that narrows the options down. */
 @Composable
-fun SearchChoice(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+fun SearchChoice(
+    label: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    /** When given, a last row makes a new one; it is handed what was typed in the box. */
+    createLabel: String? = null,
+    onCreate: (String) -> Unit = {},
+    onSelect: (String) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -52,6 +60,17 @@ fun SearchChoice(label: String, options: List<Pair<String, String>>, selected: S
             val shown = options.filter { matches(query, it.second) }
             Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).border(1.dp, Tokens.line, Shape).verticalScroll(rememberScrollState())) {
                 if (shown.isEmpty()) Text("Nothing matches", style = Type.bodySmall, modifier = Modifier.padding(14.dp))
+                if (createLabel != null) {
+                    val typed = query.trim()
+                    Text(
+                        "+  $createLabel" + if (typed.isEmpty()) "…" else " “$typed”",
+                        style = Type.body.copy(fontWeight = Type.heading.fontWeight),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            open = false
+                            onCreate(typed)
+                        }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                }
                 shown.forEach { (value, text) ->
                     Text(
                         text, style = Type.body,

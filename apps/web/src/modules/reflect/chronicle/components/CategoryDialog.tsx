@@ -16,20 +16,23 @@ interface Props {
   category?: Category;
   onClose: () => void;
   onSaved?: (category: Category) => void;
+  /** For a new category: a name to start with. */
+  initialName?: string;
 }
 
 /** Name and colour of a category, for creating one or editing it. */
-export function CategoryDialog({ category, onClose, onSaved }: Props) {
+export function CategoryDialog({ category, onClose, onSaved, initialName }: Props) {
   const create = useCreateCategory();
   const update = useUpdateCategory();
-  const [name, setName] = useState(category?.name ?? '');
+  const [name, setName] = useState(category?.name ?? initialName ?? '');
   const [color, setColor] = useState<CategoryColor>(category?.color ?? 'blue');
+  const [autoJournal, setAutoJournal] = useState(category?.autoJournal ?? false);
 
   function submit(e: SyntheticEvent) {
     e.preventDefault();
     // This can be opened from inside another form, which must not submit too.
     e.stopPropagation();
-    const fields = { name: name.trim(), color };
+    const fields = { name: name.trim(), color, autoJournal };
     if (!fields.name) return;
     const done = {
       onSuccess: (saved: Category) => {
@@ -71,6 +74,22 @@ export function CategoryDialog({ category, onClose, onSaved }: Props) {
             </button>
           ))}
         </div>
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={autoJournal}
+            onChange={(e) => {
+              setAutoJournal(e.target.checked);
+            }}
+          />
+          <span>
+            Journal its time entries automatically
+            <small>
+              Each finished entry adds its title and description to this category’s journal page for
+              that day.
+            </small>
+          </span>
+        </label>
         <ErrorNote error={create.error ?? update.error} />
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>

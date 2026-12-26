@@ -1,0 +1,342 @@
+.page {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 18px 28px 40px;
+}
+.side,
+.content {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.content {
+  padding: 22px 28px 60px;
+  min-height: 60vh;
+}
+.quiet {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.tree {
+  list-style: none;
+  padding: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+  transition: background var(--fast);
+}
+.row:hover,
+.row[data-over],
+.topDrop[data-over] {
+  background: var(--raised);
+}
+.twisty {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 32px;
+  flex: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  color: var(--text-2);
+}
+.twisty:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.noteLink {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.noteLink:global(.active) {
+  font-weight: 700;
+}
+.topDrop {
+  padding: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+}
+.jobName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.tools > :first-child {
+  margin-right: auto;
+}
+.title {
+  width: 100%;
+  margin: 18px 0 8px;
+  padding: 0 54px;
+  border: 0;
+  background: none;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.title:focus {
+  outline: none;
+}
+.editor {
+  --bn-colors-editor-background: transparent;
+  min-height: 40vh;
+}
+.editor :global(.bn-editor) {
+  background: transparent;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+}
+.prompt {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+.change {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+.change[data-off] {
+  opacity: 0.5;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.titleSmall {
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--solid);
+  font-weight: 600;
+}
+.old {
+  color: var(--text-2);
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.preview pre {
+  white-space: pre-wrap;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+.preview blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--signal-strong);
+}
+.preview table {
+  border-collapse: collapse;
+}
+.preview td {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+}
+.nested {
+  margin-left: 18px;
+}
+.mark {
+  color: var(--text-2);
+}
+.version {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+/* With sub-notes below, the note's own editor shouldn't leave a screenful of empty space. */
+.together > .editor,
+.section .editor {
+  min-height: 90px;
+}
+.subnotes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 28px;
+}
+.section {
+  min-height: 90px;
+  padding: 6px 0 6px 14px;
+  border-left: 3px solid var(--line-strong);
+}
+.section[data-depth='2'] {
+  margin-left: 18px;
+}
+.section[data-depth='3'] {
+  margin-left: 36px;
+}
+.section[data-depth='4'] {
+  margin-left: 54px;
+}
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sectionTitle,
+.sectionInput {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.section[data-depth='2'] .sectionInput,
+.section[data-depth='2'] .sectionTitle {
+  font-size: 19px;
+}
+.section[data-depth='3'] .sectionInput,
+.section[data-depth='4'] .sectionInput,
+.section[data-depth='3'] .sectionTitle,
+.section[data-depth='4'] .sectionTitle {
+  font-size: 17px;
+}
+.sectionInput:focus {
+  outline: none;
+}
+.sectionLink {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  color: var(--text-2);
+  border-radius: 50%;
+}
+.sectionLink:hover {
+  background: var(--raised);
+}
+@media (max-width: 860px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+}
+
+.folderList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.folderList a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.folderList a:hover {
+  background: var(--surface-hover, rgba(127, 127, 127, 0.12));
+}
+
+.goalPicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.goalChip {
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.4));
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.goalNotes h3 {
+  margin: 0 0 6px;
+}
+
+.goalChoices {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+  display: grid;
+  gap: 2px;
+}
+.goalChoice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+.goalChoice:hover,
+.goalChoice[aria-pressed='true'] {
+  background: var(--surface-hover, rgba(127, 127, 127, 0.12));
+}
+.goalTick {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.5));
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}

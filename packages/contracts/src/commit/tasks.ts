@@ -37,6 +37,8 @@ export const TaskResponseSchema = z.object({
   /** Null for a task that isn't under any goal. */
   goalId: IdSchema.nullable(),
   goalName: z.string(),
+  /** A task without a goal chooses its own; one under a goal has the goal's and this is null. */
+  categoryId: IdSchema.nullable(),
   name: z.string(),
   description: z.string().nullable(),
   kind: TaskKindSchema,
@@ -68,6 +70,7 @@ const fields = {
   kind: TaskKindSchema,
   recurrence: RecurrenceSchema.nullable(),
   startsOn: DateStringSchema.nullable(),
+  categoryId: IdSchema.nullable(),
 };
 
 const recurringFields = {
@@ -94,12 +97,23 @@ export type CreateTaskRequest = z.infer<typeof CreateTaskRequestSchema>;
 
 /** `POST /tasks`: the goal is in the body, and leaving it out makes a task with no goal. */
 export const CreateAnyTaskRequestSchema = z.union([
-  z.strictObject({ ...recurringFields, goalId: fields.goalId.optional() }),
-  z.strictObject({ ...oneOffFields, goalId: fields.goalId.optional() }),
+  z.strictObject({
+    ...recurringFields,
+    goalId: fields.goalId.optional(),
+    categoryId: fields.categoryId.optional(),
+  }),
+  z.strictObject({
+    ...oneOffFields,
+    goalId: fields.goalId.optional(),
+    categoryId: fields.categoryId.optional(),
+  }),
 ]);
 export type CreateAnyTaskRequest = z.infer<typeof CreateAnyTaskRequestSchema>;
 
-export const ReplaceTaskRequestSchema = z.strictObject(fields);
+export const ReplaceTaskRequestSchema = z.strictObject({
+  ...fields,
+  categoryId: fields.categoryId.optional(),
+});
 export type ReplaceTaskRequest = z.infer<typeof ReplaceTaskRequestSchema>;
 
 export const PatchTaskRequestSchema = z

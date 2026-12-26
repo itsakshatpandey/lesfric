@@ -37,6 +37,8 @@ data class Task(
     val id: String,
     val goalId: String?,
     val goalName: String = "",
+    /** Only for a task without a goal. */
+    val categoryId: String? = null,
     val name: String,
     val description: String? = null,
     val kind: String,
@@ -116,6 +118,19 @@ fun taskCounts(roots: List<GoalTree>): TaskCounts {
     fun all(node: GoalTree): List<Task> = node.tasks + node.children.flatMap(::all)
     val open = roots.flatMap(::all).distinctBy { it.id }.filter { it.status != "completed" && it.status != "cancelled" }
     return TaskCounts(open.size, open.count { it.isOverdue })
+}
+
+data class Upcoming(val dueSoon: Int, val repeats: Int, val repeatsDone: Int)
+
+/** Open tasks due by [until], and today's recurring tasks with how many are done. */
+fun upcoming(roots: List<GoalTree>, until: String): Upcoming {
+    fun all(node: GoalTree): List<Task> = node.tasks + node.children.flatMap(::all)
+    val open = roots.flatMap(::all).distinctBy { it.id }.filter { it.status != "completed" && it.status != "cancelled" }
+    val repeats = open.filter { it.kind == "recurring" && it.isScheduledToday == true }
+    val dueSoon = open.count { task ->
+        task.kind != "recurring" && !task.isOverdue && task.effectiveDeadline?.let { it <= until } == true
+    }
+    return Upcoming(dueSoon, repeats.size, repeats.count { it.isDoneToday == true })
 }
 
 /** "45m", "12h 05m" */

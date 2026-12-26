@@ -19,6 +19,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.lesfric.core.ui.ErrorNote
+import dev.lesfric.feature.collect.Collect
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.feature.identity.data.SessionState
@@ -39,6 +40,7 @@ fun Root(container: AppContainer) {
     LaunchedEffect(session) {
         if (session == SessionState.SignedOut) {
             container.chronicle.clearTimer()
+            Collect.stop(context)
             TimerNotification.sync(context, null)
         }
     }

@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.ui.LocalDocumentSlots
 import kotlinx.serialization.json.JsonArray
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
+import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.DateField
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
@@ -131,30 +133,17 @@ internal fun PersonSheet(repo: ConnectRepository, person: Person?, onDismiss: ()
     }
 }
 
-/** A markdown document that is read in place and edited in a sheet. */
+/** A markdown document, written in place with the block editor. */
 @Composable
-internal fun DocumentCard(title: String, value: String, empty: String, startFrom: String?, onSave: suspend (String) -> Unit) {
-    var draft by remember { mutableStateOf<String?>(null) }
+internal fun DocumentCard(title: String, key: String, value: String, startFrom: String?, onSave: suspend (String) -> Unit) {
     val action = rememberAction()
     Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = Type.heading, modifier = Modifier.weight(1f))
-            IconTap(Icons.Rounded.Edit, "Edit $title", {
-                action.error = null
-                draft = value
-            })
+        Text(title, style = Type.heading)
+        if (value.isBlank() && !startFrom.isNullOrBlank()) {
+            LButton("Start from template", { action.run { onSave(startFrom) } }, enabled = !action.busy)
         }
-        if (value.isBlank()) Text(empty, style = Type.bodySmall) else Markdown(value)
-    }
-    draft?.let { text ->
-        Sheet(title, { draft = null }) {
-            LTextField("Markdown", text, { draft = it }, singleLine = false, minLines = 10)
-            if (text.isBlank() && !startFrom.isNullOrBlank()) LButton("Start from template", { draft = startFrom })
-            ErrorNote(action.error)
-            SheetActions("Save", {
-                action.run(then = { draft = null }) { onSave(text) }
-            }, { draft = null }, enabled = !action.busy)
-        }
+        ErrorNote(action.error)
+        LocalDocumentSlots.current?.Editor(key, value, onSave)
     }
 }
 
@@ -270,9 +259,10 @@ internal fun PersonScreen(
             Tile("Last seen", person.lastSeen?.let { daysAgo(it, today) } ?: "Not yet", Modifier.weight(1f))
             Tile("Usually feels", usualFeeling(id), Modifier.weight(1f))
         }
-        DocumentCard("Notes", person.document, "Nothing written about them yet.", template.data) { text ->
+        DocumentCard("Notes", "person-$id", person.document, template.data) { text ->
             repo.savePerson(id, buildJsonObject { put("document", text) })
         }
+        LocalPhotoSlots.current?.Photos("person", id)
         BeforeYouMeet(repo, person, today)
         impressions(id, person.name)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

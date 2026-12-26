@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.chronicle.domain
 
+import kotlin.math.roundToInt
 import dev.lesfric.core.network.Dates
 import dev.lesfric.feature.reflect.chronicle.data.Category
 import dev.lesfric.feature.reflect.chronicle.data.Entry
@@ -55,6 +56,22 @@ private fun Entry.inRange(range: DateRange, zone: ZoneId, now: Long): Long {
     val from = maxOf(startMs(), dayStart(range.from, zone).toEpochMilli())
     val to = minOf(endMs(now), dayStart(Dates.addDays(range.to, 1), zone).toEpochMilli())
     return maxOf(0, to - from)
+}
+
+/** (Time tracked − time distracted) ÷ time tracked, over the time where focus was measured. */
+internal class Focus(val percent: Int, val measured: Long, val distracted: Long)
+
+internal fun focusOf(entries: List<Entry>, dates: List<String>, zone: ZoneId, now: Long): Focus? {
+    var measured = 0L
+    var distracted = 0.0
+    for (entry in entries) {
+        val focus = entry.focus ?: continue
+        val ms = dates.sumOf { entry.timeWithin(it, zone, now) }
+        measured += ms
+        distracted += ms * (100 - focus) / 100.0
+    }
+    if (measured == 0L) return null
+    return Focus(((measured - distracted) / measured * 100).roundToInt(), measured, distracted.toLong())
 }
 
 internal class Totals(val total: Long, val perDay: Long, val daysTracked: Int, val entries: Int, val average: Long, val longest: Long)

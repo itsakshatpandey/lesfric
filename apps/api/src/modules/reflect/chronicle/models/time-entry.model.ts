@@ -12,6 +12,7 @@ export function createTimeEntryModel(conn: Connection): TimeEntryModel {
       userId: { type: String, required: true },
       title: { type: String, default: null },
       description: { type: String, default: null },
+      focus: { type: Number, default: null },
       start: { type: Date, required: true },
       end: { type: Date, default: null },
       taskId: { type: String, default: null },

@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { Photos } from '../../album';
 import { addDays, shortDate, todayIn } from '../../../../shared/lib/dates';
 import { ApiError } from '../../../../shared/http/client';
 import { Button } from '../../../../shared/ui/Button';
@@ -143,17 +144,14 @@ function Profile({ person }: { person: Person }) {
 
       <div className={s.split}>
         <div className={s.stack}>
+          <Photos kind="person" targetId={person.id} />
           <DocumentEditor
+            key={person.id}
             title="Notes"
             value={person.document}
-            empty="Nothing written about them yet."
-            saving={update.isPending}
-            error={update.error}
-            onSave={(document, done) => {
-              update.mutate({ id: person.id, patch: { document } }, { onSuccess: done });
-            }}
-            tools={(replace, draft) =>
-              !draft.trim() &&
+            onSave={(document) => update.mutateAsync({ id: person.id, patch: { document } })}
+            tools={(replace, text) =>
+              !text.trim() &&
               template.data && (
                 <Button
                   onClick={() => {

@@ -62,7 +62,11 @@ export class PublicApiService implements CommitApi {
 
   async createTask(
     ctx: RequestContext,
-    { name, goalId }: { name: string; goalId: string | null },
+    {
+      name,
+      goalId,
+      categoryId = null,
+    }: { name: string; goalId: string | null; categoryId?: string | null },
     tx: Tx,
   ): Promise<string> {
     if (goalId && !(await this.goals.findById(ctx.userId, goalId, tx)))
@@ -72,6 +76,7 @@ export class PublicApiService implements CommitApi {
         id: this.ids.next(),
         userId: ctx.userId,
         goalId,
+        categoryId: goalId ? null : categoryId,
         name,
         description: null,
         kind: 'one_off',
@@ -112,7 +117,7 @@ export class PublicApiService implements CommitApi {
         status: task.status,
         goalId: task.goalId,
         goalName: goal?.name ?? '',
-        categoryId: goal?.categoryId ?? null,
+        categoryId: goal ? goal.categoryId : (task.categoryId ?? null),
       });
     }
     return out;
@@ -152,7 +157,8 @@ export class PublicApiService implements CommitApi {
     return { children, tasks: direct };
   }
 
-  clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {
-    return this.goals.clearCategory(userId, categoryId, tx);
+  async clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {
+    await this.goals.clearCategory(userId, categoryId, tx);
+    await this.tasks.clearCategory(userId, categoryId, tx);
   }
 }

@@ -7,9 +7,10 @@ export function createIdentityRouter(
   c: AuthController,
   limit: AuthRateLimiters,
   authenticate: RequestHandler,
+  registrationEnabled: boolean,
 ): Router {
   const router = Router();
-  router.post('/users', limit.register, c.register);
+  if (registrationEnabled) router.post('/users', limit.register, c.register);
   router.get('/users/me', authenticate, c.me);
   router.patch('/users/me', authenticate, c.updateMe);
   router.put('/users/me/password', authenticate, c.changePassword);

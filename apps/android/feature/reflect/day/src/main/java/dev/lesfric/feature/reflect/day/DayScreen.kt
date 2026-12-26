@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
 import dev.lesfric.core.network.displayMessage
+import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.CaptureRequest
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
@@ -209,7 +210,7 @@ internal fun DayScreen(
             DayCard("Journal", "+  Page", { open("journal") }) {
                 if (data.journals.isEmpty()) Empty("Nothing written.")
                 data.journals.forEach { j ->
-                    Line(data.categories[j.categoryId] ?: "Journal", j.text) { open("journal", j.categoryId) }
+                    Line(data.categories[j.categoryId] ?: "Journal", j.body) { open("journal", j.categoryId) }
                 }
             }
             Moment(data, zone, "day", ::add, ::open)
@@ -219,6 +220,7 @@ internal fun DayScreen(
                     Line(e.description, "") { open("event", e.id) }
                 }
             }
+            LocalPhotoSlots.current?.Photos("day", date)
 
             Chapter(Place.Night, "End of day", "What you’re left with")
             Moment(data, zone, "end", ::add, ::open)
@@ -426,6 +428,13 @@ private fun TimeCard(data: DayRecords) {
             return@DayCard
         }
         Text(hoursText(total), style = Type.title)
+        val measured = data.entries.filter { it.focus != null }
+        val measuredMinutes = measured.sumOf(::minutes)
+        if (measuredMinutes > 0) {
+            val lost = measured.sumOf { minutes(it) * (100 - (it.focus ?: 100)) } / 100
+            val percent = (measuredMinutes - lost) * 100 / measuredMinutes
+            Text("$percent% focus · ${hoursText(lost.toInt())} distracted", style = Type.bodySmall)
+        }
         fun group(title: String, label: (Entry) -> String?): Pair<String, List<Pair<String, Int>>> =
             title to data.entries.mapNotNull { e -> label(e)?.let { it to minutes(e).toInt() } }
                 .groupBy({ it.first }, { it.second }).map { (k, v) -> k to v.sum() }.sortedByDescending { it.second }

@@ -15,12 +15,7 @@ export function TemplatePage() {
         <DocumentEditor
           title="Template for new people"
           value={template.data}
-          empty="New people start with empty notes."
-          saving={save.isPending}
-          error={save.error}
-          onSave={(text, done) => {
-            save.mutate(text, { onSuccess: done });
-          }}
+          onSave={(text) => save.mutateAsync(text)}
         />
       )}
     </>

@@ -102,9 +102,20 @@ export interface ConnectDeps {
 
 export function createConnectModule({ store, chronicle, capture, uow, ids, clock }: ConnectDeps): {
   router: Router;
+  interactions: Pick<InteractionService, 'create'>;
 } {
+  const interactions = new InteractionService(
+    store.interactions,
+    store.people,
+    store.ports.mediums,
+    chronicle,
+    uow,
+    ids,
+    clock,
+  );
   const meetings = new MeetingSource(store.interactions, chronicle, clock);
   return {
+    interactions,
     router: createConnectRouter(
       new PeopleService(
         store.people,
@@ -117,15 +128,7 @@ export function createConnectModule({ store, chronicle, capture, uow, ids, clock
         ids,
         clock,
       ),
-      new InteractionService(
-        store.interactions,
-        store.people,
-        store.ports.mediums,
-        chronicle,
-        uow,
-        ids,
-        clock,
-      ),
+      interactions,
       new ConnectStatsService(store.people, meetings, chronicle, capture, clock),
       new MediumService(store.mediums, ids),
     ),

@@ -14,6 +14,8 @@ const ScheduledTaskInfoSchema = z.object({
   goalId: IdSchema.nullable(),
   /** Empty for a task without a goal. */
   goalName: z.string(),
+  /** The category a task without a goal chose for itself. Null under a goal, which has its own. */
+  categoryId: IdSchema.nullable(),
 });
 
 export const ScheduledTaskResponseSchema = z.object({

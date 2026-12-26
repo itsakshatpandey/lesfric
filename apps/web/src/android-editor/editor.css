@@ -1,0 +1,25 @@
+html,
+body {
+  margin: 0;
+  background: transparent;
+}
+body {
+  padding: 8px 0 120px;
+}
+.bn-container,
+.bn-editor,
+.bn-default-styles {
+  background: transparent !important;
+}
+body[data-theme='dark'] {
+  color-scheme: dark;
+}
+/* Room for the block handle without wasting a phone's width. */
+.bn-editor {
+  padding-inline: 30px 12px;
+}
+/* Inside a page: a little room below for the menus, not a screenful. */
+body[data-inline='true'] {
+  padding: 4px 0 24px;
+  min-height: 220px;
+}

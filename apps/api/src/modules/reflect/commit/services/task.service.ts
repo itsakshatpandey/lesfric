@@ -1,3 +1,4 @@
+import type { CategoryPort } from '../ports/category.port.js';
 import type {
   BulkReassignRequest,
   CreateTaskRequest,
@@ -56,6 +57,7 @@ export class TaskService {
     private readonly clock: Clock,
     private readonly timeTracking: TimeTrackingPort,
     private readonly schedule: ScheduleRepository,
+    private readonly categories: CategoryPort,
   ) {}
 
   async listForGoal(ctx: RequestContext, goalId: string, query: GoalTasksQuery) {
@@ -116,11 +118,13 @@ export class TaskService {
   async create(
     ctx: RequestContext,
     goalId: string | null,
-    input: CreateTaskRequest,
+    input: CreateTaskRequest & { categoryId?: string | null | undefined },
   ): Promise<TaskView> {
     const task = await this.uow.run(async (tx) => {
       const goal = goalId ? await this.loadGoal(ctx, goalId, tx) : null;
       const id = this.ids.next();
+      const categoryId = goalId ? null : (input.categoryId ?? null);
+      if (categoryId) await this.categories.assertUsable(ctx.userId, categoryId, tx);
       const deadline = input.kind === 'one_off' ? (input.deadline ?? null) : null;
       await this.deadlines.assertOwnWithin(
         ctx.userId,
@@ -133,6 +137,7 @@ export class TaskService {
           id,
           userId: ctx.userId,
           goalId,
+          categoryId,
           name: input.name,
           description: input.description ?? null,
           kind: input.kind,
@@ -197,6 +202,11 @@ export class TaskService {
       }
 
       if (moved) await this.tasks.reassign(ctx.userId, [id], goalId, tx);
+      // Ignored under a goal, which brings its own.
+      if (input.categoryId !== undefined && !goalId && input.categoryId !== task.categoryId) {
+        if (input.categoryId) await this.categories.assertUsable(ctx.userId, input.categoryId, tx);
+        patch.categoryId = input.categoryId;
+      }
 
       if (input.name !== undefined) patch.name = input.name;
       if (input.description !== undefined) patch.description = input.description;
@@ -287,7 +297,7 @@ export class TaskService {
       const goal = task.goalId ? await this.loadGoal(ctx, task.goalId, tx) : null;
       await this.timeTracking.detachTasks(
         ctx.userId,
-        [{ id, name: task.name, categoryId: goal?.categoryId ?? null }],
+        [{ id, name: task.name, categoryId: goal ? goal.categoryId : (task.categoryId ?? null) }],
         tx,
       );
       await this.completions.deleteByTaskIds(ctx.userId, [id], tx);
@@ -315,7 +325,7 @@ export class TaskService {
           priority: ((await this.goals.maxPriority(ctx.userId, task.goalId, tx)) ?? -1) + 1,
           isRoot: parent === null,
           isFocused: false,
-          categoryId: parent?.categoryId ?? null,
+          categoryId: parent ? parent.categoryId : (task.categoryId ?? null),
           deadline: task.deadline,
           status: 'active',
           statusChangedAt: now,

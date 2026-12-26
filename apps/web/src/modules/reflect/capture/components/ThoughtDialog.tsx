@@ -8,6 +8,7 @@ import type { Moment, Thought } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useDeleteThought, useSaveThought } from '../hooks/queries';
 import { EventsField, MomentField } from './LinkFields';
+import { ThoughtView } from './Views';
 import { useWhen, WhenFields } from './When';
 import s from './feelings.module.css';
 
@@ -25,7 +26,24 @@ interface Props {
   onClose: () => void;
 }
 
-export function ThoughtDialog({
+/** Writes a thought, or shows one that was written. Edit turns the view into the form. */
+export function ThoughtDialog(props: Props) {
+  const [editing, setEditing] = useState(!props.thought);
+  if (props.thought && !editing) {
+    return (
+      <ThoughtView
+        thought={props.thought}
+        onClose={props.onClose}
+        onEdit={() => {
+          setEditing(true);
+        }}
+      />
+    );
+  }
+  return <ThoughtForm {...props} />;
+}
+
+function ThoughtForm({
   thought,
   personIds: initialPeople = [],
   eventIds: initialEvents = [],

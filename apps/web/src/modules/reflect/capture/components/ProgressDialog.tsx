@@ -11,6 +11,7 @@ import { TextArea } from '../../../../shared/ui/Field';
 import type { Progress } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useDeleteProgress, useGoalOptions, useSaveProgress } from '../hooks/queries';
+import { ProgressView } from './Views';
 import f from './forms.module.css';
 import s from './feelings.module.css';
 
@@ -22,7 +23,24 @@ interface Props {
   onClose: () => void;
 }
 
-export function ProgressDialog({ note, date: initialDate, onClose }: Props) {
+/** Adds a progress note, or shows one. Edit turns the view into the form. */
+export function ProgressDialog(props: Props) {
+  const [editing, setEditing] = useState(!props.note);
+  if (props.note && !editing) {
+    return (
+      <ProgressView
+        note={props.note}
+        onClose={props.onClose}
+        onEdit={() => {
+          setEditing(true);
+        }}
+      />
+    );
+  }
+  return <ProgressForm {...props} />;
+}
+
+function ProgressForm({ note, date: initialDate, onClose }: Props) {
   const { timezone } = useCaptureDeps();
   const goals = useGoalOptions();
   const save = useSaveProgress();

@@ -1,0 +1,114 @@
+import { Schema, type Connection, type Model } from 'mongoose';
+import { idField } from '../../../shared/db/schema-helpers.js';
+import type { Decision, Device, Event, Rule, Settings } from '../domain/types.js';
+
+/** Raw activity is only needed until it has been reviewed. */
+const KEEP_EVENTS_SECONDS = 30 * 24 * 60 * 60;
+
+export type EventDoc = Omit<Event, 'ts'> & {
+  _id: string;
+  userId: string;
+  deviceId: string;
+  at: Date;
+};
+export type DeviceDoc = Omit<Device, 'id'> & { _id: string; deviceId: string };
+export type RuleDoc = Omit<Rule, 'id'> & { _id: string; userId: string };
+export type DecisionDoc = Omit<Decision, 'id'> & { _id: string };
+export type SettingsDoc = Settings & { _id: string; seeded: boolean };
+
+export interface CollectModels {
+  events: Model<EventDoc>;
+  devices: Model<DeviceDoc>;
+  rules: Model<RuleDoc>;
+  decisions: Model<DecisionDoc>;
+  settings: Model<SettingsDoc>;
+}
+
+const options = { versionKey: false, strict: 'throw' } as const;
+
+export function createCollectModels(conn: Connection): CollectModels {
+  const event = new Schema<EventDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      deviceId: { type: String, required: true },
+      at: { type: Date, required: true },
+      t: { type: String, required: true },
+      app: String,
+      name: String,
+      site: String,
+      screen: String,
+      detail: String,
+      full: Boolean,
+      playing: Boolean,
+      since: Number,
+    },
+    options,
+  );
+  event.index({ userId: 1, at: 1 });
+  event.index({ at: 1 }, { expireAfterSeconds: KEEP_EVENTS_SECONDS });
+
+  const device = new Schema<DeviceDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      deviceId: { type: String, required: true },
+      name: { type: String, required: true },
+      platform: { type: String, required: true },
+      upTo: { type: Number, required: true },
+    },
+    options,
+  );
+  device.index({ userId: 1, deviceId: 1 }, { unique: true });
+
+  const rule = new Schema<RuleDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      match: {
+        by: { type: String, required: true },
+        value: { type: String, required: true },
+      },
+      kind: { type: String, required: true },
+      label: { type: String, default: null },
+      categoryId: { type: String, default: null },
+      taskId: { type: String, default: null },
+      minMinutes: { type: Number, default: null },
+      shortCategoryId: { type: String, default: null },
+    },
+    options,
+  );
+  rule.index({ userId: 1, 'match.by': 1, 'match.value': 1 }, { unique: true });
+
+  const decision = new Schema<DecisionDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      start: { type: Date, required: true },
+      end: { type: Date, required: true },
+      status: { type: String, enum: ['approved', 'discarded', 'interaction'], required: true },
+      entryIds: { type: [String], default: [] },
+    },
+    options,
+  );
+  decision.index({ userId: 1, start: 1 });
+
+  const settings = new Schema<SettingsDoc>(
+    {
+      _id: idField,
+      confirmMinutes: { type: Number, required: true },
+      returnMinutes: { type: Number, required: true },
+      idleMinutes: { type: Number, required: true },
+      seeded: { type: Boolean, default: false },
+    },
+    options,
+  );
+
+  return {
+    events: conn.model<EventDoc>('CollectEvent', event, 'collect_events'),
+    devices: conn.model<DeviceDoc>('CollectDevice', device, 'collect_devices'),
+    rules: conn.model<RuleDoc>('CollectRule', rule, 'collect_rules'),
+    decisions: conn.model<DecisionDoc>('CollectDecision', decision, 'collect_decisions'),
+    settings: conn.model<SettingsDoc>('CollectSettings', settings, 'collect_settings'),
+  };
+}

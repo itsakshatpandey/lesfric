@@ -1,3 +1,5 @@
+import type { CreateEntryRequest } from '@lesfric/contracts';
+import type { EntryService } from './entry.service.js';
 import type { Tx } from '../../../../shared/db/unit-of-work.js';
 import { ValidationError } from '../../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
@@ -17,7 +19,16 @@ export class ChroniclePublicApi implements ChronicleApi {
     private readonly commit: CommitApi,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly entryService: EntryService,
   ) {}
+
+  async importEntry(ctx: RequestContext, input: CreateEntryRequest, externalId: string) {
+    return (await this.entryService.create(ctx, input, externalId)).id;
+  }
+
+  async setFocus(ctx: RequestContext, entryId: string, focus: number) {
+    await this.entryService.patch(ctx, entryId, { focus });
+  }
 
   async listEntries(
     ctx: RequestContext,
@@ -51,6 +62,7 @@ export class ChroniclePublicApi implements ChronicleApi {
         userId: ctx.userId,
         ...input,
         description: null,
+        focus: null,
         taskId: null,
         categoryId: null,
         personIds: [],
@@ -95,7 +107,8 @@ export class ChroniclePublicApi implements ChronicleApi {
         initiatedBy: e.initiatedBy,
         topic: e.topic,
         reason: e.reason,
-        categoryId: task?.goalId ? task.categoryId : e.categoryId,
+        categoryId: task?.goalId || task?.categoryId ? task.categoryId : e.categoryId,
+        focus: e.focus,
       };
     });
   }

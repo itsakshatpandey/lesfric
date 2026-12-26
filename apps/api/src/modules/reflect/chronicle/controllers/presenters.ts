@@ -8,6 +8,7 @@ export function toCategoryResponse(category: Category): CategoryResponse {
     name: category.name,
     color: category.color,
     archived: category.archivedAt !== null,
+    autoJournal: category.autoJournal,
     createdAt: category.createdAt.toISOString(),
     updatedAt: category.updatedAt.toISOString(),
   };
@@ -18,6 +19,7 @@ export function toEntryResponse(view: EntryView): EntryResponse {
     id: view.id,
     title: view.title,
     description: view.description,
+    focus: view.focus,
     personIds: view.personIds,
     medium: view.medium,
     initiatedBy: view.initiatedBy,
@@ -30,6 +32,7 @@ export function toEntryResponse(view: EntryView): EntryResponse {
       name: view.task.name,
       goalId: view.task.goalId,
       goalName: view.task.goalName,
+      categoryId: view.task.categoryId,
       status: view.task.status,
     },
     categoryId: view.categoryId,

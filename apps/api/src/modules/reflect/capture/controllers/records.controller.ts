@@ -34,11 +34,12 @@ const eventResponse = (e: CaptureEvent): EventResponse => ({
   ...stamps(e),
 });
 
-const journalResponse = (j: Journal): JournalResponse => ({
+const journalResponse = (j: Journal, body: string): JournalResponse => ({
   id: j.id,
   categoryId: j.categoryId,
   date: j.date,
   text: j.text,
+  body,
   ...stamps(j),
 });
 
@@ -83,12 +84,17 @@ export function createRecordsRouter(service: RecordsService): Router {
 
   router.get('/journals', async (req, res) => {
     const query = parseQuery(JournalListQuerySchema, req);
-    res.json((await service.listJournals(requireCtx(req), query)).map(journalResponse));
+    const ctx = requireCtx(req);
+    const pages = await service.listJournals(ctx, query);
+    const bodies = await service.readJournals(ctx, pages);
+    res.json(pages.map((page, i) => journalResponse(page, bodies[i] ?? page.text)));
   });
   router.put('/journals/:categoryId/:date', async (req, res) => {
     const { categoryId, date } = parseParams(JournalParamsSchema, req);
     const { text } = parseBody(WriteDayTextRequestSchema, req);
-    res.json(journalResponse(await service.putJournal(requireCtx(req), categoryId, date, text)));
+    const ctx = requireCtx(req);
+    const page = await service.putJournal(ctx, categoryId, date, text);
+    res.json(journalResponse(page, (await service.readJournals(ctx, [page]))[0] ?? page.text));
   });
   router.delete('/journals/:categoryId/:date', async (req, res) => {
     const { categoryId, date } = parseParams(JournalParamsSchema, req);

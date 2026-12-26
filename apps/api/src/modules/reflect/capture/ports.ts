@@ -19,6 +19,16 @@ export interface GoalsPort {
   assertExist(userId: string, goalIds: readonly string[]): Promise<void>;
 }
 
+/** What Capture needs to know about time entries, to fill them into journal pages. Implemented by Chronicle. */
+export interface EntriesPort {
+  find(
+    ctx: RequestContext,
+    ids: string[],
+  ): Promise<
+    { id: string; label: string; description: string | null; start: Date; end: Date | null }[]
+  >;
+}
+
 /** What Capture needs to know about categories. Implemented by Chronicle. */
 export interface CategoriesPort {
   /** Throws `NotFoundError` unless the category is one of the user's. */

@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router';
 import { addDays, shortDate } from '../../../../shared/lib/dates';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import * as chronicle from '../../chronicle';
 import { hoursText } from '../domain/format';
 import { signed } from '../domain/insights';
 import { useInsightsDeps } from '../hooks/insights-context';
@@ -131,6 +132,7 @@ function Letter({ date, today }: { date: string; today: string }) {
         </div>
       </header>
       {body}
+      <chronicle.FocusPanel from={monday} to={sunday} />
     </div>
   );
 }

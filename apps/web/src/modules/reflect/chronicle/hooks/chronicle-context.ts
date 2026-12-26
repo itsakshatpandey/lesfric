@@ -20,6 +20,14 @@ export interface PeopleSlots {
     value: Omit<InteractionValue, 'personIds'>;
     onChange: (value: Omit<InteractionValue, 'personIds'>) => void;
   }>;
+  /** The same, for showing: who it was with, the medium, who reached out, topic and reason. */
+  View: ComponentType<{
+    personIds: string[];
+    medium: InteractionValue['medium'];
+    initiatedBy: string[];
+    topic: string | null;
+    reason: string | null;
+  }>;
   /** Extra action on the tracker: record an interaction on the shown day. */
   TrackerAction: ComponentType<{ date: string }>;
 }
@@ -29,6 +37,12 @@ export interface ChronicleDeps {
   /** The user's timezone, which decides where one day ends and the next begins. */
   timezone: string;
   people: PeopleSlots;
+  /** Makes a new goal, for a task picker to put its task in. Goals belong to Commit. */
+  NewGoal?: ComponentType<{
+    initialName: string;
+    onSaved: (goalId: string) => void;
+    onClose: () => void;
+  }>;
   /** An extra button on the timer bar. Capture puts "add an event" here. */
   TimerAction: ComponentType;
 }

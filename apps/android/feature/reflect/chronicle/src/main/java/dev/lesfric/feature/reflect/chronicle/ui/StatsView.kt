@@ -47,6 +47,7 @@ import dev.lesfric.core.ui.card
 import dev.lesfric.feature.reflect.chronicle.data.Category
 import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.chronicle.data.Entry
+import dev.lesfric.feature.reflect.chronicle.domain.focusOf
 import dev.lesfric.feature.reflect.chronicle.domain.Bucket
 import dev.lesfric.feature.reflect.chronicle.domain.DateRange
 import dev.lesfric.feature.reflect.chronicle.domain.Group
@@ -77,7 +78,9 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
     val categories = load(repo, "categories") { repo.categories() }.data.orEmpty()
     val current = load(repo, range) { repo.entries(range.from, range.to) }
     val previous = load(repo, before) { repo.entries(before.from, before.to) }
-    fun keep(list: List<Entry>?) = list.orEmpty().filter { categoryId == null || it.categoryId == categoryId }
+    fun keep(list: List<Entry>?) = list.orEmpty().filter {
+        categoryId == null || (if (categoryId == NO_CATEGORY) it.categoryId == null else it.categoryId == categoryId)
+    }
     val entries = keep(current.data)
     val sum = totals(entries, range, zone, now)
     val past = totals(keep(previous.data), before, zone, now)
@@ -111,6 +114,13 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
                     Figure(label, value, change.first, change.second, hero = row == 0 && i == 0, Modifier.weight(1f))
                 }
             }
+        }
+
+        focusOf(entries, range.dates, zone, now)?.let { focus ->
+            Text(
+                "${focus.percent}% focus · ${duration(focus.distracted)} distracted, measured on ${duration(focus.measured)}",
+                style = Type.body,
+            )
         }
 
         if (sum.entries == 0) {

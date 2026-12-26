@@ -6,6 +6,7 @@ export type EntryPatch = Partial<
     TimeEntry,
     | 'title'
     | 'description'
+    | 'focus'
     | 'start'
     | 'end'
     | 'taskId'
@@ -23,6 +24,13 @@ export interface EntryRepository {
   msPerTask(userId: string, now: Date): Promise<Map<string, number>>;
   findById(userId: string, id: string, tx?: Tx): Promise<TimeEntry | null>;
   findByIds(userId: string, ids: string[], tx?: Tx): Promise<TimeEntry[]>;
+  /** The entry that came from this record of another system, if it has been imported. */
+  findByExternal(
+    userId: string,
+    source: TimeEntry['source'],
+    externalId: string,
+    tx?: Tx,
+  ): Promise<TimeEntry | null>;
   findRunning(userId: string, tx?: Tx): Promise<TimeEntry | null>;
   /** Entries that cover any part of [from, to), the running one included. Newest first. */
   listOverlapping(userId: string, from: Date, to: Date | null, tx?: Tx): Promise<TimeEntry[]>;

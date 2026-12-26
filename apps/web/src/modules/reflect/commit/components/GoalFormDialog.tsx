@@ -8,17 +8,21 @@ import { useCategories, useCreateGoal, useGoal, useUpdateGoal } from '../hooks/q
 import { WriteError } from './DeadlineConflict';
 import s from './forms.module.css';
 
-type Props = { onClose: () => void } & (
-  { goal: Goal; parent?: never } | { goal?: never; parent: Pick<Goal, 'id' | 'name'> | null }
-);
+type Props = {
+  onClose: () => void;
+  /** For a new goal: told which one was made, once it is saved. */
+  onSaved?: (goal: Goal) => void;
+  /** For a new goal: a name to start with. */
+  initialName?: string;
+} & ({ goal: Goal; parent?: never } | { goal?: never; parent: Pick<Goal, 'id' | 'name'> | null });
 
 const statuses: GoalStatus[] = ['active', 'paused', 'achieved', 'abandoned'];
 
 /** Creates a goal (top-level, or under `parent`) or edits `goal`. */
-export function GoalFormDialog({ goal, parent, onClose }: Props) {
+export function GoalFormDialog({ goal, parent, onClose, onSaved, initialName }: Props) {
   const create = useCreateGoal();
   const update = useUpdateGoal();
-  const [name, setName] = useState(goal?.name ?? '');
+  const [name, setName] = useState(goal?.name ?? initialName ?? '');
   const [description, setDescription] = useState(goal?.description ?? '');
   const [deadline, setDeadline] = useState(goal?.deadline ?? '');
   const [status, setStatus] = useState<GoalStatus>(goal?.status ?? 'active');
@@ -60,7 +64,12 @@ export function GoalFormDialog({ goal, parent, onClose }: Props) {
           ...(parent && { parentGoalId: parent.id }),
           ...(categoryId && !inheritedId && { categoryId }),
         },
-        { onSuccess: onClose },
+        {
+          onSuccess: (made) => {
+            onSaved?.(made);
+            onClose();
+          },
+        },
       );
     }
   }

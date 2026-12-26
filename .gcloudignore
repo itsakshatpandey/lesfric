@@ -1,0 +1,10 @@
+.git/
+.gitignore
+.gcloudignore
+node_modules/
+dist/
+.env
+.env.*
+/apps/api/data/
+/apps/android/
+/planning/

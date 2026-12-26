@@ -202,7 +202,10 @@ export const JournalResponseSchema = z.object({
   id: IdSchema,
   categoryId: IdSchema,
   date: DateStringSchema,
+  /** What was written, with a `{{entry:id}}` line wherever a time entry belongs. */
   text: z.string(),
+  /** The page as it reads: each of those lines filled in with the entry's details now. */
+  body: z.string(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });

@@ -1,5 +1,6 @@
 import { History, Scissors, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
+import { Photos } from '../../album';
 import { ApiError } from '../../../../shared/http/client';
 import { zonedInstant, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
@@ -20,6 +21,7 @@ import {
   useUpdateEntry,
 } from '../hooks/queries';
 import { CategorySelect } from './CategorySelect';
+import { EntryView } from './EntryView';
 import { SplitDialog } from './SplitDialog';
 import { TaskPicker, takesCategory, type TaskChoice } from './TaskPicker';
 import s from './entry-form.module.css';
@@ -47,12 +49,32 @@ function choiceFor(entry: Entry | undefined): TaskChoice {
         name: entry.task.name,
         goalId: entry.task.goalId,
         goalName: entry.task.goalName,
+        categoryId: entry.task.categoryId,
       }
     : { kind: 'none' };
 }
 
-/** One form for everything that writes a time entry: logging, editing, starting and stopping. */
+/**
+ * Everything that writes a time entry: logging, editing, starting and stopping. An existing
+ * entry opens read-only, with everything about it, and Edit turns the view into the form.
+ */
 export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose: () => void }) {
+  const [editing, setEditing] = useState(mode.kind !== 'edit');
+  if (mode.kind === 'edit' && !editing) {
+    return (
+      <EntryView
+        entry={mode.entry}
+        onClose={onClose}
+        onEdit={() => {
+          setEditing(true);
+        }}
+      />
+    );
+  }
+  return <EntryForm mode={mode} onClose={onClose} />;
+}
+
+function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => void }) {
   const { timezone, people } = useChronicleDeps();
   const create = useCreateEntry();
   const update = useUpdateEntry();
@@ -79,6 +101,8 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
 
   const [title, setTitle] = useState(source?.title ?? '');
   const [description, setDescription] = useState(source?.description ?? '');
+  // A continued or copied entry is new work: its focus hasn't been measured.
+  const [focus, setFocus] = useState(entry?.focus == null ? '' : String(entry.focus));
   const [task, setTask] = useState<TaskChoice>(() => choiceFor(source));
   const [categoryId, setCategoryId] = useState(
     source?.task?.goalId ? '' : (source?.categoryId ?? ''),
@@ -166,6 +190,7 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
     return {
       title: title.trim() || null,
       description: description.trim() || null,
+      focus: focus.trim() === '' ? null : Number(focus),
       personIds,
       ...details,
       initiatedBy: details.initiatedBy.filter((id) => id === 'me' || personIds.includes(id)),
@@ -342,6 +367,17 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
           </button>
         )}
         <people.Picker value={personIds} onChange={setPersonIds} />
+        <TextField
+          label="Focus % (optional)"
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          value={focus}
+          onChange={(e) => {
+            setFocus(e.target.value);
+          }}
+        />
         <TextArea
           label={personIds.length > 0 ? 'Interaction summary (optional)' : 'Notes (optional)'}
           maxLength={5000}
@@ -350,6 +386,9 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
             setDescription(e.target.value);
           }}
         />
+        {entry && entry.personIds.length > 0 && (
+          <Photos kind="interaction" targetId={entry.id} plain />
+        )}
         {personIds.length > 0 && (
           <people.Details personIds={personIds} value={details} onChange={setDetails} />
         )}

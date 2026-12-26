@@ -3,6 +3,7 @@ export type TimeRange = 'week' | 'month' | 'year';
 export interface TimePoint {
   label: string;
   minutes: number;
+  focus?: number | null;
 }
 
 export interface TimeSlice {
@@ -15,6 +16,9 @@ export interface GoalTimeStats {
   totalMinutes: number;
   series: TimePoint[];
   breakdown: TimeSlice[];
+  /** Over the time whose focus was measured. */
+  focus?: number | null;
+  distractedMinutes?: number;
 }
 
 /** Where the time charts get their data. Chronicle provides the implementation. */

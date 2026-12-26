@@ -1,3 +1,4 @@
+import { entryToken } from './domain/journal-render.js';
 import { LookBackService } from './services/look-back.service.js';
 import { createLookBackRouter } from './controllers/look-back.controller.js';
 import { Router } from 'express';
@@ -10,7 +11,13 @@ import type { CaptureApi } from './capture.api.js';
 import { createCaptureRouter } from './controllers/capture.controller.js';
 import { createRecordsRouter } from './controllers/records.controller.js';
 import { createCaptureModels } from './models/capture.models.js';
-import type { CategoriesPort, GoalsPort, InteractionsPort, PeoplePort } from './ports.js';
+import type {
+  CategoriesPort,
+  EntriesPort,
+  GoalsPort,
+  InteractionsPort,
+  PeoplePort,
+} from './ports.js';
 import type {
   FeelingRepository,
   FeelingTypeRepository,
@@ -37,7 +44,13 @@ import { CaptureService } from './services/capture.service.js';
 import { RecordsService } from './services/records.service.js';
 
 export type { CaptureApi, FeelingInfo } from './capture.api.js';
-export type { CategoriesPort, GoalsPort, InteractionsPort, PeoplePort } from './ports.js';
+export type {
+  CategoriesPort,
+  EntriesPort,
+  GoalsPort,
+  InteractionsPort,
+  PeoplePort,
+} from './ports.js';
 
 /**
  * Capture's persistence, plus what it does for Commit and Chronicle when a goal or a category
@@ -58,10 +71,22 @@ export interface CaptureStore {
     categoryUsage: {
       assertUnused(userId: string, categoryId: string, tx: Tx): Promise<void>;
     };
+    journal: {
+      append(
+        userId: string,
+        categoryId: string,
+        date: string,
+        entryId: string,
+        tx: Tx,
+      ): Promise<void>;
+    };
   };
 }
 
-export async function createCaptureStore(conn: Connection): Promise<CaptureStore> {
+export async function createCaptureStore(
+  conn: Connection,
+  ids: IdGenerator,
+): Promise<CaptureStore> {
   const models = createCaptureModels(conn);
   // Also creates the collections, which has to happen before the first transaction uses them.
   await Promise.all([
@@ -84,6 +109,15 @@ export async function createCaptureStore(conn: Connection): Promise<CaptureStore
     plans: new MongoPlanRepository(models.plans),
     progress,
     ports: {
+      journal: {
+        async append(userId, categoryId, date, entryId, tx) {
+          await journals.append(
+            { id: ids.next(), userId, categoryId, date },
+            entryToken(entryId),
+            tx,
+          );
+        },
+      },
       goalLinks: {
         detachGoals: (userId, goalIds, tx) => progress.detachGoals(userId, goalIds, tx),
       },
@@ -107,6 +141,7 @@ export interface CaptureDeps {
   interactions: InteractionsPort;
   goals: GoalsPort;
   categories: CategoriesPort;
+  entries: EntriesPort;
   uow: UnitOfWork;
   ids: IdGenerator;
   clock: Clock;
@@ -118,6 +153,7 @@ export function createCaptureModule({
   interactions,
   goals,
   categories,
+  entries,
   uow,
   ids,
   clock,
@@ -140,6 +176,7 @@ export function createCaptureModule({
         thoughts,
         categories,
         goals,
+        entries,
         uow,
         ids,
         clock,

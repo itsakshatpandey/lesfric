@@ -19,6 +19,7 @@ export function createTaskModel(conn: Connection): TaskModel {
       _id: idField,
       userId: { type: String, required: true },
       goalId: { type: String, default: null },
+      categoryId: { type: String, default: null },
       name: { type: String, required: true },
       description: { type: String, default: null },
       kind: { type: String, enum: ['one_off', 'recurring'], required: true },

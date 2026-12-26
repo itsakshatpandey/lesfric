@@ -149,6 +149,27 @@ export class MongoJournalRepository implements JournalRepository {
     return toJournal(doc);
   }
 
+  async append(
+    page: Pick<Journal, 'id' | 'userId' | 'categoryId' | 'date'>,
+    paragraph: string,
+    tx: Tx,
+  ): Promise<void> {
+    const { id, userId, categoryId, date } = page;
+    const session = sessionOf(tx) ?? null;
+    const current = await this.model
+      .findOne({ userId, categoryId, date })
+      .session(session)
+      .lean<JournalDoc>();
+    const text = current?.text.trim() ? `${current.text.trimEnd()}\n\n${paragraph}` : paragraph;
+    await this.model
+      .findOneAndUpdate(
+        { userId, categoryId, date },
+        { $set: { text }, $setOnInsert: { _id: id } },
+        { upsert: true },
+      )
+      .session(session);
+  }
+
   async delete(userId: string, categoryId: string, date: DateString): Promise<boolean> {
     return (await this.model.deleteOne({ userId, categoryId, date })).deletedCount === 1;
   }

@@ -14,6 +14,7 @@ export interface CategoryOption {
 export interface GoalOption {
   id: string;
   name: string;
+  parentGoalId?: string | null;
 }
 
 export interface CaptureDeps {
@@ -31,6 +32,9 @@ export interface CaptureDeps {
     value: string[];
     onChange: (ids: string[]) => void;
   }>;
+  /** Who or what a record is about, for showing rather than choosing. Both belong to Connect. */
+  PersonNames: ComponentType<{ ids: string[] }>;
+  InteractionNames: ComponentType<{ ids: string[] }>;
   /** Chooses which interactions it is about. Narrowed to those with `personIds`, if any. */
   InteractionPicker: ComponentType<{
     personIds: string[];

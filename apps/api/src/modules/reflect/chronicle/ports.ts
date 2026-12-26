@@ -6,6 +6,12 @@ export interface CategoryUsagePort {
   assertUnused(userId: string, categoryId: string, tx: Tx): Promise<void>;
 }
 
+/** Where finished time entries are written down. Implemented by Capture's journal. */
+export interface JournalPort {
+  /** Puts the time entry on the category's page for that day, creating the page if there is none. */
+  append(userId: string, categoryId: string, date: string, entryId: string, tx: Tx): Promise<void>;
+}
+
 /** The ways of interacting a user has added. Implemented by Connect. */
 export interface MediumPort {
   /** Throws `NotFoundError` for an id that isn't one of the user's mediums. */

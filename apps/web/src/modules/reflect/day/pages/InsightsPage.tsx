@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { addDays } from '../../../../shared/lib/dates';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import * as chronicle from '../../chronicle';
 import { hoursText } from '../domain/format';
 import {
   avoidedTasks,
@@ -337,6 +338,7 @@ export function InsightsPage() {
           )}
         </Panel>
       </div>
+      <chronicle.FocusPanel from={addDays(today, -29)} to={today} />
     </div>
   );
 }

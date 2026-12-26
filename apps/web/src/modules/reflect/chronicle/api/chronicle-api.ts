@@ -15,7 +15,7 @@ import type {
 export type Category = CategoryResponse;
 export type CategoryColor = Category['color'];
 export type Entry = EntryResponse;
-export type TaskOption = Pick<TaskResponse, 'id' | 'name' | 'goalId' | 'goalName'>;
+export type TaskOption = Pick<TaskResponse, 'id' | 'name' | 'goalId' | 'goalName' | 'categoryId'>;
 export type GoalOption = Pick<GoalResponse, 'id' | 'name' | 'parentGoalId' | 'categoryId'>;
 export type {
   CreateCategoryRequest,

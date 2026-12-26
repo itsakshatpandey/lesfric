@@ -10,8 +10,6 @@ import type {
 import { mediums } from '../domain/format';
 import { useConnectDeps } from './connect-context';
 
-const SYNC_MS = 30_000;
-
 export function useCustomMediums() {
   const { api } = useConnectDeps();
   return useQuery({ queryKey: ['connect', 'mediums'], queryFn: () => api.listMediums() });
@@ -64,7 +62,6 @@ export function useInteractions(from: string, to: string) {
     queryKey: ['connect', 'interactions', from, to],
     queryFn: () => api.listInteractions(from, to),
     placeholderData: keepPreviousData,
-    refetchInterval: SYNC_MS,
   });
 }
 
@@ -73,7 +70,6 @@ export function useInteractionsWith(personId: string) {
   return useQuery({
     queryKey: ['connect', 'interactions-with', personId],
     queryFn: () => api.listInteractionsWith(personId),
-    refetchInterval: SYNC_MS,
   });
 }
 

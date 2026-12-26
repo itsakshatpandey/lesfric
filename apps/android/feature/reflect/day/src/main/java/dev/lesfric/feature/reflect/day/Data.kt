@@ -27,6 +27,7 @@ internal data class EntryTask(val id: String, val name: String, val goalId: Stri
 
 @Serializable
 internal data class Entry(
+    val focus: Int? = null,
     val id: String,
     val title: String? = null,
     val start: String,
@@ -56,7 +57,7 @@ internal data class Thought(val id: String, val text: String, val at: String, va
 internal data class Event(val id: String, val description: String, val at: String)
 
 @Serializable
-internal data class Journal(val id: String, val categoryId: String, val date: String, val text: String)
+internal data class Journal(val id: String, val categoryId: String, val date: String, val text: String, val body: String = text)
 
 @Serializable
 internal data class Plan(val id: String, val date: String, val text: String)

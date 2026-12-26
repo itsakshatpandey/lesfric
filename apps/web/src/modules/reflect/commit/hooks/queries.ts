@@ -91,9 +91,20 @@ export function useTimeStats(goalId: string, range: TimeRange) {
     queryFn: () => timeStats.load(goalId, range),
     enabled: timeStats.available,
     placeholderData: keepPreviousData,
-    refetchInterval: 60_000,
   });
   return { available: timeStats.available, data: query.data };
+}
+
+/** The last 7 days of time for each goal, sub-goals included, today last. */
+export function useWeekTimes(goalIds: string[]) {
+  const { timeStats } = useCommitDeps();
+  return useQueries({
+    queries: goalIds.map((id) => ({
+      queryKey: ['commit', 'time-stats', id, 'week'],
+      queryFn: () => timeStats.load(id, 'week'),
+      enabled: timeStats.available,
+    })),
+  });
 }
 
 export function useCategories() {
@@ -215,7 +226,6 @@ export function useTaskTotals() {
   return useQuery({
     queryKey: ['commit', 'task-totals'],
     queryFn: () => timeStats.taskTotals(),
-    refetchInterval: 60_000,
   });
 }
 

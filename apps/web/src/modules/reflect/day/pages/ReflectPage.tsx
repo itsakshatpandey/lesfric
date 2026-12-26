@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { addDays, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
+import { Photos } from '../../album';
 import * as capture from '../../capture';
 import * as chronicle from '../../chronicle';
 import * as commit from '../../commit';
@@ -181,6 +182,7 @@ export function ReflectPage({ timezone }: { timezone: string }) {
       <aside className={s.side}>
         <MonthPicker key={date.slice(0, 7)} date={date} today={today} />
         {!future && <chronicle.DayTime date={date} />}
+        {!future && <chronicle.FocusPanel from={date} to={date} />}
         {date === today && <DidItComeTrue />}
         {!future && <OnThisDay date={date} />}
         <nav className={s.more} aria-label="Look back">
@@ -211,6 +213,9 @@ export function ReflectPage({ timezone }: { timezone: string }) {
                 <capture.DayJournal date={date} />
                 <capture.DayMoment date={date} moment="day" />
                 <capture.DayEvents date={date} />
+                <div className={s.wide}>
+                  <Photos kind="day" targetId={date} />
+                </div>
               </Chapter>
               <Chapter index={2} sky="night" title="End of day" about="What you’re left with">
                 <capture.DayMoment date={date} moment="end" />

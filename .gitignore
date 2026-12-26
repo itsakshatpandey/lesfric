@@ -35,3 +35,7 @@ backups/
 !.vscode/extensions.json
 .idea/
 .DS_Store
+
+# Built by `pnpm --filter ./apps/web build:android-editor`
+apps/android/feature/record/src/main/assets/editor.js
+apps/android/feature/record/src/main/assets/editor.css

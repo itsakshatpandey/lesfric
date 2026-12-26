@@ -34,6 +34,12 @@ export interface JournalRepository {
   list(userId: string, filter: { categoryId?: string; range?: DateRange }): Promise<Journal[]>;
   /** Writes the page for that category and day, creating it with `id` if there is none. */
   put(page: Pick<Journal, 'id' | 'userId' | 'categoryId' | 'date' | 'text'>): Promise<Journal>;
+  /** Adds a paragraph after what the page already says, creating the page if there is none. */
+  append(
+    page: Pick<Journal, 'id' | 'userId' | 'categoryId' | 'date'>,
+    paragraph: string,
+    tx: Tx,
+  ): Promise<void>;
   delete(userId: string, categoryId: string, date: DateString): Promise<boolean>;
   existsInCategory(userId: string, categoryId: string, tx: Tx): Promise<boolean>;
 }

@@ -1,6 +1,7 @@
 package dev.lesfric.feature.reflect.commit.ui
 
 import dev.lesfric.core.ui.Choice
+import dev.lesfric.core.ui.SearchChoice
 import dev.lesfric.core.ui.DateField
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,7 +105,7 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
                 Text("Category: ${categories.firstOrNull { it.id == inherited }?.name ?: "…"}, from ${above?.name}", style = Type.bodySmall)
             } else {
                 val usable = categories.filter { !it.archived || it.id == categoryId }
-                Choice("Category (shared with its sub-goals)", listOf("" to "No category") + usable.map { it.id to it.name }, categoryId) { categoryId = it }
+                SearchChoice("Category (shared with its sub-goals)", listOf("" to "No category") + usable.map { it.id to it.name }, categoryId) { categoryId = it }
             }
         }
         Choice(

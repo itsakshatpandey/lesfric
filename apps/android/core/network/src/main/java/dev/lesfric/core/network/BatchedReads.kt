@@ -38,7 +38,8 @@ internal object BatchedReads : Interceptor {
         val request = chain.request()
         val url = request.url.toString()
         val at = url.indexOf(MARK)
-        if (request.method != "GET" || at < 0) return chain.proceed(request)
+        // Pictures are bytes, which the JSON batch can't carry.
+        if (request.method != "GET" || at < 0 || url.endsWith("/file")) return chain.proceed(request)
 
         val api = url.substring(0, at) + "/api/v1"
         val key = api + "\n" + request.header("Authorization")

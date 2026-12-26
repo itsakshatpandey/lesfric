@@ -22,11 +22,18 @@ const CategoryNameSchema = z.string().trim().min(1).max(60);
 export const CreateCategoryRequestSchema = z.strictObject({
   name: CategoryNameSchema,
   color: CategoryColorSchema,
+  /** Add each finished time entry to this category's journal page for its day. */
+  autoJournal: z.boolean().optional(),
 });
 export type CreateCategoryRequest = z.infer<typeof CreateCategoryRequestSchema>;
 
 export const PatchCategoryRequestSchema = z
-  .strictObject({ name: CategoryNameSchema, color: CategoryColorSchema, archived: z.boolean() })
+  .strictObject({
+    name: CategoryNameSchema,
+    color: CategoryColorSchema,
+    archived: z.boolean(),
+    autoJournal: z.boolean(),
+  })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { error: 'at least one field is required' });
 export type PatchCategoryRequest = z.infer<typeof PatchCategoryRequestSchema>;
@@ -36,6 +43,7 @@ export const CategoryResponseSchema = z.object({
   name: z.string(),
   color: CategoryColorSchema,
   archived: z.boolean(),
+  autoJournal: z.boolean(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -53,6 +61,8 @@ const text = {
     .transform((v) => v || null)
     .nullable(),
   description: z.string().max(5000).nullable(),
+  /** 0 to 100: the share of the entry not lost to distractions. `null` if it wasn't measured. */
+  focus: z.int().min(0).max(100).nullable(),
   /** An entry with people on it is also an interaction with them. */
   personIds: PersonIdsSchema,
   ...interactionDetails,
@@ -120,6 +130,7 @@ export const EntryResponseSchema = z.object({
   id: IdSchema,
   title: z.string().nullable(),
   description: z.string().nullable(),
+  focus: z.number().nullable(),
   personIds: z.array(IdSchema),
   medium: MediumSchema.nullable(),
   initiatedBy: z.array(z.string()),
@@ -134,6 +145,8 @@ export const EntryResponseSchema = z.object({
       name: z.string(),
       goalId: IdSchema.nullable(),
       goalName: z.string(),
+      /** The category the task brings, from its goal or its own. */
+      categoryId: IdSchema.nullable(),
       status: TaskStatusSchema,
     })
     .nullable(),
@@ -189,7 +202,13 @@ export type TaskTotalsResponse = z.infer<typeof TaskTotalsResponseSchema>;
 
 export const GoalStatsResponseSchema = z.object({
   totalMinutes: z.number(),
-  series: z.array(z.object({ label: z.string(), minutes: z.number() })),
+  series: z.array(
+    z.object({ label: z.string(), minutes: z.number(), focus: z.number().nullable() }),
+  ),
+  /** Over the time whose focus was measured. `null` if none was. */
+  focus: z.number().nullable(),
+  distractedMinutes: z.number(),
+  measuredMinutes: z.number(),
   breakdown: z.array(z.object({ id: IdSchema, name: z.string(), minutes: z.number() })),
 });
 export type GoalStatsResponse = z.infer<typeof GoalStatsResponseSchema>;

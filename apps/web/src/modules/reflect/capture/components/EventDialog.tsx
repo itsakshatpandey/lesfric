@@ -1,5 +1,9 @@
-import { Trash2 } from 'lucide-react';
+import { ExternalLink, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router';
+import { Photos } from '../../album';
+import { shortDate } from '../../../../shared/lib/dates';
+import { Heading, Prose, ViewDialog } from '../../../../shared/ui/Detail';
 import { todayIn, zonedInstant, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
@@ -16,11 +20,49 @@ interface Props {
   event?: CaptureEvent;
   onClose: () => void;
   onDeleted?: () => void;
+  /** Open the form straight away, for a button that says Edit. */
+  edit?: boolean;
   /** Where the time fields of a new event start out, when that isn't now. */
   preset?: { date: string; minutes: number } | undefined;
 }
 
-export function EventDialog({ event, onClose, onDeleted, preset }: Props) {
+/**
+ * Adds an event, or shows one. An existing event opens as a read-only view, with a link to its
+ * own page, where its thoughts, feelings and pictures are. Edit turns the view into the form.
+ */
+export function EventDialog(props: Props) {
+  const { event } = props;
+  const { timezone } = useCaptureDeps();
+  const [editing, setEditing] = useState(!event || props.edit === true);
+  if (event && !editing) {
+    const today = todayIn(timezone);
+    const day = zonedParts(new Date(event.at), timezone).date;
+    return (
+      <ViewDialog
+        title="Event"
+        onClose={props.onClose}
+        onEdit={() => {
+          setEditing(true);
+        }}
+        actions={
+          <Link to={`/capture/events/${event.id}`} onClick={props.onClose}>
+            <Button>
+              <ExternalLink size={15} />
+              Open page
+            </Button>
+          </Link>
+        }
+      >
+        <Heading title="Event" sub={day === today ? 'Today' : shortDate(day, today)} />
+        <Prose text={event.description} />
+        <Photos kind="event" targetId={event.id} plain />
+      </ViewDialog>
+    );
+  }
+  return <EventForm {...props} />;
+}
+
+function EventForm({ event, onClose, onDeleted, preset }: Props) {
   const { timezone } = useCaptureDeps();
   const save = useSaveEvent();
   const remove = useDeleteEvent();
@@ -79,6 +121,11 @@ export function EventDialog({ event, onClose, onDeleted, preset }: Props) {
           <p className={s.problem} role="alert">
             {problem}
           </p>
+        )}
+        {event ? (
+          <Photos kind="event" targetId={event.id} plain />
+        ) : (
+          <p>Save the event first to add pictures to it.</p>
         )}
         <ErrorNote error={save.error ?? remove.error} />
         {event && (

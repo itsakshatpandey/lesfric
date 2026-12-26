@@ -1,7 +1,9 @@
 import type { Tx } from '../../../../shared/db/unit-of-work.js';
 import type { Category, NewCategory } from '../domain/types.js';
 
-export type CategoryPatch = Partial<Pick<Category, 'name' | 'color' | 'archivedAt'>>;
+export type CategoryPatch = Partial<
+  Pick<Category, 'name' | 'color' | 'archivedAt' | 'autoJournal'>
+>;
 
 export interface CategoryRepository {
   list(userId: string): Promise<Category[]>;

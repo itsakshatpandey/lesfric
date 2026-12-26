@@ -13,6 +13,7 @@ function toCategory(doc: CategoryDoc): Category {
     name: doc.name,
     color: doc.color,
     archivedAt: doc.archivedAt,
+    autoJournal: doc.autoJournal ?? false,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

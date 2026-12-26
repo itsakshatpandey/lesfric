@@ -17,6 +17,7 @@ import type { Goal } from '../api/commit-api';
 import { CommitTabs } from '../components/CommitTabs';
 import { Stat } from '../components/Stat';
 import { FocusTasks } from '../components/TaskList';
+import { FocusWeek } from '../components/FocusWeek';
 import { focusTasks, hours, nestGoals, summariseAll, taskCounts } from '../domain/summary';
 import { useAllGoals, useTaskTotals, useTrees, useUpdateGoal } from '../hooks/queries';
 import s from './goals.module.css';
@@ -152,6 +153,13 @@ export function FocusPage() {
             </div>
           </div>
         </section>
+      )}
+      {focused.length > 0 && (
+        <FocusWeek
+          goals={focused}
+          top={new Set((nested.get(null) ?? []).map((g) => g.id))}
+          trees={trees}
+        />
       )}
       <ul className={s.list}>{(nested.get(null) ?? []).map(branch)}</ul>
     </div>

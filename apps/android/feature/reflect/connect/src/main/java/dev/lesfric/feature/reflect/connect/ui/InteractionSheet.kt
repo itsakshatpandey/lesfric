@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.DateField
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
@@ -28,6 +29,7 @@ import dev.lesfric.feature.reflect.connect.data.ConnectRepository
 import dev.lesfric.feature.reflect.connect.data.Interaction
 import dev.lesfric.feature.reflect.connect.domain.clock
 import dev.lesfric.feature.reflect.connect.domain.dateOf
+import dev.lesfric.feature.reflect.connect.domain.initiatedLabel
 import dev.lesfric.feature.reflect.connect.domain.instantAt
 import dev.lesfric.feature.reflect.connect.domain.mediumLabel
 import dev.lesfric.feature.reflect.connect.domain.minutesOf
@@ -69,9 +71,41 @@ private fun Check(title: String, checked: Boolean, onChange: (Boolean) -> Unit, 
     }
 }
 
-/** Records or edits a standalone interaction, and links it to the time tracker if wanted. */
+/** An existing interaction opens to be read; a new one opens straight to the form. */
 @Composable
 internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Opened, onDismiss: () -> Unit) {
+    var editing by remember { mutableStateOf(opened !is Opened.Edit) }
+    if (editing) InteractionForm(repo, zone, opened, onDismiss)
+    else InteractionView(repo, zone, (opened as Opened.Edit).interaction, { editing = true }, onDismiss)
+}
+
+@Composable
+private fun InteractionView(repo: ConnectRepository, zone: ZoneId, item: Interaction, onEdit: () -> Unit, onDismiss: () -> Unit) {
+    val people = load(repo, "people") { repo.people() }
+    val names = item.personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name }
+    val mediums = mediumOptions(repo)
+    val whenText = if (item.start == null) {
+        item.date.orEmpty() + " · all day"
+    } else {
+        val from = Instant.parse(item.start)
+        val to = item.end?.let { Instant.parse(it) } ?: from
+        dateOf(from, zone) + " · " + clock(minutesOf(from, zone)) + "–" + clock(minutesOf(to, zone))
+    }
+    dev.lesfric.core.ui.ViewSheet("Interaction with ${nameList(names)}", onEdit, onDismiss) {
+        dev.lesfric.core.ui.Fact("When", whenText)
+        dev.lesfric.core.ui.Fact("With", names.joinToString(", "))
+        dev.lesfric.core.ui.Fact("How", mediumLabel(item.medium, mediums))
+        dev.lesfric.core.ui.Fact("Who reached out", initiatedLabel(item.initiatedBy) { ids -> ids.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name } })
+        dev.lesfric.core.ui.Fact("Topic", item.topic)
+        dev.lesfric.core.ui.Fact("Why", item.reason)
+        dev.lesfric.core.ui.Prose("Summary", item.summary)
+        LocalPhotoSlots.current?.Photos("interaction", item.id)
+    }
+}
+
+/** Records or edits a standalone interaction, and links it to the time tracker if wanted. */
+@Composable
+private fun InteractionForm(repo: ConnectRepository, zone: ZoneId, opened: Opened, onDismiss: () -> Unit) {
     val current = (opened as? Opened.Edit)?.interaction
     val openedAt = remember { Instant.now().toEpochMilli() / 60_000 * 60_000 }
     val today = remember { LocalDate.now(zone).toString() }
@@ -192,6 +226,8 @@ internal fun InteractionSheet(repo: ConnectRepository, zone: ZoneId, opened: Ope
                 if (alsoTrack) LTextField("Time entry title", entryTitle, { entryTitle = it }, placeholder = suggestedTitle)
             }
         }
+        if (current == null) Text("Save the interaction first to add pictures to it.", style = Type.bodySmall)
+        else LocalPhotoSlots.current?.Photos("interaction", current.id)
         ErrorNote(action.error)
         SheetActions("Save", { save() }, onDismiss, enabled = !action.busy)
         if (current != null) {

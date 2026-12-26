@@ -1,9 +1,9 @@
 import { BarChart3, Tags, Timer } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
-import { categoryColors } from '../domain/colors';
+import { categoryColors, NO_CATEGORY } from '../domain/colors';
 import { useCategories } from '../hooks/queries';
-import { CategoriesPage, CategoryPage } from './CategoryPages';
+import { CategoriesPage, CategoryPage, NO_CATEGORY_PATH } from './CategoryPages';
 import { StatsPage } from './StatsPage';
 import { TrackerPage } from './TrackerPage';
 import s from './layout.module.css';
@@ -37,6 +37,10 @@ export function ChroniclePage() {
                   <span>{c.name}</span>
                 </NavLink>
               ))}
+            <NavLink to={`/chronicle/categories/${NO_CATEGORY_PATH}`} className={link}>
+              <i style={{ '--color': NO_CATEGORY } as CSSProperties} />
+              <span>No category</span>
+            </NavLink>
           </div>
         </nav>
       </aside>

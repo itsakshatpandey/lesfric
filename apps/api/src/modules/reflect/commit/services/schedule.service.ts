@@ -173,6 +173,7 @@ export class ScheduleService {
           status: t.status,
           goalId: t.goalId,
           goalName: (t.goalId && names.get(t.goalId)) || '',
+          categoryId: t.categoryId,
         },
       ]),
     );

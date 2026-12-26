@@ -1,0 +1,46 @@
+import type { Router } from 'express';
+import type { Connection } from '../../shared/db/mongo.js';
+import type { IdGenerator } from '../../shared/ids/id-generator.js';
+import type { Clock } from '../../shared/time/clock.js';
+import { createCollectRouter } from './controllers/collect.controller.js';
+import { createCollectModels } from './models/collect.models.js';
+import type { ChroniclePort, ConnectPort } from './ports.js';
+import { MongoCollectRepository } from './repositories/mongo/mongo-collect.repository.js';
+import { CollectService } from './services/collect.service.js';
+
+export type { ChroniclePort, ConnectPort } from './ports.js';
+
+export interface CollectModuleDeps {
+  conn: Connection;
+  ids: IdGenerator;
+  clock: Clock;
+  chronicle: ChroniclePort;
+  connect: ConnectPort;
+}
+
+/** Automatic time tracking: device logs in, reviewed drafts out to Chronicle. */
+export async function createCollectModule({
+  conn,
+  ids,
+  clock,
+  chronicle,
+  connect,
+}: CollectModuleDeps): Promise<{ router: Router }> {
+  const models = createCollectModels(conn);
+  const { events, devices, rules, decisions, settings } = models;
+  await Promise.all([
+    events.init(),
+    devices.init(),
+    rules.init(),
+    decisions.init(),
+    settings.init(),
+  ]);
+  const service = new CollectService(
+    new MongoCollectRepository(models),
+    chronicle,
+    connect,
+    ids,
+    clock,
+  );
+  return { router: createCollectRouter(service) };
+}

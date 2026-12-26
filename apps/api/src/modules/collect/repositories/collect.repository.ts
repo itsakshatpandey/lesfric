@@ -1,0 +1,24 @@
+import type { Decision, Device, Event, Rule, Settings } from '../domain/types.js';
+
+export interface CollectRepository {
+  /** Sending the same rows again changes nothing. */
+  addEvents(userId: string, deviceId: string, events: readonly Event[]): Promise<void>;
+  /** Oldest first. */
+  events(userId: string, from: Date, to: Date): Promise<(Event & { deviceId: string })[]>;
+  /** `upTo` only ever moves forward. */
+  saveDevice(device: Device): Promise<void>;
+  devices(userId: string): Promise<Device[]>;
+
+  rules(userId: string): Promise<Rule[]>;
+  /** Replaces the rule that has the same match, if there is one. */
+  saveRule(userId: string, rule: Rule): Promise<Rule>;
+  deleteRule(userId: string, id: string): Promise<boolean>;
+
+  decisions(userId: string, from: Date, to: Date): Promise<Decision[]>;
+  addDecision(decision: Decision): Promise<void>;
+  /** Only a discarded one can be taken back: an approved one has made an entry. */
+  deleteDiscarded(userId: string, id: string): Promise<boolean>;
+
+  settings(userId: string): Promise<(Settings & { seeded: boolean }) | null>;
+  saveSettings(userId: string, settings: Settings, seeded: boolean): Promise<void>;
+}

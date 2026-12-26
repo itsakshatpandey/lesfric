@@ -19,6 +19,26 @@ export function bucketEdges(range: StatsRange, today: DateString): DateString[] 
 
 export type Span = { start: Date; end: Date | null };
 
+/**
+ * Focus over the time where it was measured: time tracked, less time distracted, over time
+ * tracked. Entries without a measure are left out.
+ */
+export function focusOver(spans: readonly { ms: number; focus: number | null }[]): {
+  focus: number | null;
+  measuredMs: number;
+  distractedMs: number;
+} {
+  let measuredMs = 0;
+  let distractedMs = 0;
+  for (const s of spans) {
+    if (s.focus === null) continue;
+    measuredMs += s.ms;
+    distractedMs += s.ms * (1 - s.focus / 100);
+  }
+  const focus = measuredMs ? Math.round(((measuredMs - distractedMs) / measuredMs) * 100) : null;
+  return { focus, measuredMs, distractedMs };
+}
+
 /** How many milliseconds of `span` fall inside [from, to). A running span counts up to `now`. */
 export function msWithin(span: Span, from: Date, to: Date, now: Date): number {
   const end = Math.min((span.end ?? now).getTime(), to.getTime(), now.getTime());

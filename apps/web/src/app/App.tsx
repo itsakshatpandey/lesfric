@@ -2,26 +2,53 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, LoginPage, RegisterPage, useAuth, type AuthApi } from '../modules/identity';
-import { capture, chronicle, commit, connect, day } from '../modules/reflect';
+import * as collect from '../modules/collect';
+import * as record from '../modules/record';
+import { album, capture, chronicle, commit, connect, day } from '../modules/reflect';
 import { Button } from '../shared/ui/Button';
 import { ErrorNote } from '../shared/ui/ErrorNote';
 import { Shell } from './Shell';
 import s from './shell.module.css';
 
 type Modules = {
+  album: album.AlbumApi;
   commit: Pick<commit.CommitDeps, 'api' | 'timeStats' | 'categories'>;
   chronicle: Pick<chronicle.ChronicleDeps, 'api'>;
   connect: Pick<connect.ConnectDeps, 'api'>;
   capture: Pick<capture.CaptureDeps, 'api' | 'categories' | 'goals'>;
   day: Pick<day.InsightsDeps, 'api'>;
+  record: Pick<record.RecordDeps, 'api'>;
+  collect: Omit<collect.CollectDeps, 'timezone' | 'PeoplePicker'>;
 };
 
 // Modules that show a bit of each other's UI are joined up here.
 const peopleSlots: chronicle.PeopleSlots = {
   Picker: connect.PeoplePicker,
   Details: connect.InteractionFields as chronicle.PeopleSlots['Details'],
+  View: connect.InteractionDetailsView,
   TrackerAction: connect.NewInteractionButton,
 };
+
+function NewGoalSlot({
+  initialName,
+  onSaved,
+  onClose,
+}: {
+  initialName: string;
+  onSaved: (goalId: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <commit.NewGoalDialog
+      parent={null}
+      initialName={initialName}
+      onClose={onClose}
+      onSaved={(goal) => {
+        onSaved(goal.id);
+      }}
+    />
+  );
+}
 
 function AppRoutes({ modules }: { modules: Modules }) {
   const { state } = useAuth();
@@ -32,6 +59,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
       timezone,
       taskAction: (task: { id: string; name: string }) => <chronicle.StartTaskTimer task={task} />,
       goalInsights: (goalId: string) => <day.GoalFeeling goalId={goalId} />,
+      goalNotes: (goalId: string) => <record.GoalNotes goalId={goalId} />,
     }),
     [modules.commit, timezone],
   );
@@ -41,6 +69,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
       timezone,
       people: peopleSlots,
       TimerAction: capture.TimerActions,
+      NewGoal: NewGoalSlot,
     }),
     [modules.chronicle, timezone],
   );
@@ -61,14 +90,42 @@ function AppRoutes({ modules }: { modules: Modules }) {
       timezone,
       PeoplePicker: connect.PeoplePicker,
       InteractionPicker: connect.InteractionPicker,
+      PersonNames: connect.PersonNames,
+      InteractionNames: connect.InteractionNames,
       Nudge: day.Nudge,
     }),
     [modules.capture, timezone],
   );
+  const recordDeps = useMemo(
+    () => ({
+      ...modules.record,
+      goals: modules.capture.goals,
+      createGoal: async (name: string) => {
+        const made = await modules.commit.api.createGoal({ name });
+        return { id: made.id, name: made.name, parentGoalId: made.parentGoalId };
+      },
+    }),
+    [modules.record, modules.capture.goals, modules.commit.api],
+  );
+  const collectDeps = useMemo(
+    () => ({ ...modules.collect, timezone, PeoplePicker: connect.PeoplePicker }),
+    [modules.collect, timezone],
+  );
   const insightsDeps = useMemo(() => ({ ...modules.day, timezone }), [modules.day, timezone]);
   // A new cache per signed-in user, so nothing of one account is shown to the next.
   const [queries] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10_000 } } }),
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: false,
+            staleTime: 10_000,
+            // Nothing is fetched in the background: a reload, or opening a page, gets what is new.
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: false,
+          },
+        },
+      }),
   );
 
   if (state.status === 'loading') return null;
@@ -98,37 +155,55 @@ function AppRoutes({ modules }: { modules: Modules }) {
   }
   return (
     <QueryClientProvider client={queries}>
-      <day.InsightsContext value={insightsDeps}>
-        <capture.CaptureContext value={captureDeps}>
-          <connect.ConnectContext value={connectDeps}>
-            <chronicle.ChronicleContext value={chronicleDeps}>
-              <commit.CommitContext value={commitDeps}>
-                <Routes>
-                  <Route element={<Shell actions={<chronicle.TimerWidget />} />}>
-                    <Route path="/goals" element={<commit.GoalsPage />} />
-                    <Route path="/goals/:id" element={<commit.GoalPage />} />
-                    <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
-                    <Route path="/commit/calendar" element={<commit.CalendarPage />} />
-                    <Route path="/commit/focus" element={<commit.FocusPage />} />
-                    <Route path="/commit/tasks" element={<commit.TasksPage />} />
-                    <Route path="/chronicle/*" element={<chronicle.ChroniclePage />} />
-                    <Route path="/connect/*" element={<connect.ConnectPage />} />
-                    <Route path="/capture/*" element={<capture.CapturePage />} />
-                    <Route path="/reflect" element={<day.ReflectToday timezone={timezone} />} />
-                    <Route path="/reflect/insights" element={<day.InsightsPage />} />
-                    <Route path="/reflect/week/:date" element={<day.WeekPage />} />
-                    <Route
-                      path="/reflect/:date"
-                      element={<day.ReflectPage timezone={timezone} />}
-                    />
-                    <Route path="*" element={<Navigate to="/chronicle" replace />} />
-                  </Route>
-                </Routes>
-              </commit.CommitContext>
-            </chronicle.ChronicleContext>
-          </connect.ConnectContext>
-        </capture.CaptureContext>
-      </day.InsightsContext>
+      <collect.CollectContext value={collectDeps}>
+        <album.AlbumContext value={modules.album}>
+          <day.InsightsContext value={insightsDeps}>
+            <capture.CaptureContext value={captureDeps}>
+              <connect.ConnectContext value={connectDeps}>
+                <chronicle.ChronicleContext value={chronicleDeps}>
+                  <commit.CommitContext value={commitDeps}>
+                    <record.RecordContext value={recordDeps}>
+                      <Routes>
+                        <Route
+                          element={
+                            <Shell
+                              actions={<chronicle.TimerWidget />}
+                              sections={(link) => <collect.CollectLink className={link} />}
+                            />
+                          }
+                        >
+                          <Route path="/collect" element={<collect.CollectPage />} />
+                          <Route path="/goals" element={<commit.GoalsPage />} />
+                          <Route path="/goals/:id" element={<commit.GoalPage />} />
+                          <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
+                          <Route path="/commit/calendar" element={<commit.CalendarPage />} />
+                          <Route path="/commit/focus" element={<commit.FocusPage />} />
+                          <Route path="/commit/tasks" element={<commit.TasksPage />} />
+                          <Route path="/chronicle/*" element={<chronicle.ChroniclePage />} />
+                          <Route path="/connect/*" element={<connect.ConnectPage />} />
+                          <Route path="/capture/*" element={<capture.CapturePage />} />
+                          <Route
+                            path="/reflect"
+                            element={<day.ReflectToday timezone={timezone} />}
+                          />
+                          <Route path="/reflect/insights" element={<day.InsightsPage />} />
+                          <Route path="/reflect/week/:date" element={<day.WeekPage />} />
+                          <Route
+                            path="/reflect/:date"
+                            element={<day.ReflectPage timezone={timezone} />}
+                          />
+                          <Route path="/record/*" element={<record.RecordPage />} />
+                          <Route path="*" element={<Navigate to="/chronicle" replace />} />
+                        </Route>
+                      </Routes>
+                    </record.RecordContext>
+                  </commit.CommitContext>
+                </chronicle.ChronicleContext>
+              </connect.ConnectContext>
+            </capture.CaptureContext>
+          </day.InsightsContext>
+        </album.AlbumContext>
+      </collect.CollectContext>
     </QueryClientProvider>
   );
 }

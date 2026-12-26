@@ -2,7 +2,9 @@ import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import type { Config } from './config/env.js';
 import { createDocsRouter } from './docs/router.js';
+import { createCollectModule } from './modules/collect/index.js';
 import { createIdentityModule } from './modules/identity/index.js';
+import { createRecordModule } from './modules/record/index.js';
 import { createReflectModule } from './modules/reflect/index.js';
 import { closeMongo, connectMongo, pingMongo } from './shared/db/mongo.js';
 import { MongoUnitOfWork } from './shared/db/mongo-unit-of-work.js';
@@ -39,8 +41,28 @@ export async function compose(config: Config): Promise<Composition> {
     clock,
     logger,
     config,
+    albumDir: config.ALBUM_DATA_DIR,
   });
   const reflectRouter = Router().use('/reflect', identity.api.authenticate, reflect.router);
+
+  const record = await createRecordModule({ conn, uow, ids, clock, config });
+  const recordRouter = Router().use('/record', identity.api.authenticate, record.router);
+
+  const collectRouters: Router[] = [];
+  if (config.COLLECT_ENABLED) {
+    const collect = await createCollectModule({
+      conn,
+      ids,
+      clock,
+      chronicle: reflect.chronicle,
+      connect: {
+        async logInteraction(ctx, input) {
+          await reflect.connect.create(ctx, input);
+        },
+      },
+    });
+    collectRouters.push(Router().use('/collect', identity.api.authenticate, collect.router));
+  }
 
   const scheduler = new Scheduler(logger, clock);
   scheduler.register(...reflect.jobs);
@@ -54,6 +76,8 @@ export async function compose(config: Config): Promise<Composition> {
       ...(config.DOCS_ENABLED ? [createDocsRouter()] : []),
       identity.router,
       reflectRouter,
+      recordRouter,
+      ...collectRouters,
     ],
     errorMiddleware: createErrorMiddleware(logger),
   });

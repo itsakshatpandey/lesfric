@@ -39,7 +39,9 @@ import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.LTextField
+import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.Pill
+import dev.lesfric.core.ui.Segmented
 import dev.lesfric.core.ui.Sheet
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
@@ -53,12 +55,15 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** Stands for time with no category in the statistics. */
+internal const val NO_CATEGORY = "none"
+
 /** Every category with the goals linked to it. */
 @Composable
 internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: String, now: Long) {
     val categories = load(repo, "categories") { repo.categories() }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    val opened = categories.data?.firstOrNull { it.id == openId }
+    val opened = if (openId == NO_CATEGORY) Category(NO_CATEGORY, "No category", "", false) else categories.data?.firstOrNull { it.id == openId }
     if (opened != null) {
         BackHandler { openId = null }
         Column(Modifier.fillMaxSize()) {
@@ -108,11 +113,21 @@ internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: Stri
                 ErrorNote(error ?: categories.error ?: goals.error)
             }
         }
+        item {
+            Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(26.dp).background(noCategory, CircleShape))
+                Text("No category", style = Type.heading, modifier = Modifier.weight(1f))
+                LButton("See statistics", { openId = NO_CATEGORY }, variant = Variant.Ghost, modifier = Modifier.semantics { contentDescription = "Statistics for time with no category" })
+            }
+        }
         items(categories.data.orEmpty(), key = { it.id }) { category ->
             Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(26.dp).background(categoryColors[category.color] ?: noCategory, CircleShape))
-                    Text(category.name + if (category.archived) "  · archived" else "", style = Type.heading, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(category.name + if (category.archived) "  · archived" else "", style = Type.heading)
+                        if (category.autoJournal) Text("journals its entries", style = Type.label)
+                    }
                     IconTap(Icons.Rounded.Edit, "Edit ${category.name}", { sheet = Editing(category) })
                 }
                 LButton("See statistics", { openId = category.id }, Modifier.fillMaxWidth().semantics { contentDescription = "Statistics for ${category.name}" }, variant = Variant.Ghost)
@@ -156,10 +171,12 @@ internal fun CategorySheet(
     repo: ChronicleRepository,
     category: Category?,
     onSaved: (Category) -> Unit = {},
+    initialName: String = "",
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(category?.name ?: "") }
+    var name by remember { mutableStateOf(category?.name ?: initialName) }
     var color by remember { mutableStateOf(category?.color ?: "blue") }
+    var autoJournal by remember { mutableStateOf(category?.autoJournal ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -194,14 +211,17 @@ internal fun CategorySheet(
                 )
             }
         }
+        Label("Journal its time entries automatically")
+        Segmented(listOf("off", "on"), if (autoJournal) "on" else "off", { autoJournal = it == "on" })
+        Text("Each finished entry adds its title and description to this category’s journal page for that day.", style = Type.bodySmall)
         ErrorNote(error)
         LButton(
             if (category == null) "Add category" else "Save",
             {
                 run {
                     onSaved(
-                        if (category == null) repo.createCategory(name.trim(), color)
-                        else repo.updateCategory(category.id, buildJsonObject { put("name", name.trim()); put("color", color) }),
+                        if (category == null) repo.createCategory(name.trim(), color, autoJournal)
+                        else repo.updateCategory(category.id, buildJsonObject { put("name", name.trim()); put("color", color); put("autoJournal", autoJournal) }),
                     )
                 }
             },

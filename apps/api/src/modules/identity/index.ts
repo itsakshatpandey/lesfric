@@ -53,7 +53,12 @@ export async function createIdentityModule({ conn, ids, clock, config, logger }:
   );
   const authenticate = createAuthenticate(tokens);
   return {
-    router: createIdentityRouter(new AuthController(auth), createAuthRateLimiters(), authenticate),
+    router: createIdentityRouter(
+      new AuthController(auth),
+      createAuthRateLimiters(),
+      authenticate,
+      config.REGISTRATION_ENABLED,
+    ),
     api: { authenticate },
   };
 }

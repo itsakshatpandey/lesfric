@@ -1,7 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHttpAuthApi } from '../modules/identity';
-import { capture, chronicle, commit, connect, day } from '../modules/reflect';
+import * as collect from '../modules/collect';
+import * as record from '../modules/record';
+import { album, capture, chronicle, commit, connect, day } from '../modules/reflect';
 import { createHttpClient } from '../shared/http/client';
 import '../shared/styles/global.css';
 import { App } from './App';
@@ -12,12 +14,23 @@ const auth = createHttpAuthApi('/api/v1');
 const http = createHttpClient('/api/v1', auth.tokens);
 const chronicleApi = chronicle.createHttpChronicleApi(http);
 const modules = {
+  album: album.createHttpAlbumApi(http, auth.tokens),
   commit: {
     api: commit.createHttpCommitApi(http),
     timeStats: chronicle.createGoalStats(http),
     categories: () => chronicleApi.listCategories(),
   },
   chronicle: { api: chronicleApi },
+  record: { api: record.createHttpRecordApi(http, auth.tokens) },
+  collect: {
+    api: collect.createHttpCollectApi(http),
+    categories: () => chronicleApi.listCategories(),
+    tasks: async () =>
+      (await chronicleApi.listOpenTasks()).map((t) => ({
+        id: t.id,
+        name: t.goalName ? `${t.name} · ${t.goalName}` : t.name,
+      })),
+  },
   connect: { api: connect.createHttpConnectApi(http) },
   day: { api: day.createHttpInsightsApi(http) },
   capture: {

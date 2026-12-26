@@ -117,6 +117,7 @@ export async function createCommitModule(
     clock,
     ports.timeTracking,
     scheduleRepo,
+    ports.categories,
   );
 
   const completions = new CompletionService(taskRepo, completionRepo, activity, uow, ids, clock);

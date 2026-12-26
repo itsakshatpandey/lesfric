@@ -22,6 +22,7 @@ function toTask(doc: TaskDoc): Task {
     id: doc._id,
     userId: doc.userId,
     goalId: doc.goalId,
+    categoryId: doc.categoryId ?? null,
     name: doc.name,
     description: doc.description,
     kind: doc.kind,
@@ -113,7 +114,16 @@ export class MongoTaskRepository implements TaskRepository {
   async reassign(userId: string, taskIds: string[], goalId: string | null, tx?: Tx): Promise<void> {
     await this.model.updateMany(
       { userId, _id: { $in: taskIds } },
-      { $set: { goalId } },
+      // Under a goal, the goal's category is the one that counts.
+      { $set: { goalId, ...(goalId && { categoryId: null }) } },
+      { session: sessionOf(tx) },
+    );
+  }
+
+  async clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {
+    await this.model.updateMany(
+      { userId, categoryId },
+      { $set: { categoryId: null } },
       { session: sessionOf(tx) },
     );
   }

@@ -7,6 +7,8 @@ export interface Category {
   name: string;
   color: CategoryColor;
   archivedAt: Date | null;
+  /** Finished time entries are added to the category's journal page for their day. */
+  autoJournal: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -24,6 +26,8 @@ export interface TimeEntry {
   userId: string;
   title: string | null;
   description: string | null;
+  /** 0 to 100, or `null` if it wasn't measured. */
+  focus: number | null;
   start: Date;
   /** `null` while the timer is running. */
   end: Date | null;

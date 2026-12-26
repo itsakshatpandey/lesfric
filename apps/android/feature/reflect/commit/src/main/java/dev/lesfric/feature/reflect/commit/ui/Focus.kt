@@ -33,6 +33,16 @@ import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import dev.lesfric.feature.reflect.commit.domain.summariseAll
 import dev.lesfric.feature.reflect.commit.domain.taskCounts
 import dev.lesfric.feature.reflect.commit.domain.hours
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import dev.lesfric.feature.reflect.commit.data.TimePoint
+import dev.lesfric.feature.reflect.commit.domain.Goal
+import dev.lesfric.feature.reflect.commit.domain.Upcoming
+import dev.lesfric.feature.reflect.commit.domain.upcoming
+import dev.lesfric.core.network.Dates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
@@ -47,6 +57,7 @@ internal fun FocusView(repo: CommitRepository, timeStats: TimeStatsSource, today
     val ids = focused.map { it.id }.toSet()
     val trees = load(repo, ids) { focused.map { repo.tree(it.id) } }.data.orEmpty()
     val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
+    val weeks = load(repo, "week" to ids) { focused.associate { it.id to timeStats.series(it.id, "week") } }.data
     var picking by remember { mutableStateOf(false) }
     // Goals start closed; these are the ones opened to show their tasks.
     var open by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -94,7 +105,13 @@ internal fun FocusView(repo: CommitRepository, timeStats: TimeStatsSource, today
                 OverviewStat(counts.overdue, "tasks overdue")
             }
         }
-        for ((goal, rails) in nestGoals(focused, trees)) key(goal.id) {
+        val places = nestGoals(focused, trees)
+        if (focused.isNotEmpty()) {
+            // Only the outermost pinned goals are added up, so that no time counts twice.
+            val top = places.filter { it.rails.isEmpty() }.map { it.goal.id }
+            FocusWeek(focused, top, weeks, upcoming(trees, Dates.addDays(today, 7)))
+        }
+        for ((goal, rails) in places) key(goal.id) {
             val expanded = goal.id in open
             Box(Modifier.folderLines(rails).padding(start = Indent * rails.size)) {
                 Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,6 +150,42 @@ internal fun FocusView(repo: CommitRepository, timeStats: TimeStatsSource, today
                 picking = false
                 pin(goal.id, true)
             }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** How the pinned goals went over the last week, and what is coming up in them. */
+@Composable
+private fun FocusWeek(goals: List<Goal>, top: List<String>, weeks: Map<String, List<TimePoint>>?, next: Upcoming) {
+    val days = List(7) { day -> top.sumOf { weeks?.get(it)?.getOrNull(day)?.minutes ?: 0 } }
+    val rows = goals.map { goal -> goal to (weeks?.get(goal.id)?.sumOf { it.minutes } ?: 0) }.sortedByDescending { it.second }
+    val most = rows.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+    fun time(minutes: Int) = if (weeks == null) "–" else hours(minutes)
+    val facts = listOf(
+        "today" to time(days.last()),
+        "last 7 days" to time(days.sum()),
+        "days worked" to if (weeks == null) "–" else "${days.count { it > 0 }}/7",
+        "due in 7 days" to "${next.dueSoon}",
+        "repeats done today" to "${next.repeatsDone}/${next.repeats}",
+    )
+    Column(Modifier.fillMaxWidth().card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Last 7 days", style = Type.name)
+        facts.forEach { (label, value) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = Type.bodySmall, modifier = Modifier.weight(1f))
+                Text(value, style = Type.name)
+            }
+        }
+        rows.forEach { (goal, minutes) ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row {
+                    Text(goal.name, style = Type.bodySmall, modifier = Modifier.weight(1f))
+                    Text(time(minutes), style = Type.bodySmall)
+                }
+                Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Tokens.lineStrong)) {
+                    Box(Modifier.fillMaxWidth(minutes.toFloat() / most).fillMaxHeight().background(Tokens.signal))
+                }
+            }
         }
     }
 }

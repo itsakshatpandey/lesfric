@@ -6,6 +6,8 @@ import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
+import { Heading, ViewDialog } from '../../../../shared/ui/Detail';
+import { Markdown } from '../../../../shared/ui/Markdown';
 import { useCaptureDeps } from '../hooks/capture-context';
 import s from './feelings.module.css';
 
@@ -14,10 +16,12 @@ interface Props {
   label: string;
   placeholder: string;
   /** What has been written so far, by day. There is at most one text per day. */
-  existing: readonly { date: string; text: string }[];
+  existing: readonly { date: string; text: string; body?: string }[];
   /** The day the dialog opens on. */
   date: string;
   allowFuture?: boolean;
+  /** Open a day that has a text as a read-only view first, with Edit to change it. */
+  view?: boolean;
   onSave: (date: string, text: string) => Promise<unknown>;
   onDelete: (date: string) => Promise<unknown>;
   onClose: () => void;
@@ -28,6 +32,28 @@ interface Props {
  * that already has one opens it for editing, so nothing is overwritten unseen.
  */
 export function DayTextDialog(props: Props) {
+  const { timezone } = useCaptureDeps();
+  const [editing, setEditing] = useState(!props.view);
+  const page = props.existing.find((e) => e.date === props.date);
+  if (!editing && page) {
+    const today = todayIn(timezone);
+    return (
+      <ViewDialog
+        title={props.title}
+        onClose={props.onClose}
+        onEdit={() => {
+          setEditing(true);
+        }}
+      >
+        <Heading title={props.date === today ? 'Today' : shortDate(props.date, today)} />
+        <Markdown source={page.body ?? page.text} />
+      </ViewDialog>
+    );
+  }
+  return <DayTextForm {...props} />;
+}
+
+function DayTextForm(props: Props) {
   const { existing, onClose } = props;
   const { timezone } = useCaptureDeps();
   const today = todayIn(timezone);
@@ -92,6 +118,12 @@ export function DayTextDialog(props: Props) {
             setDrafts({ ...drafts, [date]: e.target.value });
           }}
         />
+        {text.includes('{{entry:') && (
+          <p className={s.hint}>
+            Lines like {'{{entry:…}}'} are time entries. They fill in with the entry’s details when
+            the page is read, so keep each one where you want it to appear.
+          </p>
+        )}
         {problem && (
           <p className={s.problem} role="alert">
             {problem}

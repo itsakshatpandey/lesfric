@@ -1,7 +1,7 @@
 import { Navigate, useParams } from 'react-router';
 import { CategoriesView } from '../components/CategoriesView';
 import { Stats } from '../components/Stats';
-import { categoryColors } from '../domain/colors';
+import { categoryColors, NO_CATEGORY } from '../domain/colors';
 import { useCategories } from '../hooks/queries';
 import s from './layout.module.css';
 
@@ -14,9 +14,22 @@ export function CategoriesPage() {
   );
 }
 
+export const NO_CATEGORY_PATH = 'none';
+
 export function CategoryPage() {
   const { id } = useParams();
   const categories = useCategories();
+  if (id === NO_CATEGORY_PATH) {
+    return (
+      <>
+        <h1 className={`${s.title ?? ''} rise`}>
+          <i style={{ background: NO_CATEGORY }} />
+          No category
+        </h1>
+        <Stats key={NO_CATEGORY_PATH} categoryId={null} />
+      </>
+    );
+  }
   if (!categories.data) return null;
   const category = categories.data.find((c) => c.id === id);
   if (!category) return <Navigate to="/chronicle/categories" replace />;

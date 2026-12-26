@@ -8,7 +8,7 @@ import { Select, TextField } from '../../../../shared/ui/Field';
 import type { ScheduledTask } from '../api/commit-api';
 import { clockOf, minutesOf } from '../domain/calendar';
 import {
-  useAllGoals,
+  useCategories,
   useCreateTask,
   useSchedulableTasks,
   useReschedule,
@@ -19,6 +19,7 @@ import {
   useUpdateTask,
 } from '../hooks/queries';
 import f from './forms.module.css';
+import { GoalSelect } from './GoalSelect';
 import s from './schedule-dialog.module.css';
 
 export type ScheduleTarget =
@@ -39,7 +40,7 @@ export function ScheduleDialog({
   const from = target.kind === 'edit' ? target.item : target;
   const today = useToday();
   const tasks = useSchedulableTasks();
-  const goals = useAllGoals();
+  const categories = useCategories();
   const schedule = useSchedule();
   const move = useReschedule();
   const remove = useUnschedule();
@@ -50,6 +51,8 @@ export function ScheduleDialog({
   const [taskId, setTaskId] = useState(target.kind === 'new' ? (target.taskId ?? NEW) : '');
   const [name, setName] = useState('');
   const [goalId, setGoalId] = useState('');
+  // Only a task without a goal has a category of its own. Under a goal it comes from the goal.
+  const [categoryId, setCategoryId] = useState(item?.task.categoryId ?? '');
   const [date, setDate] = useState(from.date);
   const [allDay, setAllDay] = useState(from.start === null);
   const [start, setStart] = useState(clockOf(from.start ?? 540));
@@ -74,13 +77,20 @@ export function ScheduleDialog({
     }
     try {
       if (item) {
+        if (!item.task.goalId && (categoryId || null) !== item.task.categoryId) {
+          await update.mutateAsync({ id: item.task.id, patch: { categoryId: categoryId || null } });
+        }
         await move.mutateAsync({ id: item.id, patch: { date, ...times } });
       } else {
         let id = created ?? taskId;
         if (id === NEW) {
           const task = await createTask.mutateAsync({
             goalId: goalId || null,
-            input: { kind: 'one_off', name: name.trim() },
+            input: {
+              kind: 'one_off',
+              name: name.trim(),
+              ...(!goalId && categoryId && { categoryId }),
+            },
           });
           setCreated(task.id);
           id = task.id;
@@ -106,6 +116,12 @@ export function ScheduleDialog({
     }
   }
 
+  const categoryOptions = [
+    { value: '', label: 'No category' },
+    ...(categories.data ?? [])
+      .filter((c) => !c.archived || c.id === categoryId)
+      .map((c) => ({ value: c.id, label: c.name })),
+  ];
   const error =
     schedule.error ??
     move.error ??
@@ -123,6 +139,14 @@ export function ScheduleDialog({
     <Dialog title={item ? item.task.name : 'Put a task on the calendar'} onClose={onClose}>
       <form className={f.form} onSubmit={(e) => void submit(e)}>
         {item && <p className={s.goal}>{item.task.goalId ? item.task.goalName : 'No goal'}</p>}
+        {item && !item.task.goalId && categories.data && (
+          <Select
+            label="Category"
+            value={categoryId}
+            onChange={setCategoryId}
+            options={categoryOptions}
+          />
+        )}
         {!item && !created && (
           <Select
             label="Task"
@@ -150,16 +174,15 @@ export function ScheduleDialog({
                 setName(e.target.value);
               }}
             />
-            <Select
-              label="Goal"
-              searchable
-              value={goalId}
-              onChange={setGoalId}
-              options={[
-                { value: '', label: 'No goal' },
-                ...(goals.data ?? []).map((g) => ({ value: g.id, label: g.name })),
-              ]}
-            />
+            <GoalSelect value={goalId} onChange={setGoalId} />
+            {!goalId && categories.data && (
+              <Select
+                label="Category"
+                value={categoryId}
+                onChange={setCategoryId}
+                options={categoryOptions}
+              />
+            )}
           </>
         )}
         <DateField label="Day" required value={date} onChange={setDate} />

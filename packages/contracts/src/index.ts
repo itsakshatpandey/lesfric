@@ -8,3 +8,6 @@ export * from './chronicle.js';
 export * from './people-links.js';
 export * from './connect.js';
 export * from './capture.js';
+export * from './record.js';
+export * from './album.js';
+export * from './collect.js';

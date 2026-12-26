@@ -39,6 +39,7 @@ export function toTaskResponse(view: TaskView): TaskResponse {
     id: view.id,
     goalId: view.goalId,
     goalName: view.goalName,
+    categoryId: view.categoryId ?? null,
     name: view.name,
     description: view.description,
     kind: view.kind,

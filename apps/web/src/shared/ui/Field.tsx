@@ -121,15 +121,19 @@ export function Select<T extends string>({
   value,
   options,
   onChange,
-  searchable,
+  searchable: wantSearch,
+  create,
 }: {
   label: string;
   value: T;
   options: readonly Option<T>[];
   onChange: (value: T) => void;
-  /** Adds a box that narrows the options down as you type. */
+  /** A box that narrows the options down as you type. On by default for a long list. */
   searchable?: boolean;
+  /** A last row that makes a new one. It is given what was typed in the search box. */
+  create?: { label: string; onCreate: (typed: string) => void };
 }) {
+  const searchable = wantSearch ?? options.length > 6;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -146,7 +150,10 @@ export function Select<T extends string>({
     const box = trigger.current?.getBoundingClientRect();
     const el = list.current;
     if (!box || !el) return;
-    const wanted = Math.min(searchable ? 340 : 280, options.length * 42 + (searchable ? 54 : 12));
+    const wanted = Math.min(
+      searchable ? 340 : 280,
+      (options.length + (create ? 1 : 0)) * 42 + (searchable ? 54 : 12),
+    );
     const below = window.innerHeight - box.bottom - 14;
     const up = below < wanted && box.top > below;
     const height = Math.min(wanted, up ? box.top - 14 : below);
@@ -246,6 +253,25 @@ export function Select<T extends string>({
             {o.value === value && <Check size={16} />}
           </button>
         ))}
+        {create && (
+          <button
+            type="button"
+            role="option"
+            aria-selected={false}
+            tabIndex={-1}
+            className={s.option}
+            onClick={() => {
+              const typed = query.trim();
+              list.current?.hidePopover();
+              create.onCreate(typed);
+            }}
+          >
+            <span>
+              + {create.label}
+              {query.trim() ? ` “${query.trim()}”` : '…'}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

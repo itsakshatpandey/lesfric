@@ -17,6 +17,12 @@ module.exports = {
       to: { path: `^${mod}/`, pathNot: [`^${mod}/$1/`, `^${mod}/[^/]+/index\\.ts$`] },
     },
     {
+      name: 'record-and-reflect-apart',
+      severity: 'error',
+      from: { path: `^${mod}/(record|reflect)/` },
+      to: { path: `^${mod}/(record|reflect)/`, pathNot: `^${mod}/$1/` },
+    },
+    {
       name: 'submodule-public-api-only',
       comment: 'A Reflect submodule may only import a sibling through its index.ts',
       severity: 'error',

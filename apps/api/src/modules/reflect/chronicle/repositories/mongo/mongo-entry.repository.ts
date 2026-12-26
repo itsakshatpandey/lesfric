@@ -16,6 +16,8 @@ function toEntry(doc: TimeEntryDoc): TimeEntry {
     userId: doc.userId,
     title: doc.title,
     description: doc.description,
+    // Entries from before focus was recorded have none.
+    focus: doc.focus ?? null,
     start: doc.start,
     end: doc.end,
     taskId: doc.taskId,
@@ -67,6 +69,14 @@ export class MongoEntryRepository implements EntryRepository {
       .session(sessionOf(tx) ?? null)
       .lean<TimeEntryDoc[]>();
     return docs.map(toEntry);
+  }
+
+  async findByExternal(userId: string, source: TimeEntry['source'], externalId: string, tx?: Tx) {
+    const doc = await this.model
+      .findOne({ userId, source, externalId })
+      .session(sessionOf(tx) ?? null)
+      .lean<TimeEntryDoc>();
+    return doc ? toEntry(doc) : null;
   }
 
   async findRunning(userId: string, tx?: Tx): Promise<TimeEntry | null> {

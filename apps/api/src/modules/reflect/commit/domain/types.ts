@@ -41,6 +41,8 @@ export interface Task {
   userId: string;
   /** Null for a task that isn't under any goal. */
   goalId: string | null;
+  /** Only for a task without a goal. */
+  categoryId: string | null;
   name: string;
   description: string | null;
   kind: TaskKind;
