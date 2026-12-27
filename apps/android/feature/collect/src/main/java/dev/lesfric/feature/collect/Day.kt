@@ -10,11 +10,39 @@ data class Live(
     val focus: Int,
     val pending: String?,
     val by: List<Distraction> = emptyList(),
+    val deviceId: String = "",
+    val start: String = "",
+    val title: String? = null,
+    val categoryId: String? = null,
+    val taskId: String? = null,
+    /** Set when it was said what this is. */
+    val activityId: String? = null,
+    /** Whether it is known by an app or site, which then belongs to what it is renamed to. */
+    val matched: Boolean = false,
 ) {
-    val distractedSeconds get() = by.sumOf { it.seconds }
+    val distractedSeconds get() = by.filter { it.counted }.sumOf { it.seconds }
 }
 
-data class Distraction(val label: String, val seconds: Long, val visits: Int)
+/** [counted] is false for one chosen not to count as distraction. */
+data class Distraction(val label: String, val seconds: Long, val visits: Int, val counted: Boolean = true)
+
+data class Device(val id: String, val name: String)
+
+/** A stretch as a device's own timer saw it, reviewed or not. */
+data class Block(
+    val start: Long,
+    val end: Long,
+    val label: String,
+    val focus: Int,
+    val short: Boolean,
+    val apps: List<Distraction>,
+)
+
+data class Track(val deviceId: String, val name: String, val blocks: List<Block>)
+
+data class Entry(val id: String, val start: Long, val end: Long?, val label: String)
+
+data class Discarded(val id: String, val start: Long, val end: Long)
 
 data class Visit(val start: Long, val end: Long, val label: String, val device: String)
 
@@ -27,6 +55,10 @@ data class Affected(
     val focus: Int?,
     val next: Int,
     val by: List<Distraction>,
+    /** The device it was tracked on, if Collect made it. */
+    val deviceId: String? = null,
+    val startIso: String = "",
+    val endIso: String = "",
 )
 
 /** A stretch waiting to be approved. The times stay as the server sent them. */
@@ -44,9 +76,64 @@ data class Draft(
     val existing: List<String>,
     val existingNames: List<String>,
     val isCall: Boolean,
+    val deviceId: String = "",
+    val detours: List<Distraction> = emptyList(),
 ) {
     val from get() = Instant.parse(start).toEpochMilli()
     val to get() = Instant.parse(end).toEpochMilli()
+    val key get() = "$deviceId $start"
+}
+
+/** A change to the drafts made on screen, before anything is approved. */
+sealed interface Edit {
+    data class Join(val key: String) : Edit
+    data class Split(val key: String, val at: Long) : Edit
+}
+
+/** The next draft of the same device, which is the one that can be joined on. */
+fun nextOnDevice(drafts: List<Draft>, draft: Draft): Draft? =
+    drafts.drop(drafts.indexOf(draft) + 1).firstOrNull { it.deviceId == draft.deviceId }
+
+/** Drafts of other devices that cover some of the same time. */
+fun rivals(drafts: List<Draft>, draft: Draft): List<Draft> =
+    drafts.filter { it.deviceId != draft.deviceId && it.from < draft.to && it.to > draft.from }
+
+private fun join(a: Draft, b: Draft): Draft {
+    val first = a.to - a.from
+    val second = b.to - b.from
+    return a.copy(
+        end = b.end,
+        focus = ((a.focus * first + b.focus * second + (first + second) / 2) / (first + second)).toInt(),
+        detours = (a.detours + b.detours).groupBy { it.label }.map { (label, all) ->
+            Distraction(label, all.sumOf { it.seconds }, 0, all.any { it.counted })
+        },
+        devices = (a.devices + b.devices).distinct(),
+        existing = (a.existing + b.existing).distinct(),
+        existingNames = (a.existingNames + b.existingNames).distinct(),
+    )
+}
+
+fun applyEdits(drafts: List<Draft>, edits: List<Edit>): List<Draft> = edits.fold(drafts) { out, edit ->
+    val key = when (edit) {
+        is Edit.Join -> edit.key
+        is Edit.Split -> edit.key
+    }
+    val draft = out.firstOrNull { it.key == key } ?: return@fold out
+    when (edit) {
+        is Edit.Join -> nextOnDevice(out, draft)?.let { next ->
+            out.filter { it !== next }.map { if (it === draft) join(draft, next) else it }
+        } ?: out
+        is Edit.Split -> if (edit.at <= draft.from || edit.at >= draft.to) out else out.flatMap {
+            val at = Instant.ofEpochMilli(edit.at).toString()
+            if (it === draft) listOf(draft.copy(end = at), draft.copy(start = at)) else listOf(it)
+        }
+    }
+}
+
+fun describeDetours(detours: List<Distraction>): String {
+    val parts = detours.filter { it.counted && it.seconds >= 30 }
+        .map { "${it.label} ${maxOf(1, (it.seconds + 30) / 60)} min" }
+    return if (parts.isEmpty()) "" else "Distracted by ${parts.joinToString()}"
 }
 
 /** Today as the screen shows it: from the server for all devices, or from this one's own log. */
@@ -59,6 +146,12 @@ data class Day(
     val log: List<Visit> = emptyList(),
     val affected: List<Affected> = emptyList(),
     val drafts: List<Draft> = emptyList(),
+    val lives: List<Live> = emptyList(),
+    val tracked: List<Track> = emptyList(),
+    val entries: List<Entry> = emptyList(),
+    val discarded: List<Discarded> = emptyList(),
+    val leftovers: List<Distraction> = emptyList(),
+    val devices: List<Device> = emptyList(),
 ) {
     val distractedSeconds get() = distractions.sumOf { it.seconds }
 
@@ -70,60 +163,100 @@ data class Day(
 
 private fun JSONArray?.objects() = (0 until (this?.length() ?: 0)).map { this!!.getJSONObject(it) }
 
-fun liveOf(day: JSONObject): Live? = day.optJSONObject("live")?.let {
-    Live(
-        it.getString("label"),
-        Instant.parse(it.getString("start")).toEpochMilli(),
-        it.getInt("focus"),
-        if (it.isNull("pending")) null else it.optString("pending"),
-        it.optJSONArray("detours").objects().map { d -> Distraction(d.getString("label"), d.getLong("seconds"), 0) },
-    )
+private fun detoursOf(list: JSONArray?) = list.objects().map {
+    Distraction(it.getString("label"), it.getLong("seconds"), 0, it.optBoolean("counted", true))
 }
+
+fun liveOf(it: JSONObject) = Live(
+    it.getString("label"),
+    Instant.parse(it.getString("start")).toEpochMilli(),
+    it.getInt("focus"),
+    it.textOrNull("pending"),
+    detoursOf(it.optJSONArray("detours")),
+    it.optString("deviceId"),
+    it.getString("start"),
+    it.textOrNull("title"),
+    it.textOrNull("categoryId"),
+    it.textOrNull("taskId"),
+    it.textOrNull("activityId"),
+    it.optJSONObject("match") != null,
+)
 
 private fun JSONObject.textOrNull(name: String) = if (isNull(name)) null else optString(name)
 
 private fun JSONObject.time(name: String) = Instant.parse(getString(name)).toEpochMilli()
 
-fun dayOf(json: JSONObject) = Day(
-    log = json.optJSONArray("distractionLog").objects().map {
-        Visit(it.time("start"), it.time("end"), it.getString("label"), it.getString("device"))
-    },
-    affected = json.optJSONArray("affected").objects().map { a ->
-        Affected(
-            a.getString("id"),
-            a.getString("label"),
-            a.time("start"),
-            a.time("end"),
-            if (a.isNull("focus")) null else a.getInt("focus"),
-            a.getInt("next"),
-            a.optJSONArray("by").objects().map { Distraction(it.getString("label"), it.getLong("seconds"), 0) },
-        )
-    },
-    live = liveOf(json),
-    trackedSeconds = json.optLong("trackedSeconds"),
-    distractions = json.optJSONArray("distractions").objects().map {
-        Distraction(it.getString("label"), it.getLong("seconds"), it.getInt("visits"))
-    },
-    drafts = json.optJSONArray("drafts").objects().filter { !it.optBoolean("covered") }.map { d ->
-        val existing = d.optJSONArray("existing").objects()
-        Draft(
-            d.getString("start"),
-            d.getString("end"),
-            d.getString("label"),
-            d.textOrNull("title"),
-            d.textOrNull("categoryId"),
-            d.textOrNull("taskId"),
-            d.getInt("focus"),
-            d.optBoolean("unmapped"),
-            d.optJSONArray("devices").let { list -> (0 until (list?.length() ?: 0)).map { list!!.getString(it) } },
-            existing.map { it.getString("id") },
-            existing.map { it.getString("label") },
-            d.optJSONObject("match")?.optString("value") == "call",
-        )
-    },
-    toReview = json.optJSONArray("drafts").objects().count { !it.optBoolean("covered") },
-    allDevices = true,
-)
+private fun draftOf(d: JSONObject): Draft {
+    val existing = d.optJSONArray("existing").objects()
+    return Draft(
+        d.getString("start"),
+        d.getString("end"),
+        d.getString("label"),
+        d.textOrNull("title"),
+        d.textOrNull("categoryId"),
+        d.textOrNull("taskId"),
+        d.getInt("focus"),
+        d.optBoolean("unmapped"),
+        d.optJSONArray("devices").let { list -> (0 until (list?.length() ?: 0)).map { list!!.getString(it) } },
+        existing.map { it.getString("id") },
+        existing.map { it.getString("label") },
+        d.optJSONObject("match")?.optString("value") == "call",
+        d.optString("deviceId"),
+        detoursOf(d.optJSONArray("detours")),
+    )
+}
+
+fun dayOf(json: JSONObject): Day {
+    val drafts = json.optJSONArray("drafts").objects().filter { !it.optBoolean("covered") }.map(::draftOf)
+    return Day(
+        log = json.optJSONArray("distractionLog").objects().map {
+            Visit(it.time("start"), it.time("end"), it.getString("label"), it.getString("device"))
+        },
+        affected = json.optJSONArray("affected").objects().map { a ->
+            Affected(
+                a.getString("id"),
+                a.getString("label"),
+                a.time("start"),
+                a.time("end"),
+                if (a.isNull("focus")) null else a.getInt("focus"),
+                a.getInt("next"),
+                detoursOf(a.optJSONArray("by")),
+                a.textOrNull("deviceId"),
+                a.getString("start"),
+                a.getString("end"),
+            )
+        },
+        live = json.optJSONObject("live")?.let(::liveOf),
+        lives = json.optJSONArray("lives").objects().map(::liveOf),
+        tracked = json.optJSONArray("tracked").objects().map { t ->
+            Track(
+                t.getString("deviceId"),
+                t.getString("name"),
+                t.optJSONArray("blocks").objects().map {
+                    Block(
+                        it.time("start"), it.time("end"), it.getString("label"), it.getInt("focus"),
+                        it.optBoolean("short"), detoursOf(it.optJSONArray("apps")),
+                    )
+                },
+            )
+        },
+        entries = json.optJSONArray("entries").objects().map {
+            Entry(it.getString("id"), it.time("start"), if (it.isNull("end")) null else it.time("end"), it.getString("label"))
+        },
+        discarded = json.optJSONArray("discarded").objects().map {
+            Discarded(it.getString("id"), it.time("start"), it.time("end"))
+        },
+        leftovers = detoursOf(json.optJSONArray("leftovers")),
+        devices = json.optJSONArray("devices").objects().map { Device(it.getString("id"), it.getString("name")) },
+        trackedSeconds = json.optLong("trackedSeconds"),
+        distractions = json.optJSONArray("distractions").objects().map {
+            Distraction(it.getString("label"), it.getLong("seconds"), it.getInt("visits"))
+        },
+        drafts = drafts,
+        toReview = drafts.size,
+        allDevices = true,
+    )
+}
 
 private val distracting = listOf(
     "instagram" to "Insta", "reddit" to "Reddit", "youtube" to "YouTube", "facebook" to "Facebook",

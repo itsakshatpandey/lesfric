@@ -81,7 +81,7 @@ export class ChroniclePublicApi implements ChronicleApi {
 
   async categories(ctx: RequestContext) {
     const all = await this.categoryRepo.list(ctx.userId);
-    return all.map(({ id, name, color }) => ({ id, name, color }));
+    return all.map(({ id, name, color, autoJournal }) => ({ id, name, color, autoJournal }));
   }
 
   detachPerson(userId: string, personId: string, tx: Tx): Promise<void> {

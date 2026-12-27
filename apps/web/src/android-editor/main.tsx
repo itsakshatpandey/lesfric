@@ -26,7 +26,8 @@ declare global {
       /** For a note kept as markdown: `changed` then reports markdown too. */
       loadMarkdown(markdown: string, dark: boolean): void;
       answer(request: number, value: string | null): void;
-      document(): string;
+      /** Null until a text has been loaded, so that an empty page is never saved over it. */
+      document(): string | null;
     };
   }
 }
@@ -61,7 +62,7 @@ const dataUrl = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-let current = '[]';
+let current: string | null = null;
 
 function Editor({ blocks, dark }: { blocks: unknown[]; dark: boolean }) {
   const editor = useCreateBlockNote({

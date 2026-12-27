@@ -16,7 +16,8 @@ export function InteractionPicker({
   /** Offers only interactions with one of these people, if any are given. */
   personIds: string[];
   value: string[];
-  onChange: (ids: string[]) => void;
+  /** `people` are those of an interaction just chosen, for the record to take on. */
+  onChange: (ids: string[], people: string[]) => void;
 }) {
   const { timezone } = useConnectDeps();
   const today = todayIn(timezone);
@@ -55,9 +56,12 @@ export function InteractionPicker({
               title={label}
               aria-pressed={value.includes(i.id)}
               onClick={() => {
-                onChange(
-                  value.includes(i.id) ? value.filter((id) => id !== i.id) : [...value, i.id],
-                );
+                if (value.includes(i.id)) {
+                  onChange(
+                    value.filter((id) => id !== i.id),
+                    [],
+                  );
+                } else onChange([...value, i.id], i.personIds);
               }}
             >
               {label}

@@ -25,6 +25,7 @@ export interface CategoryInfo {
   id: string;
   name: string;
   color: CategoryColor;
+  autoJournal: boolean;
 }
 
 /** Chronicle's surface for other Reflect submodules. */

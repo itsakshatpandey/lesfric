@@ -19,4 +19,21 @@ class DayTest {
         assertEquals("9m", length(540))
         assertEquals("1h 05m", length(3900))
     }
+
+    private fun draft(device: String, from: String, to: String) = Draft(
+        "2026-12-27T${from}:00.000Z", "2026-12-27T${to}:00.000Z", "Work", null, null, null, 100, false,
+        emptyList(), emptyList(), emptyList(), false, device,
+    )
+
+    @Test
+    fun draftsJoinAndSplitOnTheirOwnDevice() {
+        val a = draft("laptop", "09:00", "10:00")
+        val b = draft("phone", "09:30", "10:30")
+        val c = draft("laptop", "10:00", "11:00")
+        assertEquals(listOf(b), rivals(listOf(a, b, c), a))
+        val joined = applyEdits(listOf(a, b, c), listOf(Edit.Join(a.key)))
+        assertEquals(listOf(c.end, b.end), joined.map { it.end })
+        val split = applyEdits(listOf(a), listOf(Edit.Split(a.key, a.from + 600_000)))
+        assertEquals(listOf(600_000L, 3_000_000L), split.map { it.to - it.from })
+    }
 }

@@ -178,9 +178,10 @@ fun SignedIn(container: AppContainer, user: User) {
                     )
                     Section.Capture -> CaptureScreen(capture, user.timezone)
                     Section.Record -> RecordScreens(container.record)
-                    Section.Collect -> CollectScreen {
-                        chronicle.categories().filter { !it.archived }.map { it.id to it.name }
-                    }
+                    Section.Collect -> CollectScreen(
+                        categories = { chronicle.categories().filter { !it.archived }.map { it.id to it.name } },
+                        tasks = { chronicle.openTasks().map { it.id to "${it.name} · ${it.goalName}" } },
+                    )
                 }
             }
         }

@@ -28,6 +28,7 @@ import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.LocalPeopleSlots
+import dev.lesfric.core.ui.Markdown
 import dev.lesfric.core.ui.Sheet
 import dev.lesfric.core.ui.SheetActions
 import dev.lesfric.core.ui.Type
@@ -201,7 +202,11 @@ private fun FeelingForm(
         WhenFields(time)
         LocalPeopleSlots.current?.Picker("About", personIds) { personIds = it }
         EventChips(repo, zone, eventIds) { eventIds = it }
-        LocalPeopleSlots.current?.InteractionPicker(personIds, interactionIds) { interactionIds = it }
+        LocalPeopleSlots.current?.InteractionPicker(personIds, interactionIds) { ids, people ->
+            interactionIds = ids
+            // Everyone in it is who this is about; any of them can be taken off again.
+            personIds = (personIds + people).distinct()
+        }
         ErrorNote(action.error ?: types.error)
         SheetActions("Save", { save() }, onDismiss, enabled = !action.busy)
         if (feeling != null) DeleteButton("feeling", action, onDismiss) { repo.deleteFeeling(feeling.id) }
@@ -263,7 +268,11 @@ private fun ThoughtForm(
         WhenFields(time)
         LocalPeopleSlots.current?.Picker("About", personIds) { personIds = it }
         EventChips(repo, zone, eventIds) { eventIds = it }
-        LocalPeopleSlots.current?.InteractionPicker(personIds, interactionIds) { interactionIds = it }
+        LocalPeopleSlots.current?.InteractionPicker(personIds, interactionIds) { ids, people ->
+            interactionIds = ids
+            // Everyone in it is who this is about; any of them can be taken off again.
+            personIds = (personIds + people).distinct()
+        }
         ErrorNote(action.error)
         SheetActions("Save", {
             var problem: String? = null
@@ -351,6 +360,10 @@ internal fun JournalSheet(repo: CaptureRepository, zone: ZoneId, categoryId: Str
         LTextField("Write", text, { text = it }, singleLine = false, minLines = 6)
         if (text.contains("{{entry:")) {
             Text("Lines like {{entry:…}} are time entries. They fill in with the entry’s details when the page is read, so keep each one where you want it to appear.", style = Type.bodySmall)
+            if (existing != null) {
+                Label("As it reads")
+                Markdown(existing.body)
+            }
         }
         ErrorNote(action.error ?: categories.error ?: pages.error)
         SheetActions("Save", {

@@ -7,6 +7,7 @@ const KNOWN =
 /** Whatever is filed under `socialId`, the well-known ones nothing has been said about, and chats
  * kept as interactions. */
 export function isDistraction(p: Piece, socialId: string | null): boolean {
+  if (p.allowed) return false;
   if (p.aside) return true;
   return p.rule ? socialId !== null && p.categoryId === socialId : KNOWN.test(p.match.value);
 }

@@ -5,6 +5,8 @@ export interface Timeline {
   segments: Segment[];
   /** What is going on now, and what it may be turning into. */
   live: (Segment & { pending: string | null }) | null;
+  /** Closed stretches too short to be drafts. */
+  shorts: Segment[];
   leftovers: { at: number; label: string; ms: number }[];
 }
 
@@ -14,6 +16,9 @@ interface Current {
   key: string | null;
   mixed: boolean;
 }
+
+/** How the rule made from a user's activity mark is told apart from a saved one. */
+export const MARK = 'mark:';
 
 const duration = (p: Piece) => p.end - p.start;
 const endOf = (items: readonly Piece[]) => (items.at(-1) as Piece).end;
@@ -43,6 +48,12 @@ function latestRun(items: readonly Piece[], glance: number): number {
   return from;
 }
 
+/** A stretch of pieces as one thing, named after its biggest part. Null if it has no activity. */
+export function summarize(items: Piece[], mixed: boolean): Segment | null {
+  if (!items.length || items.every((p) => p.aside)) return null;
+  return { ...segment({ items, key: null, mixed: true }), mixed };
+}
+
 function segment(current: Current): Segment {
   const { items, mixed } = current;
   const own = items.filter((p) => !p.helper && (mixed || p.key === current.key));
@@ -52,7 +63,16 @@ function segment(current: Current): Segment {
   const start = startOf(items);
   const end = endOf(items);
   const distracted = items.filter((p) => p.aside || (!p.helper && p.key !== main.key));
-  const lost = distracted.reduce((sum, p) => sum + duration(p), 0);
+  const counted = distracted.filter((p) => !p.allowed);
+  const lost = counted.reduce((sum, p) => sum + duration(p), 0);
+  const detours = new Map<string, Segment['detours'][number]>();
+  for (const p of distracted) {
+    const label = p.source ?? p.label;
+    const row = detours.get(label) ?? { label, ms: 0, counted: false };
+    row.ms += duration(p);
+    row.counted ||= !p.allowed;
+    detours.set(label, row);
+  }
   return {
     start,
     end,
@@ -63,7 +83,8 @@ function segment(current: Current): Segment {
     // Time tracked, less time distracted, over time tracked.
     focus: Math.round(((end - start - lost) / (end - start)) * 100),
     mixed,
-    detours: timeBy(distracted, (p) => p.label).map(([label, ms]) => ({ label, ms })),
+    detours: [...detours.values()].sort((a, b) => b.ms - a.ms),
+    activityId: main.rule?.id.startsWith(MARK) ? main.rule.id.slice(MARK.length) : null,
     devices: [...new Set(items.map((p) => p.device))],
     also: [...new Set(items.flatMap((p) => p.also))],
   };
@@ -80,20 +101,33 @@ const begin = (items: Piece[]): Current => ({
  * back makes it a distraction; staying `confirmMinutes` on something else ends the old stretch at
  * the moment it was left, and starts the new one from there.
  */
-export function runTimer(pieces: readonly Piece[], settings: Settings, now: number): Timeline {
+export function runTimer(
+  pieces: readonly Piece[],
+  settings: Settings,
+  now: number,
+  /** Moments where the user ended the timer: a stretch never runs across one. */
+  cuts: readonly number[] = [],
+): Timeline {
   const confirm = settings.confirmMinutes * 60_000;
   const glance = settings.returnMinutes * 60_000;
   const idle = settings.idleMinutes * 60_000;
   const segments: Segment[] = [];
   const leftovers: Timeline['leftovers'] = [];
+  const shorts: Segment[] = [];
   let current: Current | null = null;
   let pending: Piece[] = [];
 
   const close = (c: Current) => {
     // Nothing but interactions: there is no activity here to log.
     if (c.items.every((p) => p.aside)) return;
-    if (lengthOf(c.items) >= confirm) segments.push(segment(c));
+    const length = lengthOf(c.items);
+    // One the user named or ended by hand is wanted however short it is.
+    const meant =
+      length >= 60_000 &&
+      (c.items.some((p) => p.rule?.id.startsWith(MARK)) || cuts.includes(endOf(c.items)));
+    if (length >= confirm || meant) segments.push(segment(c));
     else {
+      shorts.push(segment(c));
       for (const p of c.items) leftovers.push({ at: p.start, label: p.label, ms: duration(p) });
     }
   };
@@ -137,7 +171,10 @@ export function runTimer(pieces: readonly Piece[], settings: Settings, now: numb
   };
 
   for (const p of pieces) {
-    if (current && p.start - endOf(pending.length ? pending : current.items) >= idle) flush();
+    if (current) {
+      const last = endOf(pending.length ? pending : current.items);
+      if (p.start - last >= idle || cuts.some((c) => c >= last && c <= p.start)) flush();
+    }
     if (!current) {
       current = begin([p]);
       continue;
@@ -157,17 +194,19 @@ export function runTimer(pieces: readonly Piece[], settings: Settings, now: numb
 
   let live: Timeline['live'] = null;
   const open: Current | null = current;
+  const lastSeen = open ? endOf(pending.length ? pending : open.items) : 0;
   if (
     open &&
     !open.items.every((p) => p.aside) &&
-    now - endOf(pending.length ? pending : open.items) < idle
+    now - lastSeen < idle &&
+    !cuts.some((c) => c >= lastSeen && c <= now)
   ) {
     const next = pending.filter((p) => !p.helper).at(-1);
     // What is on screen now counts as distraction at once, not only when the timer has decided.
     const sofar = { ...open, items: [...open.items, ...pending] };
     live = { ...segment(sofar), pending: next?.label ?? null };
   } else flush();
-  return { segments, live, leftovers };
+  return { segments, live, shorts, leftovers };
 }
 
 /** Cuts pieces at the edges of `ranges` and marks what is inside them. */

@@ -5,7 +5,9 @@ import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import { Pills } from '../../../shared/ui/Pills';
 import { Select, TextArea, TextField } from '../../../shared/ui/Field';
 import type { Draft, Rule } from '../api/collect-api';
-import { describeDetours, type Edit } from '../domain/drafts';
+import { describeDetours, draftKey, type Edit } from '../domain/drafts';
+import { length } from '../domain/duration';
+import { DistractionChoice } from './DistractionChoice';
 import { useCollectDeps } from '../hooks/collect-context';
 import { useChoices, useWrite } from '../hooks/queries';
 import s from './collect.module.css';
@@ -20,23 +22,19 @@ export function useClock() {
   };
 }
 
-export const length = (ms: number) => {
-  const minutes = Math.round(ms / 60_000);
-  return minutes < 60
-    ? `${String(minutes)}m`
-    : `${String(Math.floor(minutes / 60))}h ${two(minutes % 60)}m`;
-};
-
 export function DraftCard({
   draft,
   rules,
   onEdit,
   canJoin,
+  rivals,
 }: {
   draft: Draft;
   rules: Rule[];
   onEdit: (edit: Edit) => void;
   canJoin: boolean;
+  /** Drafts of other devices over the same time. */
+  rivals: Draft[];
 }) {
   const { api, timezone, PeoplePicker } = useCollectDeps();
   const clock = useClock();
@@ -48,10 +46,13 @@ export function DraftCard({
   );
   const [summary, setSummary] = useState('');
   const [title, setTitle] = useState(draft.title ?? '');
-  const [notes, setNotes] = useState(describeDetours(draft.detours));
+  // Follows the choice of what counts until something is typed over it.
+  const [typedNotes, setNotes] = useState<string | null>(null);
+  const notes = typedNotes ?? describeDetours(draft.detours);
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? '');
   const [taskId, setTaskId] = useState(draft.taskId ?? '');
-  const [focus, setFocusValue] = useState(String(draft.focus));
+  const [typedFocus, setFocusValue] = useState<string | null>(null);
+  const focus = typedFocus ?? String(draft.focus);
   const [from, setFrom] = useState(clock(draft.start));
   const [to, setTo] = useState(clock(draft.end));
   const [personIds, setPersonIds] = useState<string[]>([]);
@@ -93,12 +94,15 @@ export function DraftCard({
       description: notes.trim() || null,
       categoryId: taskId ? null : categoryId || null,
       taskId: taskId || null,
-      focus: focus.trim() === '' ? null : Number(focus),
+      focus: typedFocus === null ? draft.focus : focus.trim() === '' ? null : Number(focus),
+      device: draft.deviceId,
       ...(personIds.length > 0 && { personIds }),
       freeOnly,
     });
   });
-  const discard = useWrite(() => api.discard({ start: draft.start, end: draft.end }));
+  const discard = useWrite(() =>
+    api.discard({ start: draft.start, end: draft.end, device: draft.deviceId }),
+  );
   /** The time is already logged: charge this distraction, and any other, to those entries. */
   const addFocus = useWrite(async () => {
     await api.applyFocus({
@@ -120,7 +124,7 @@ export function DraftCard({
   const category = choices.categories.find((c) => c.value === categoryId)?.label;
 
   return (
-    <article className={s.card}>
+    <article className={s.card} id={draftKey(draft)}>
       <header className={s.head}>
         <span className={s.avatar}>{draft.label.slice(0, 1).toUpperCase()}</span>
         <div>
@@ -149,8 +153,20 @@ export function DraftCard({
             <span key={chip}>{chip}</span>
           ))}
       </p>
-      {draft.detours.length > 0 && <p>{describeDetours(draft.detours)}</p>}
+      <DistractionChoice
+        items={draft.detours}
+        range={{ device: draft.deviceId, start: draft.start, end: draft.end }}
+      />
       {draft.also.length > 0 && <p>Also open: {draft.also.join(', ')}</p>}
+      {rivals.length > 0 && (
+        <p className={s.existing}>
+          Overlaps{' '}
+          {rivals
+            .map((r) => `${r.label} on ${r.devices.join()} (${clock(r.start)}–${clock(r.end)})`)
+            .join(', ')}
+          . Approving this one leaves only the rest of the others to choose from.
+        </p>
+      )}
       {overlapping && (
         <p className={s.existing}>
           You already have{' '}
@@ -233,7 +249,7 @@ export function DraftCard({
               disabled={from <= clock(draft.start) || from >= clock(draft.end)}
               title="Set From to the time to split at"
               onClick={() => {
-                onEdit({ kind: 'split', start: draft.start, at: at(from, draft.start) });
+                onEdit({ kind: 'split', key: draftKey(draft), at: at(from, draft.start) });
               }}
             >
               Split at From
@@ -242,7 +258,7 @@ export function DraftCard({
               <Button
                 variant="ghost"
                 onClick={() => {
-                  onEdit({ kind: 'join', start: draft.start });
+                  onEdit({ kind: 'join', key: draftKey(draft) });
                 }}
               >
                 Join with next

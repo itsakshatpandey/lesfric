@@ -17,10 +17,11 @@ import {
   addDays,
   startOfDayInZone,
   todayIn,
+  toDateStringInZone,
   type DateString,
 } from '../../../../shared/time/dates.js';
 import type { CaptureEvent, Journal, Plan, Progress } from '../domain/types.js';
-import { entryIdsIn, renderJournal } from '../domain/journal-render.js';
+import { entryIdsIn, renderJournal, withEntries } from '../domain/journal-render.js';
 import type { CategoriesPort, EntriesPort, GoalsPort } from '../ports.js';
 import type { FeelingRepository, ThoughtRepository } from '../repositories/capture.repository.js';
 import type {
@@ -100,12 +101,62 @@ export class RecordsService {
     });
   }
 
-  listJournals(ctx: RequestContext, query: JournalListQuery): Promise<Journal[]> {
+  /**
+   * The stored pages, each with every time entry of its day in an automatically journaled
+   * category, and a page for each such day that nothing has been written for.
+   */
+  async listJournals(ctx: RequestContext, query: JournalListQuery): Promise<Journal[]> {
     const days = range(query);
-    return this.journals.list(ctx.userId, {
-      ...(query.categoryId && { categoryId: query.categoryId }),
-      ...(days && { range: days }),
+    const [stored, logged] = await Promise.all([
+      this.journals.list(ctx.userId, {
+        ...(query.categoryId && { categoryId: query.categoryId }),
+        ...(days && { range: days }),
+      }),
+      this.journaled(ctx, days),
+    ]);
+    const starts = new Map(logged.map((e) => [e.id, e.start]));
+    const byDay = new Map<string, typeof logged>();
+    for (const entry of logged) {
+      if (query.categoryId && entry.categoryId !== query.categoryId) continue;
+      const key = `${entry.date} ${entry.categoryId}`;
+      byDay.set(key, [...(byDay.get(key) ?? []), entry]);
+    }
+    const pages = stored.map((page) => {
+      const key = `${page.date} ${page.categoryId}`;
+      const own = byDay.get(key) ?? [];
+      byDay.delete(key);
+      return { ...page, text: withEntries(page.text, own, starts, ctx.timezone) };
     });
+    for (const own of byDay.values()) {
+      const [first] = own;
+      if (!first) continue;
+      pages.push({
+        id: this.ids.next(),
+        userId: ctx.userId,
+        categoryId: first.categoryId,
+        date: first.date,
+        text: withEntries('', own, starts, ctx.timezone),
+        createdAt: first.start,
+        updatedAt: first.start,
+      });
+    }
+    return pages.sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  /** Automatically journaled entries that started on the days asked for, each with its day. */
+  private async journaled(ctx: RequestContext, days: DateRange | undefined) {
+    const found = await this.entries.journaled(
+      ctx,
+      days
+        ? {
+            from: startOfDayInZone(days.from, ctx.timezone),
+            to: startOfDayInZone(addDays(days.to, 1), ctx.timezone),
+          }
+        : {},
+    );
+    return found
+      .map((e) => ({ ...e, date: toDateStringInZone(e.start, ctx.timezone) }))
+      .filter((e) => !days || (e.date >= days.from && e.date <= days.to));
   }
 
   /** Each page as it reads, with its time entries filled in. */
@@ -128,9 +179,10 @@ export class RecordsService {
   }
 
   async deleteJournal(ctx: RequestContext, categoryId: string, date: DateString): Promise<void> {
-    if (!(await this.journals.delete(ctx.userId, categoryId, date))) {
-      throw new NotFoundError('Journal page');
-    }
+    if (await this.journals.delete(ctx.userId, categoryId, date)) return;
+    // A page made of nothing but time entries isn't stored, so there is nothing to remove.
+    const logged = await this.journaled(ctx, { from: date, to: date });
+    if (!logged.some((e) => e.categoryId === categoryId)) throw new NotFoundError('Journal page');
   }
 
   listPlans(ctx: RequestContext, query: PlanListQuery): Promise<Plan[]> {

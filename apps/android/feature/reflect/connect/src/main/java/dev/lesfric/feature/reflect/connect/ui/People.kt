@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.LocalDocumentSlots
 import kotlinx.serialization.json.JsonArray
 import androidx.activity.compose.BackHandler
@@ -66,6 +68,16 @@ private fun daysAgo(date: String, today: String): String {
 internal fun PeopleList(repo: ConnectRepository, today: String, onOpen: (String) -> Unit) {
     val people = load(repo, "people") { repo.people() }
     var query by remember { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf("recent") }
+    // Groups are free text, so "Friend" and "friend" are offered once.
+    val groups = people.data.orEmpty().mapNotNull { it.group }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+    val order: Comparator<Person> = when (sort) {
+        "time" -> compareByDescending { it.totalMinutes }
+        "longest" -> compareBy { it.lastSeen ?: "9999" }
+        "name" -> compareBy { it.name.lowercase() }
+        else -> compareByDescending { it.lastSeen.orEmpty() }
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -78,7 +90,17 @@ internal fun PeopleList(repo: ConnectRepository, today: String, onOpen: (String)
             Text("Nobody here yet. Add the people in your life with + Person.", style = Type.bodySmall, modifier = Modifier.padding(vertical = 24.dp))
         }
         if (people.data.orEmpty().size > 6) LTextField("Search", query, { query = it })
-        people.data.orEmpty().filter { query.isBlank() || it.name.contains(query.trim(), true) }.forEach { person ->
+        if (groups.isNotEmpty()) {
+            Choice("Group", listOf("" to "All groups") + groups.map { it.lowercase() to it }, group) { group = it }
+        }
+        if (people.data.orEmpty().size > 1) {
+            Choice("Sort", listOf("recent" to "Recently seen", "time" to "Most time", "longest" to "Longest since", "name" to "Name"), sort) { sort = it }
+        }
+        val needle = query.trim()
+        people.data.orEmpty().filter { person ->
+            (group.isEmpty() || person.group?.lowercase() == group) &&
+                (needle.isEmpty() || listOf(person.name, person.group, person.from, person.metAt).any { it?.contains(needle, true) == true })
+        }.sortedWith(order).forEach { person ->
             Row(
                 Modifier.fillMaxWidth().card().clickable { onOpen(person.id) }
                     .semantics { contentDescription = "Open ${person.name}" }

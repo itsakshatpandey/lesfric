@@ -4,6 +4,7 @@ import { todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Select } from '../../../../shared/ui/Field';
+import { Markdown } from '../../../../shared/ui/Markdown';
 import type { CaptureEvent, Feeling, Moment, Thought } from '../api/capture-api';
 import { dailyMood } from '../domain/mood';
 import { clockText } from '../domain/when';
@@ -329,9 +330,9 @@ export function DayJournal({ date }: { date: string }) {
               >
                 <span className={d.body}>
                   <b>{nameOf(p.categoryId)}</b>
-                  <span className={d.clamp}>{p.body}</span>
                 </span>
               </button>
+              <Markdown source={p.body} />
             </li>
           ))}
         </ul>

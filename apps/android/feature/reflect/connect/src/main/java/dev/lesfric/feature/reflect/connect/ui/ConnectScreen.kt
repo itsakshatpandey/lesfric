@@ -85,7 +85,7 @@ fun peopleSlots(repo: ConnectRepository, timezone: String, entryEditor: EntryEdi
     }
 
     @Composable
-    override fun InteractionPicker(personIds: List<String>, value: List<String>, onChange: (List<String>) -> Unit) =
+    override fun InteractionPicker(personIds: List<String>, value: List<String>, onChange: (List<String>, List<String>) -> Unit) =
         InteractionChips(repo, ZoneId.of(timezone), personIds, value, onChange)
 
     @Composable
@@ -325,7 +325,7 @@ private const val OFFERED = 12
 
 /** Which interactions a thought or feeling is about. Hidden until there is one to pick. */
 @Composable
-private fun InteractionChips(repo: ConnectRepository, zone: ZoneId, personIds: List<String>, value: List<String>, onChange: (List<String>) -> Unit) {
+private fun InteractionChips(repo: ConnectRepository, zone: ZoneId, personIds: List<String>, value: List<String>, onChange: (List<String>, List<String>) -> Unit) {
     val today = Dates.today(zone.id)
     val from = Dates.addDays(today, -365)
     val feed = load(repo, from to today) { repo.interactions(from, today) }
@@ -341,7 +341,9 @@ private fun InteractionChips(repo: ConnectRepository, zone: ZoneId, personIds: L
             val names = item.personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name }
             val text = listOfNotNull(if (day == today) "Today" else Dates.short(day, today), nameList(names), item.topic ?: item.timeEntry?.label).joinToString(" · ")
             val on = item.id in value
-            Chip(text, on, { onChange(if (on) value - item.id else value + item.id) })
+            Chip(text, on, {
+                if (on) onChange(value - item.id, emptyList()) else onChange(value + item.id, item.personIds)
+            })
         }
     }
 }

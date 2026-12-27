@@ -64,3 +64,31 @@ export function renderJournal(
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/**
+ * The page with a line for every entry given that it doesn't mention yet, each put before the
+ * first entry that started later, so the day reads in order. What was written stays where it was.
+ */
+export function withEntries(
+  text: string,
+  entries: readonly JournalEntry[],
+  starts: ReadonlyMap<string, Date>,
+  timezone: string,
+): string {
+  const there = new Set(entryIdsIn(text));
+  const missing = entries
+    // Some older pages hold an entry's details as written text.
+    .filter((e) => !there.has(e.id) && !text.includes(describe(e, timezone).split('\n')[0] ?? ''))
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  if (missing.length === 0) return text;
+  const lines = text ? text.split('\n') : [];
+  for (const entry of missing) {
+    const later = lines.findIndex((line) => {
+      const id = TOKEN_LINE.exec(line.trim())?.[1];
+      return id !== undefined && (starts.get(id)?.getTime() ?? 0) > entry.start.getTime();
+    });
+    if (later < 0) lines.push('', entryToken(entry.id));
+    else lines.splice(later, 0, entryToken(entry.id), '');
+  }
+  return lines.join('\n').trim();
+}

@@ -1,4 +1,4 @@
-package dev.lesfric.feature.reflect.connect.ui
+package dev.lesfric.core.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,8 +19,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.lesfric.core.ui.Tokens
-import dev.lesfric.core.ui.Type
 
 private val inline = Regex("""\*\*(.+?)\*\*|~~(.+?)~~|`([^`]+)`|\*([^*\s][^*]*)\*|\b_(.+?)_\b""")
 
@@ -55,7 +53,7 @@ private fun Item(marker: String, indent: String, text: String, style: TextStyle 
 
 /** The everyday subset of markdown: headings, lists, checkboxes, bold, italics and code. */
 @Composable
-internal fun Markdown(source: String) {
+fun Markdown(source: String) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         source.lines().forEach { line ->
             if (line.isBlank()) return@forEach

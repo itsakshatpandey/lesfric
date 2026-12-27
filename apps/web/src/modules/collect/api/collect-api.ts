@@ -1,4 +1,6 @@
 import type {
+  CollectActivity,
+  CollectAllow,
   CollectAppResponse,
   CollectApprove,
   CollectDayResponse,
@@ -16,6 +18,9 @@ export type Rule = CollectRuleResponse;
 export type Settings = CollectSettingsBody;
 export type UsedApp = CollectAppResponse;
 export type { CollectInteraction as Interaction };
+export type { CollectActivity as Activity, CollectAllow as Allow };
+export type Live = Day['lives'][number];
+export type Track = Day['tracked'][number];
 export type { CollectApprove as Approval, CollectRuleInput as RuleInput };
 
 export interface CollectApi {
@@ -27,6 +32,13 @@ export interface CollectApi {
   approve(input: CollectApprove): Promise<void>;
   discard(input: CollectDiscard): Promise<void>;
   restore(id: string): Promise<void>;
+  /** Says what a device is being used for, until its timer ends. */
+  setActivity(input: CollectActivity): Promise<void>;
+  deleteActivity(id: string): Promise<void>;
+  /** Ends a device's timer now. */
+  stop(device: string): Promise<void>;
+  /** Which apps don't count as distraction over a stretch. */
+  allow(input: CollectAllow): Promise<void>;
   rules(): Promise<Rule[]>;
   saveRule(input: CollectRuleInput): Promise<Rule>;
   deleteRule(id: string): Promise<void>;

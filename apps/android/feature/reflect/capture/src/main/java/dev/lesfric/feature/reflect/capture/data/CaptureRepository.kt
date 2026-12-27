@@ -56,7 +56,8 @@ data class Thought(
 data class Event(val id: String, val description: String, val at: String)
 
 @Serializable
-data class Journal(val id: String, val categoryId: String, val date: String, val text: String)
+/** [text] is what was written; [body] is the page as it reads, with its time entries filled in. */
+data class Journal(val id: String, val categoryId: String, val date: String, val text: String, val body: String = text)
 
 @Serializable
 data class Plan(val id: String, val date: String, val text: String)

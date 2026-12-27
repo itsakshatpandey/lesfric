@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Ring } from '../../../shared/ui/Ring';
-import type { Day } from '../api/collect-api';
-import { length, useClock } from './DraftCard';
+import type { Day, Live } from '../api/collect-api';
+import { LiveActions } from './LiveActions';
+import { DistractionChoice } from './DistractionChoice';
+import { length } from '../domain/duration';
+import { useClock } from './DraftCard';
 import s from './collect.module.css';
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -22,7 +25,7 @@ function useNow() {
 }
 
 /** What is going on right now, counting up second by second. */
-export function LiveTimer({ live }: { live: Day['live'] }) {
+export function LiveTimer({ live }: { live: Live | null }) {
   const now = useNow();
   const clock = useClock();
   if (!live) {
@@ -37,12 +40,12 @@ export function LiveTimer({ live }: { live: Day['live'] }) {
     );
   }
   const seconds = Math.max(0, Math.floor((now - Date.parse(live.start)) / 1000));
-  const lost = live.detours.reduce((sum, d) => sum + d.seconds, 0);
+  const lost = live.detours.reduce((sum, d) => sum + (d.counted ? d.seconds : 0), 0);
   return (
-    <section className={s.hero} aria-label="Live timer">
+    <section className={s.hero} aria-label={`Live timer on ${live.devices.join()}`}>
       <div>
         <span className={s.eyebrow}>
-          <i className={s.dot} /> Now
+          <i className={s.dot} /> Now on {live.devices.join()}
         </span>
         <h2>{live.label}</h2>
         <time className={s.ticker}>
@@ -53,15 +56,11 @@ export function LiveTimer({ live }: { live: Day['live'] }) {
           {live.pending && ` · may be switching to ${live.pending}`}
         </p>
         <p className={s.lost}>{lost ? `Distracted for ${span(lost)}` : 'Not distracted so far'}</p>
-        {lost > 0 && (
-          <ul className={s.culprits}>
-            {live.detours.map((d) => (
-              <li key={d.label}>
-                {d.label} <b>{span(d.seconds)}</b>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DistractionChoice
+          items={live.detours}
+          range={{ device: live.deviceId, start: live.start, end: null }}
+        />
+        <LiveActions live={live} />
       </div>
       <div className={s.gauge}>
         <Ring

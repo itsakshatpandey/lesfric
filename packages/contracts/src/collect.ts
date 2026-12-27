@@ -89,12 +89,16 @@ export const CollectApproveSchema = z.strictObject({
   personIds: PersonIdsSchema.optional(),
   /** Leave out the time that existing entries already cover. */
   freeOnly: z.boolean().optional(),
+  /** The device whose draft this is. */
+  device: z.string().max(64).optional(),
 });
 export type CollectApprove = z.infer<typeof CollectApproveSchema>;
 
 export const CollectDiscardSchema = z.strictObject({
   start: IsoDateTimeSchema,
   end: IsoDateTimeSchema,
+  /** Only that device's draft is discarded. */
+  device: z.string().max(64).optional(),
 });
 export type CollectDiscard = z.infer<typeof CollectDiscardSchema>;
 
@@ -114,6 +118,42 @@ export const CollectFocusSchema = z.strictObject({
 });
 export type CollectFocus = z.infer<typeof CollectFocusSchema>;
 
+const DeviceIdSchema = z.string().regex(/^[\w-]{4,64}$/);
+
+/** Says what a device is being used for, from `start` until its timer ends. */
+export const CollectActivitySchema = z.strictObject({
+  device: DeviceIdSchema,
+  start: IsoDateTimeSchema,
+  title: z.string().trim().min(1).max(300),
+  categoryId: IdSchema.nullable(),
+  taskId: IdSchema.nullable(),
+  /** The app or site in front when this was said: part of the activity, never a distraction. */
+  labels: z.array(z.string().max(200)).max(50),
+});
+export type CollectActivity = z.infer<typeof CollectActivitySchema>;
+
+/** Ends a device's running timer now; what comes next starts a new one. */
+export const CollectStopSchema = z.strictObject({ device: DeviceIdSchema });
+export type CollectStop = z.infer<typeof CollectStopSchema>;
+
+/** Which apps are not to count as distraction over a stretch. An empty list counts them all. */
+export const CollectAllowSchema = z.strictObject({
+  /** Null for every device, as for a time entry that none made. */
+  device: DeviceIdSchema.nullable(),
+  start: IsoDateTimeSchema,
+  /** Null for a running timer: until it ends. */
+  end: IsoDateTimeSchema.nullable(),
+  labels: z.array(z.string().max(200)).max(100),
+});
+export type CollectAllow = z.infer<typeof CollectAllowSchema>;
+
+/** `counted` is false for one chosen not to count as distraction. */
+export interface CollectDistraction {
+  label: string;
+  seconds: number;
+  counted: boolean;
+}
+
 /** A time entry that had distraction in it. */
 export interface CollectAffected {
   id: string;
@@ -124,7 +164,9 @@ export interface CollectAffected {
   focus: number | null;
   next: number;
   seconds: number;
-  by: { label: string; seconds: number }[];
+  by: CollectDistraction[];
+  /** The device it was tracked on, if Collect made it. */
+  deviceId: string | null;
 }
 
 export interface CollectDraft {
@@ -140,7 +182,8 @@ export interface CollectDraft {
   unmapped: boolean;
   /** How to recognise it again, for "always do this". */
   match: { by: 'app' | 'site' | 'detail'; value: string } | null;
-  detours: { label: string; seconds: number }[];
+  detours: CollectDistraction[];
+  deviceId: string;
   devices: string[];
   also: string[];
   existing: {
@@ -154,9 +197,48 @@ export interface CollectDraft {
   covered: boolean;
 }
 
+export type CollectLive = CollectDraft & {
+  pending: string | null;
+  /** Set when it was said what this is. */
+  activityId: string | null;
+};
+
+/** A stretch as a device's own timer saw it, reviewed or not. */
+export interface CollectBlock {
+  start: string;
+  end: string;
+  label: string;
+  categoryId: string | null;
+  focus: number;
+  /** Too short to have become a draft. */
+  short: boolean;
+  apps: { label: string; seconds: number }[];
+}
+
+export interface CollectTrack {
+  deviceId: string;
+  name: string;
+  blocks: CollectBlock[];
+}
+
 export interface CollectDayResponse {
   date: string;
-  live: (CollectDraft & { pending: string | null }) | null;
+  /** The most recently active of `lives`. */
+  live: CollectLive | null;
+  /** One running timer for each device in use. */
+  lives: CollectLive[];
+  /** Each device's automatic tracking, kept whatever was approved or discarded. */
+  tracked: CollectTrack[];
+  /** The day's time entries, with the device of those Collect made. */
+  entries: {
+    id: string;
+    start: string;
+    end: string | null;
+    label: string;
+    categoryId: string | null;
+    focus: number | null;
+    deviceId: string | null;
+  }[];
   drafts: CollectDraft[];
   /** All the time counted on this day, across devices. */
   trackedSeconds: number;
@@ -170,7 +252,7 @@ export interface CollectDayResponse {
   affected: CollectAffected[];
   /** Stretches kept as interactions only. */
   interactions: { start: string; end: string }[];
-  devices: { name: string; upTo: string }[];
+  devices: { id: string; name: string; upTo: string }[];
 }
 
 export interface CollectAppResponse {

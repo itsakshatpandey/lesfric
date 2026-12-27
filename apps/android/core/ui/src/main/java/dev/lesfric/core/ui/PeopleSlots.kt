@@ -27,7 +27,12 @@ interface PeopleSlots {
 
     /** Chooses which interactions a thought or feeling is about, narrowed to those with [personIds] if any. */
     @Composable
-    fun InteractionPicker(personIds: List<String>, value: List<String>, onChange: (List<String>) -> Unit)
+    fun InteractionPicker(
+        personIds: List<String>,
+        value: List<String>,
+        /** [people] are those of an interaction just chosen, for the record to take on. */
+        onChange: (ids: List<String>, people: List<String>) -> Unit,
+    )
 
     /** The interactions of one local date, each with its feelings and thoughts. */
     @Composable

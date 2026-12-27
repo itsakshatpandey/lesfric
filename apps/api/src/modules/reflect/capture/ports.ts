@@ -27,6 +27,20 @@ export interface EntriesPort {
   ): Promise<
     { id: string; label: string; description: string | null; start: Date; end: Date | null }[]
   >;
+  /** Entries, running ones too, in categories that journal their entries automatically. */
+  journaled(
+    ctx: RequestContext,
+    between: { from?: Date; to?: Date },
+  ): Promise<
+    {
+      id: string;
+      categoryId: string;
+      label: string;
+      description: string | null;
+      start: Date;
+      end: Date | null;
+    }[]
+  >;
 }
 
 /** What Capture needs to know about categories. Implemented by Chronicle. */

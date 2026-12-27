@@ -3,10 +3,19 @@ import { useState } from 'react';
 import { addDays, shortDate, todayIn } from '../../../shared/lib/dates';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
-import { describeDetours, applyEdits, type Edit } from '../domain/drafts';
+import {
+  describeDetours,
+  applyEdits,
+  draftKey,
+  nextOnDevice,
+  rivals,
+  type Edit,
+} from '../domain/drafts';
+import { dayBlocks, DayCalendar } from './DayCalendar';
 import { useCollectDeps } from '../hooks/collect-context';
 import { useDay, useRules, useWrite } from '../hooks/queries';
-import { DraftCard, length, useClock } from './DraftCard';
+import { length } from '../domain/duration';
+import { DraftCard, useClock } from './DraftCard';
 import { DayStats, Distractions, LiveTimer } from './Overview';
 import s from './collect.module.css';
 
@@ -24,7 +33,9 @@ export function Review() {
   const drafts = all.filter((d) => showCovered || !d.covered);
   const covered = all.filter((d) => d.covered).length;
   // Only what needs no decision: nothing logged there yet, and a known activity.
-  const clear = drafts.filter((d) => !d.existing.length && !d.unmapped && !d.mixed);
+  const clear = drafts.filter(
+    (d) => !d.existing.length && !d.unmapped && !d.mixed && !rivals(drafts, d).length,
+  );
   const approveAll = useWrite(async () => {
     for (const d of clear) {
       await api.approve({
@@ -35,11 +46,12 @@ export function Review() {
         categoryId: d.categoryId,
         taskId: d.taskId,
         focus: d.focus,
+        device: d.deviceId,
       });
     }
   });
   const restore = useWrite((id: string) => api.restore(id));
-  const live = day.data?.live;
+  const lives = date === today ? (day.data?.lives ?? []) : [];
 
   const go = (to: string) => {
     setDate(to);
@@ -85,14 +97,28 @@ export function Review() {
 
       {day.data && (
         <>
-          {date === today && <LiveTimer live={day.data.live} />}
+          {date === today &&
+            (lives.length === 0 ? (
+              <LiveTimer live={null} />
+            ) : (
+              lives.map((live) => <LiveTimer key={live.deviceId} live={live} />)
+            ))}
           <DayStats day={day.data} />
           <Distractions items={day.data.distractions} />
         </>
       )}
 
+      {day.data && (
+        <DayCalendar
+          date={date}
+          lanes={dayBlocks(day.data, drafts, (d) => {
+            document.getElementById(draftKey(d))?.scrollIntoView({ behavior: 'smooth' });
+          })}
+        />
+      )}
+
       {drafts.length > 0 && <h2 className={s.section}>To review · {drafts.length}</h2>}
-      {day.data && drafts.length === 0 && !live && (
+      {day.data && drafts.length === 0 && lives.length === 0 && (
         <p className={s.empty}>
           {day.data.devices.length === 0
             ? 'No device has sent anything yet.'
@@ -100,12 +126,13 @@ export function Review() {
         </p>
       )}
       <div className={s.list}>
-        {drafts.map((d, i) => (
+        {drafts.map((d) => (
           <DraftCard
-            key={`${d.start}-${d.end}`}
+            key={`${draftKey(d)} ${d.end}`}
             draft={d}
             rules={rules.data ?? []}
-            canJoin={i < drafts.length - 1 && drafts[i + 1] === all[all.indexOf(d) + 1]}
+            rivals={rivals(drafts, d)}
+            canJoin={nextOnDevice(drafts, d) !== undefined}
             onEdit={(edit) => {
               setEdits((list) => [...list, edit]);
             }}

@@ -27,13 +27,15 @@ export async function createCollectModule({
   connect,
 }: CollectModuleDeps): Promise<{ router: Router }> {
   const models = createCollectModels(conn);
-  const { events, devices, rules, decisions, settings } = models;
+  const { events, devices, rules, decisions, settings, marks, tracks } = models;
   await Promise.all([
     events.init(),
     devices.init(),
     rules.init(),
     decisions.init(),
     settings.init(),
+    marks.init(),
+    tracks.init(),
   ]);
   const service = new CollectService(
     new MongoCollectRepository(models),

@@ -103,7 +103,10 @@ class TrackerService : Service() {
         // Every few minutes, and as the screen goes off, so the other devices' timer is current.
         val interactive = getSystemService(PowerManager::class.java).isInteractive
         if (polls++ % UPLOAD_EVERY == 0 || !interactive) {
-            if (Collect.upload(this)) live = Collect.day()?.live
+            if (Collect.upload(this)) {
+                val mine = Collect.deviceId(this)
+                live = Collect.day()?.lives?.firstOrNull { it.deviceId == mine }
+            }
         }
         val app = UsageReader.lastOpened
         val site = app?.let { BrowserService.sites[it] }

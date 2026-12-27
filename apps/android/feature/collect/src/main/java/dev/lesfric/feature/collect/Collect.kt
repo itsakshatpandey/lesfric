@@ -14,8 +14,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import retrofit2.Call
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
 import retrofit2.http.Query
 import java.io.File
 import java.io.IOException
@@ -33,6 +36,17 @@ private interface CollectService {
     @POST("collect/discard") fun discard(@Body body: RequestBody): Call<ResponseBody>
     @POST("collect/interaction") fun interaction(@Body body: RequestBody): Call<ResponseBody>
     @POST("collect/focus") fun focus(@Body body: RequestBody): Call<ResponseBody>
+    @PUT("collect/activity") fun activity(@Body body: RequestBody): Call<ResponseBody>
+    @DELETE("collect/activity/{id}") fun deleteActivity(@Path("id") id: String): Call<ResponseBody>
+    @POST("collect/stop") fun stop(@Body body: RequestBody): Call<ResponseBody>
+    @PUT("collect/allow") fun allow(@Body body: RequestBody): Call<ResponseBody>
+    @DELETE("collect/discarded/{id}") fun restore(@Path("id") id: String): Call<ResponseBody>
+    @GET("collect/rules") fun rules(): Call<ResponseBody>
+    @PUT("collect/rules") fun saveRule(@Body body: RequestBody): Call<ResponseBody>
+    @DELETE("collect/rules/{id}") fun deleteRule(@Path("id") id: String): Call<ResponseBody>
+    @GET("collect/apps") fun apps(): Call<ResponseBody>
+    @GET("collect/settings") fun settings(): Call<ResponseBody>
+    @PUT("collect/settings") fun saveSettings(@Body body: RequestBody): Call<ResponseBody>
 }
 
 /**
@@ -52,9 +66,6 @@ object Collect {
         service = createRetrofit(url, tokens).create(CollectService::class.java)
         this.onWrite = onWrite
     }
-
-    /** The website, where mapping and timer settings are. */
-    val webPage get() = baseUrl.trimEnd('/').removeSuffix("/api/v1") + "/collect"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences("collect_sync", Context.MODE_PRIVATE)
@@ -80,23 +91,83 @@ object Collect {
         dayOf(JSONObject(run(service.day(date.toString()))))
     }.getOrNull()
 
-    fun approve(draft: Draft, title: String?, categoryId: String?, focus: Int) = write {
-        service.approve(
+    fun approve(draft: Draft, title: String?, categoryId: String?, focus: Int, personIds: List<String> = emptyList()) = write {
+        val notes = describeDetours(draft.detours)
+        val request = JSONObject().put("start", draft.start).put("end", draft.end)
+            .put("title", title ?: if (draft.taskId == null) draft.label else JSONObject.NULL)
+            .put("description", notes.ifEmpty { null } ?: JSONObject.NULL)
+            .put("categoryId", if (draft.taskId == null) categoryId ?: JSONObject.NULL else JSONObject.NULL)
+            .put("taskId", draft.taskId ?: JSONObject.NULL)
+            .put("focus", focus)
+            // Time that entries already cover is left to them.
+            .put("freeOnly", draft.existing.isNotEmpty())
+        if (draft.deviceId.isNotEmpty()) request.put("device", draft.deviceId)
+        if (personIds.isNotEmpty()) request.put("personIds", JSONArray(personIds))
+        service.approve(body(request))
+    }
+
+    fun discard(draft: Draft) = write {
+        val request = JSONObject().put("start", draft.start).put("end", draft.end)
+        if (draft.deviceId.isNotEmpty()) request.put("device", draft.deviceId)
+        service.discard(body(request))
+    }
+
+    fun restore(id: String) = write { service.restore(id) }
+
+    /** Says what a device is being used for, from [live]'s start until its timer ends. */
+    fun setActivity(live: Live, title: String, categoryId: String?, taskId: String?) = write {
+        service.activity(
             body(
-                JSONObject().put("start", draft.start).put("end", draft.end)
-                    .put("title", title ?: if (draft.taskId == null) draft.label else JSONObject.NULL)
-                    .put("description", JSONObject.NULL)
-                    .put("categoryId", if (draft.taskId == null) categoryId ?: JSONObject.NULL else JSONObject.NULL)
-                    .put("taskId", draft.taskId ?: JSONObject.NULL)
-                    .put("focus", focus)
-                    // Time that entries already cover is left to them.
-                    .put("freeOnly", draft.existing.isNotEmpty()),
+                JSONObject().put("device", live.deviceId).put("start", live.start).put("title", title)
+                    .put("categoryId", if (taskId == null) categoryId ?: JSONObject.NULL else JSONObject.NULL)
+                    .put("taskId", taskId ?: JSONObject.NULL)
+                    // What was in front when this was first said is the activity itself.
+                    .put("labels", JSONArray(if (live.activityId == null && live.matched) listOf(live.label) else emptyList<String>())),
             ),
         )
     }
 
-    fun discard(draft: Draft) = write {
-        service.discard(body(JSONObject().put("start", draft.start).put("end", draft.end)))
+    fun deleteActivity(id: String) = write { service.deleteActivity(id) }
+
+    /** Ends a device's running timer now; what comes next starts a new one. */
+    fun stopTimer(device: String) = write { service.stop(body(JSONObject().put("device", device))) }
+
+    /** Leaves [labels] out of the distraction over a stretch. An empty list counts them all. */
+    fun allow(device: String?, start: String, end: String?, labels: List<String>) = write {
+        service.allow(
+            body(
+                JSONObject().put("device", device ?: JSONObject.NULL).put("start", start)
+                    .put("end", end ?: JSONObject.NULL).put("labels", JSONArray(labels)),
+            ),
+        )
+    }
+
+    fun rules(): List<Rule> = JSONArray(run(service.rules())).let { list ->
+        (0 until list.length()).map { ruleOf(list.getJSONObject(it)) }
+    }
+
+    fun apps(): List<AppUse> = JSONArray(run(service.apps())).let { list ->
+        (0 until list.length()).map {
+            val app = list.getJSONObject(it)
+            AppUse(app.getString("by"), app.getString("value"), app.getString("label"), app.getLong("minutes"))
+        }
+    }
+
+    fun saveRule(rule: Rule) = write { service.saveRule(body(ruleJson(rule))) }
+
+    fun deleteRule(id: String) = write { service.deleteRule(id) }
+
+    fun settings(): TimerSettings = JSONObject(run(service.settings())).let {
+        TimerSettings(it.getInt("confirmMinutes"), it.getDouble("returnMinutes"), it.getInt("idleMinutes"))
+    }
+
+    fun saveSettings(settings: TimerSettings) = write {
+        service.saveSettings(
+            body(
+                JSONObject().put("confirmMinutes", settings.confirmMinutes)
+                    .put("returnMinutes", settings.returnMinutes).put("idleMinutes", settings.idleMinutes),
+            ),
+        )
     }
 
     fun interaction(draft: Draft, personIds: List<String>, medium: String, summary: String) = write {
@@ -109,9 +180,9 @@ object Collect {
         )
     }
 
-    /** Charges today's distraction to its time entries, or to those named. */
-    fun applyFocus(entryIds: List<String>? = null) = write {
-        val request = JSONObject().put("date", LocalDate.now().toString())
+    /** Charges a day's distraction to its time entries, or to those named. */
+    fun applyFocus(date: LocalDate, entryIds: List<String>? = null) = write {
+        val request = JSONObject().put("date", date.toString())
         entryIds?.let { request.put("entryIds", JSONArray(it)) }
         service.focus(body(request))
     }
@@ -184,7 +255,7 @@ object Collect {
             lines to position + from
         }
 
-    private fun deviceId(context: Context): String {
+    fun deviceId(context: Context): String {
         prefs(context).getString("device", null)?.let { return it }
         return UUID.randomUUID().toString().also { prefs(context).edit().putString("device", it).commit() }
     }

@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import { toDomain } from '../../../../shared/db/schema-helpers.js';
-import type { Decision, Device, Event, Rule, Settings } from '../../domain/types.js';
+import type { CollectTrack } from '@lesfric/contracts';
+import type { Decision, Device, Event, Mark, Rule, Settings } from '../../domain/types.js';
 import type {
   CollectModels,
   DecisionDoc,
   DeviceDoc,
+  MarkDoc,
   RuleDoc,
+  TrackDoc,
 } from '../../models/collect.models.js';
 import type { CollectRepository } from '../collect.repository.js';
 
@@ -98,6 +101,50 @@ export class MongoCollectRepository implements CollectRepository {
   async deleteDiscarded(userId: string, id: string): Promise<boolean> {
     const res = await this.models.decisions.deleteOne({ _id: id, userId, status: 'discarded' });
     return res.deletedCount === 1;
+  }
+
+  async marks(userId: string, from: Date, to: Date): Promise<Mark[]> {
+    const docs = await this.models.marks
+      .find({
+        userId,
+        start: { $lt: to },
+        $or: [{ end: { $gt: from } }, { end: null, start: { $gte: from } }],
+      })
+      .sort({ start: 1 })
+      .lean<MarkDoc[]>();
+    return docs.map(toDomain);
+  }
+
+  async saveMark({ id, userId, kind, deviceId, start, ...fields }: Mark): Promise<void> {
+    await this.models.marks.updateOne(
+      { userId, kind, deviceId, start },
+      { $set: fields, $setOnInsert: { _id: id } },
+      { upsert: true },
+    );
+  }
+
+  async deleteMark(userId: string, id: string): Promise<boolean> {
+    return (await this.models.marks.deleteOne({ _id: id, userId })).deletedCount === 1;
+  }
+
+  async deleteMarks(
+    userId: string,
+    match: Pick<Mark, 'kind' | 'deviceId' | 'start'>,
+  ): Promise<void> {
+    await this.models.marks.deleteMany({ userId, ...match });
+  }
+
+  async tracks(userId: string, date: string): Promise<CollectTrack[]> {
+    const docs = await this.models.tracks.find({ userId, date }).lean<TrackDoc[]>();
+    return docs.map(({ deviceId, name, blocks }) => ({ deviceId, name, blocks }));
+  }
+
+  async saveTrack(userId: string, date: string, { deviceId, name, blocks }: CollectTrack) {
+    await this.models.tracks.updateOne(
+      { _id: `${userId}:${date}:${deviceId}` },
+      { $set: { userId, date, deviceId, name, blocks } },
+      { upsert: true },
+    );
   }
 
   async settings(userId: string) {

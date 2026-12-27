@@ -1,6 +1,7 @@
 import { Schema, type Connection, type Model } from 'mongoose';
 import { idField } from '../../../shared/db/schema-helpers.js';
-import type { Decision, Device, Event, Rule, Settings } from '../domain/types.js';
+import type { CollectBlock } from '@lesfric/contracts';
+import type { Decision, Device, Event, Mark, Rule, Settings } from '../domain/types.js';
 
 /** Raw activity is only needed until it has been reviewed. */
 const KEEP_EVENTS_SECONDS = 30 * 24 * 60 * 60;
@@ -16,7 +17,20 @@ export type RuleDoc = Omit<Rule, 'id'> & { _id: string; userId: string };
 export type DecisionDoc = Omit<Decision, 'id'> & { _id: string };
 export type SettingsDoc = Settings & { _id: string; seeded: boolean };
 
+export type MarkDoc = Omit<Mark, 'id'> & { _id: string };
+/** A device's tracked day, kept after the raw activity it was made from is gone. */
+export interface TrackDoc {
+  _id: string;
+  userId: string;
+  date: string;
+  deviceId: string;
+  name: string;
+  blocks: CollectBlock[];
+}
+
 export interface CollectModels {
+  marks: Model<MarkDoc>;
+  tracks: Model<TrackDoc>;
   events: Model<EventDoc>;
   devices: Model<DeviceDoc>;
   rules: Model<RuleDoc>;
@@ -88,6 +102,7 @@ export function createCollectModels(conn: Connection): CollectModels {
       end: { type: Date, required: true },
       status: { type: String, enum: ['approved', 'discarded', 'interaction'], required: true },
       entryIds: { type: [String], default: [] },
+      deviceId: { type: String, default: null },
     },
     options,
   );
@@ -104,7 +119,39 @@ export function createCollectModels(conn: Connection): CollectModels {
     options,
   );
 
+  const mark = new Schema<MarkDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      kind: { type: String, enum: ['activity', 'stop', 'allow'], required: true },
+      deviceId: { type: String, default: null },
+      start: { type: Date, required: true },
+      end: { type: Date, default: null },
+      title: { type: String, default: null },
+      categoryId: { type: String, default: null },
+      taskId: { type: String, default: null },
+      labels: { type: [String], default: [] },
+    },
+    options,
+  );
+  mark.index({ userId: 1, start: 1 });
+
+  const track = new Schema<TrackDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      date: { type: String, required: true },
+      deviceId: { type: String, required: true },
+      name: { type: String, required: true },
+      blocks: { type: Schema.Types.Mixed, required: true },
+    },
+    options,
+  );
+  track.index({ userId: 1, date: 1 });
+
   return {
+    marks: conn.model<MarkDoc>('CollectMark', mark, 'collect_marks'),
+    tracks: conn.model<TrackDoc>('CollectTrack', track, 'collect_tracks'),
     events: conn.model<EventDoc>('CollectEvent', event, 'collect_events'),
     devices: conn.model<DeviceDoc>('CollectDevice', device, 'collect_devices'),
     rules: conn.model<RuleDoc>('CollectRule', rule, 'collect_rules'),

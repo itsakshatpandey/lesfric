@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -13,7 +16,6 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,17 +76,19 @@ internal fun BlockEditor(
         chooser[0]?.onReceiveValue(if (uri == null) emptyArray() else arrayOf(uri))
         chooser[0] = null
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            handle.view?.destroy()
-            handle.view = null
-        }
-    }
-
     AndroidView(
         modifier = modifier,
+        // Each editor destroys its own page. When the layout changes, the new editor is made before
+        // the old one is let go, so the handle may already point at the new page.
+        onRelease = { web ->
+            if (handle.view === web) handle.view = null
+            web.destroy()
+        },
         factory = {
             val web = WebView(context)
+            // Without its own size a WebView takes "as tall as my content", and then lays the page
+            // out in a window of no height.
+            web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             web.settings.javaScriptEnabled = true
             // Only the app's own assets; no other file on the phone.
             web.settings.allowFileAccess = false
@@ -144,6 +148,11 @@ internal fun BlockEditor(
             }, "Android")
 
             web.webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    onError("The editor stopped. Open the note again.")
+                    return true
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     // A link in a note opens in the browser, never inside the editor.
                     val url = request.url
@@ -154,6 +163,14 @@ internal fun BlockEditor(
                 }
             }
             web.webChromeClient = object : WebChromeClient() {
+                // A page that fails is otherwise just blank: say why.
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                        onError("Editor: ${message.message().take(300)}")
+                    }
+                    return false
+                }
+
                 override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                     chooser[0]?.onReceiveValue(emptyArray())
                     chooser[0] = callback

@@ -5,8 +5,9 @@ import { DistractionsScreen } from '../components/DistractionsScreen';
 import { Mapping } from '../components/Mapping';
 import { Review } from '../components/Review';
 import { TimerSettings } from '../components/TimerSettings';
+import { TrackedScreen } from '../components/TrackedScreen';
 
-const tabs = ['Today', 'Distractions', 'Mapping', 'Timer'] as const;
+const tabs = ['Today', 'Tracked', 'Distractions', 'Mapping', 'Timer'] as const;
 
 export function CollectPage() {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Today');
@@ -18,6 +19,7 @@ export function CollectPage() {
       </header>
       <Pills label="Section" options={tabs} value={tab} onChange={setTab} />
       {tab === 'Today' && <Review />}
+      {tab === 'Tracked' && <TrackedScreen />}
       {tab === 'Distractions' && <DistractionsScreen />}
       {tab === 'Mapping' && <Mapping />}
       {tab === 'Timer' && <TimerSettings />}

@@ -1,4 +1,10 @@
 import type {
+  CollectActivity,
+  CollectAllow,
+  CollectBlock,
+  CollectStop,
+  CollectTrack,
+  CollectLive,
   CollectAffected,
   CollectAppResponse,
   CollectFocus,
@@ -19,10 +25,13 @@ import { addDays, startOfDayInZone, toDateStringInZone } from '../../../shared/t
 import { applyDurations, identityOf, mergeDevices } from '../domain/classify.js';
 import { defaultRules } from '../domain/defaults.js';
 import { focusAfter, isDistraction, totals, visits } from '../domain/distractions.js';
-import { freeParts, markAsides, runTimer } from '../domain/engine.js';
+import { freeParts, markAsides, runTimer, summarize, type Timeline } from '../domain/engine.js';
+import { applyMarks, cutsFor, resolveMarks } from '../domain/marks.js';
 import { toSpans } from '../domain/spans.js';
 import {
   DEFAULT_SETTINGS,
+  type Decision,
+  type Device,
   type Piece,
   type Rule,
   type Segment,
@@ -34,8 +43,32 @@ import type { CollectRepository } from '../repositories/collect.repository.js';
 const HOUR = 60 * 60_000;
 /** A stretch can start before midnight or end after it, so a day is read with this margin. */
 const MARGIN = 6 * HOUR;
+/** Raw activity is kept 30 days; older days are read from what was stored of them. */
+const REPLAY_DAYS = 28;
 
 type EntryRow = Awaited<ReturnType<ChroniclePort['listEntries']>>[number];
+
+interface DevicePieces {
+  device: Device;
+  pieces: Piece[];
+  cuts: number[];
+}
+
+interface Read {
+  social: string | null;
+  decisions: Decision[];
+  entries: EntryRow[];
+  pieces: Piece[];
+  byDevice: DevicePieces[];
+}
+
+/** The pieces, or parts of pieces, inside a range. */
+const clip = (pieces: readonly Piece[], { start, end }: { start: number; end: number }) =>
+  pieces.flatMap((p) => {
+    const from = Math.max(p.start, start);
+    const to = Math.min(p.end, end);
+    return to > from ? [{ ...p, start: from, end: to }] : [];
+  });
 
 export class CollectService {
   constructor(
@@ -55,6 +88,60 @@ export class CollectService {
       events.filter((e) => e.ts <= latest),
     );
     await this.repo.saveDevice({ ...device, userId: ctx.userId, upTo: Math.min(upTo, latest) });
+    const oldest = this.clock.now().getTime() - REPLAY_DAYS * 24 * HOUR;
+    const dates = new Set(
+      events
+        .filter((e) => e.ts <= latest && e.ts > oldest)
+        .map((e) => toDateStringInZone(new Date(e.ts), ctx.timezone)),
+    );
+    for (const date of dates) await this.keepTrack(ctx, date, device.id);
+  }
+
+  private async keepTrack(ctx: RequestContext, date: string, deviceId: string): Promise<void> {
+    const dayStart = startOfDayInZone(date, ctx.timezone).getTime();
+    const dayEnd = startOfDayInZone(addDays(date, 1), ctx.timezone).getTime();
+    const read = await this.read(ctx, new Date(dayStart - MARGIN), new Date(dayEnd + MARGIN));
+    const own = read.byDevice.find((d) => d.device.id === deviceId);
+    if (!own) return;
+    const track = this.track(own, read.settings, dayStart, dayEnd);
+    if (track.blocks.length) await this.repo.saveTrack(ctx.userId, date, track);
+  }
+
+  /** What one device's own timer saw on a day, whatever became of it. */
+  private track(
+    { device, pieces, cuts }: DevicePieces,
+    settings: Settings,
+    dayStart: number,
+    dayEnd: number,
+  ): CollectTrack {
+    const timeline = runTimer(pieces, settings, this.clock.now().getTime(), cuts);
+    const block = (s: Segment, short: boolean): CollectBlock => {
+      const apps = new Map<string, number>();
+      for (const p of pieces) {
+        const ms = Math.min(p.end, s.end) - Math.max(p.start, s.start);
+        const label = p.source ?? p.label;
+        if (ms > 0) apps.set(label, (apps.get(label) ?? 0) + ms);
+      }
+      return {
+        start: new Date(s.start).toISOString(),
+        end: new Date(s.end).toISOString(),
+        label: s.label,
+        categoryId: s.categoryId,
+        focus: s.focus,
+        short,
+        apps: [...apps]
+          .sort((a, b) => b[1] - a[1])
+          .map(([label, ms]) => ({ label, seconds: Math.round(ms / 1000) })),
+      };
+    };
+    const blocks = [
+      ...timeline.segments.map((s) => block(s, false)),
+      ...timeline.shorts.filter((s) => s.end - s.start >= 1000).map((s) => block(s, true)),
+      ...(timeline.live ? [block(timeline.live, false)] : []),
+    ]
+      .filter((b) => Date.parse(b.start) >= dayStart && Date.parse(b.start) < dayEnd)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    return { deviceId: device.id, name: device.name, blocks };
   }
 
   async day(ctx: RequestContext, date: string): Promise<CollectDayResponse> {
@@ -63,13 +150,9 @@ export class CollectService {
     const from = new Date(dayStart - MARGIN);
     const to = new Date(dayEnd + MARGIN);
 
-    const { settings, devices, decisions, entries, social, pieces } = await this.read(
-      ctx,
-      from,
-      to,
-    );
+    const read = await this.read(ctx, from, to);
+    const { settings, devices, decisions, entries, social, pieces, byDevice } = read;
     const now = this.clock.now().getTime();
-    const timeline = runTimer(pieces, settings, now);
 
     const counted = pieces.reduce(
       (sum, x) => sum + Math.max(0, Math.min(x.end, dayEnd) - Math.max(x.start, dayStart)),
@@ -78,15 +161,14 @@ export class CollectService {
     const names = new Map(devices.map((d) => [d.id, d.name]));
     const seen = visits(pieces, social, dayStart, dayEnd);
     const inDay = (at: number) => at >= dayStart && at < dayEnd;
-    const reviewed = decisions.filter((d) => d.status !== 'interaction');
-    const taken = reviewed.map((d) => ({ start: d.start.getTime(), end: d.end.getTime() }));
     const logged = entries.map((e) => ({
       ...e,
       from: e.start.getTime(),
       to: e.end?.getTime() ?? now,
     }));
+    const iso = (at: number) => new Date(at).toISOString();
 
-    const draft = (s: Segment): CollectDraft => {
+    const draft = (s: Segment, deviceId: string): CollectDraft => {
       const existing = logged.filter((e) => e.from < s.end && e.to > s.start);
       const overlap = existing.reduce(
         (sum, e) => sum + Math.min(e.to, s.end) - Math.max(e.from, s.start),
@@ -94,8 +176,8 @@ export class CollectService {
       );
       const agrees = existing.every((e) => !s.categoryId || e.categoryId === s.categoryId);
       return {
-        start: new Date(s.start).toISOString(),
-        end: new Date(s.end).toISOString(),
+        start: iso(s.start),
+        end: iso(s.end),
         label: s.label,
         title: s.rule?.taskId ? null : s.label,
         categoryId: s.rule?.taskId ? null : s.categoryId,
@@ -104,8 +186,13 @@ export class CollectService {
         mixed: s.mixed,
         unmapped: !s.rule,
         match: s.match,
-        detours: s.detours.map((d) => ({ label: d.label, seconds: Math.round(d.ms / 1000) })),
-        devices: s.devices.map((id) => names.get(id) ?? id),
+        detours: s.detours.map((d) => ({
+          label: d.label,
+          seconds: Math.round(d.ms / 1000),
+          counted: d.counted,
+        })),
+        deviceId,
+        devices: [names.get(deviceId) ?? deviceId],
         also: s.also,
         existing: existing.map((e) => ({
           id: e.id,
@@ -123,29 +210,80 @@ export class CollectService {
       };
     };
 
-    const minMs = settings.confirmMinutes * 60_000;
-    const drafts = timeline.segments
-      .filter((s) => inDay(s.start))
-      .flatMap((s) => {
-        const parts = freeParts(s, taken, minMs);
-        return parts.map((p) => draft({ ...s, ...p }));
-      });
+    const drafts: CollectDraft[] = [];
+    const lives: CollectLive[] = [];
     const leftovers = new Map<string, number>();
-    for (const l of timeline.leftovers.filter((l) => inDay(l.at))) {
-      leftovers.set(l.label, (leftovers.get(l.label) ?? 0) + l.ms);
+    const tracked: CollectTrack[] = [];
+    for (const own of byDevice) {
+      const id = own.device.id;
+      const timeline: Timeline = runTimer(own.pieces, settings, now, own.cuts);
+      // Approved time is taken for every device; a discard only for the one it was made on.
+      const taken = decisions
+        .filter(
+          (d) =>
+            d.status === 'approved' ||
+            (d.status === 'discarded' && (!d.deviceId || d.deviceId === id)),
+        )
+        .map((d) => ({ start: d.start.getTime(), end: d.end.getTime() }));
+      for (const s of timeline.segments.filter((x) => inDay(x.start))) {
+        for (const part of freeParts(s, taken, 60_000)) {
+          if (part.start === s.start && part.end === s.end) {
+            drafts.push(draft(s, id));
+            continue;
+          }
+          // Part of it has been decided: what is left is worked out again on its own.
+          const rest = summarize(clip(own.pieces, part), s.mixed);
+          if (rest) drafts.push(draft(rest, id));
+        }
+      }
+      for (const l of timeline.leftovers.filter((x) => inDay(x.at))) {
+        leftovers.set(l.label, (leftovers.get(l.label) ?? 0) + l.ms);
+      }
+      if (timeline.live && inDay(timeline.live.end)) {
+        lives.push({
+          ...draft(timeline.live, id),
+          pending: timeline.live.pending,
+          activityId: timeline.live.activityId,
+        });
+      }
+      const track = this.track(own, settings, dayStart, dayEnd);
+      if (track.blocks.length) tracked.push(track);
     }
-    const live = timeline.live && inDay(timeline.live.end) ? timeline.live : null;
+    drafts.sort((a, b) => a.start.localeCompare(b.start));
+    lives.sort((a, b) => b.end.localeCompare(a.end));
+
+    const old = dayStart < now - REPLAY_DAYS * 24 * HOUR;
+    const made = new Map<string, string>();
+    for (const d of decisions) {
+      if (d.status === 'approved' && d.deviceId) {
+        for (const id of d.entryIds) made.set(id, d.deviceId);
+      }
+    }
+
     return {
       date,
-      live: live && { ...draft(live), pending: live.pending },
+      live: lives[0] ?? null,
+      lives,
+      tracked: old ? await this.repo.tracks(ctx.userId, date) : tracked,
+      entries: logged
+        .filter((e) => e.from < dayEnd && e.to > dayStart)
+        .map((e) => ({
+          id: e.id,
+          start: e.start.toISOString(),
+          end: e.end?.toISOString() ?? null,
+          label: e.label,
+          categoryId: e.categoryId,
+          focus: e.focus,
+          deviceId: made.get(e.id) ?? null,
+        })),
       trackedSeconds: Math.round(counted / 1000),
       distractionLog: seen.map((x) => ({
-        start: new Date(x.start).toISOString(),
-        end: new Date(x.end).toISOString(),
+        start: iso(x.start),
+        end: iso(x.end),
         label: x.label,
         device: names.get(x.device) ?? x.device,
       })),
-      affected: this.affected(pieces, entries, social, dayStart, dayEnd),
+      affected: this.affected(read, dayStart, dayEnd),
       distractions: totals(seen).map((d) => ({
         label: d.label,
         seconds: Math.round(d.ms / 1000),
@@ -161,15 +299,73 @@ export class CollectService {
       interactions: decisions
         .filter((d) => d.status === 'interaction' && inDay(d.start.getTime()))
         .map((d) => ({ start: d.start.toISOString(), end: d.end.toISOString() })),
-      devices: devices.map((d) => ({ name: d.name, upTo: new Date(d.upTo).toISOString() })),
+      devices: devices.map((d) => ({ id: d.id, name: d.name, upTo: iso(d.upTo) })),
     };
+  }
+
+  /** Names what a device is being used for, until its timer ends. */
+  async setActivity(ctx: RequestContext, input: CollectActivity): Promise<void> {
+    const start = new Date(input.start);
+    // Said again, what was in front the first time stays part of the activity.
+    const before = (await this.repo.marks(ctx.userId, start, new Date(start.getTime() + 1))).find(
+      (m) =>
+        m.kind === 'activity' &&
+        m.deviceId === input.device &&
+        m.start.getTime() === start.getTime(),
+    );
+    await this.repo.saveMark({
+      id: this.ids.next(),
+      userId: ctx.userId,
+      kind: 'activity',
+      deviceId: input.device,
+      start,
+      end: null,
+      title: input.title,
+      categoryId: input.categoryId,
+      taskId: input.taskId,
+      labels: [...new Set([...(before?.labels ?? []), ...input.labels])],
+    });
+  }
+
+  async deleteActivity(ctx: RequestContext, id: string): Promise<void> {
+    if (!(await this.repo.deleteMark(ctx.userId, id))) throw new NotFoundError('Activity', id);
+  }
+
+  async stop(ctx: RequestContext, { device }: CollectStop): Promise<void> {
+    await this.repo.saveMark({
+      id: this.ids.next(),
+      userId: ctx.userId,
+      kind: 'stop',
+      deviceId: device,
+      start: this.clock.now(),
+      end: null,
+      title: null,
+      categoryId: null,
+      taskId: null,
+      labels: [],
+    });
+  }
+
+  async allow(ctx: RequestContext, input: CollectAllow): Promise<void> {
+    const match = { kind: 'allow' as const, deviceId: input.device, start: new Date(input.start) };
+    if (!input.labels.length) return this.repo.deleteMarks(ctx.userId, match);
+    await this.repo.saveMark({
+      ...match,
+      id: this.ids.next(),
+      userId: ctx.userId,
+      end: input.end ? new Date(input.end) : null,
+      title: null,
+      categoryId: null,
+      taskId: null,
+      labels: input.labels,
+    });
   }
 
   async approve(ctx: RequestContext, input: CollectApprove): Promise<void> {
     const { start, end } = this.range(input);
-    const earlier = await this.reviewed(ctx, start, end);
+    const earlier = (await this.reviewed(ctx, start, end)).filter((d) => d.status === 'approved');
     // Sent twice, by a double click or a retry: it has already happened.
-    if (earlier.some((d) => d.status === 'approved' && same(d, start, end))) return;
+    if (earlier.some((d) => same(d, start, end))) return;
     if (earlier.length) {
       throw new ConflictError('ALREADY_REVIEWED', 'Part of this time has been reviewed already');
     }
@@ -212,13 +408,15 @@ export class CollectService {
       end,
       status: 'approved',
       entryIds,
+      deviceId: input.device ?? null,
     });
   }
 
   async discard(ctx: RequestContext, input: CollectDiscard): Promise<void> {
     const { start, end } = this.range(input);
     const earlier = await this.reviewed(ctx, start, end);
-    if (earlier.some((d) => same(d, start, end))) return;
+    const device = input.device ?? null;
+    if (earlier.some((d) => same(d, start, end) && (d.deviceId ?? null) === device)) return;
     await this.repo.addDecision({
       id: this.ids.next(),
       userId: ctx.userId,
@@ -226,6 +424,7 @@ export class CollectService {
       end,
       status: 'discarded',
       entryIds: [],
+      deviceId: device,
     });
   }
 
@@ -280,38 +479,40 @@ export class CollectService {
   async applyFocus(ctx: RequestContext, { date, entryIds }: CollectFocus): Promise<void> {
     const dayStart = startOfDayInZone(date, ctx.timezone).getTime();
     const dayEnd = startOfDayInZone(addDays(date, 1), ctx.timezone).getTime();
-    const { pieces, entries, social } = await this.read(
-      ctx,
-      new Date(dayStart - MARGIN),
-      new Date(dayEnd + MARGIN),
-    );
+    const read = await this.read(ctx, new Date(dayStart - MARGIN), new Date(dayEnd + MARGIN));
     // One asked for by name may have started the evening before.
     const wanted = entryIds
-      ? this.affected(pieces, entries, social, dayStart - MARGIN, dayEnd).filter((a) =>
-          entryIds.includes(a.id),
-        )
-      : this.affected(pieces, entries, social, dayStart, dayEnd);
+      ? this.affected(read, dayStart - MARGIN, dayEnd).filter((a) => entryIds.includes(a.id))
+      : this.affected(read, dayStart, dayEnd);
     for (const a of wanted) {
       if (a.focus !== a.next) await this.chronicle.setFocus(ctx, a.id, a.next);
     }
   }
 
-  /** Finished entries that started in [from, to) and had distraction in them. */
-  private affected(
-    pieces: readonly Piece[],
-    entries: EntryRow[],
-    social: string | null,
-    from: number,
-    to: number,
-  ): CollectAffected[] {
-    return entries.flatMap((e) => {
+  /**
+   * Finished entries that started in [from, to) and had distraction in them. One that Collect
+   * made from a device's draft is measured on that device alone.
+   */
+  private affected(read: Read, from: number, to: number): CollectAffected[] {
+    const { social, decisions, byDevice } = read;
+    return read.entries.flatMap((e) => {
       const start = e.start.getTime();
       const end = e.end?.getTime();
       // An entry that is itself social media was not distracted from by social media.
       if (!end || start < from || start >= to || (social && e.categoryId === social)) return [];
+      const deviceId = decisions.find((d) => d.entryIds.includes(e.id) && d.deviceId)?.deviceId;
+      const pieces = byDevice.find((d) => d.device.id === deviceId)?.pieces ?? read.pieces;
+      const all = totals(
+        visits(
+          pieces.map((p) => ({ ...p, allowed: false })),
+          social,
+          start,
+          end,
+        ),
+      );
       const found = totals(visits(pieces, social, start, end));
       const lost = found.reduce((sum, d) => sum + d.ms, 0);
-      if (lost < 1000) return [];
+      if (all.reduce((sum, d) => sum + d.ms, 0) < 1000) return [];
       return [
         {
           id: e.id,
@@ -321,7 +522,12 @@ export class CollectService {
           focus: e.focus,
           next: focusAfter(start, end, lost),
           seconds: Math.round(lost / 1000),
-          by: found.map((d) => ({ label: d.label, seconds: Math.round(d.ms / 1000) })),
+          by: all.map((d) => ({
+            label: d.label,
+            seconds: Math.round(d.ms / 1000),
+            counted: found.some((f) => f.label === d.label),
+          })),
+          deviceId: deviceId ?? null,
         },
       ];
     });
@@ -346,30 +552,44 @@ export class CollectService {
     return focusAfter(start, end, lost);
   }
 
-  /** Everything between two times: the logs laid on one line, and what is already known. */
+  /** Everything between two times: each device's log, all of them on one line, and what is known. */
   private async read(ctx: RequestContext, from: Date, to: Date) {
     const settings = await this.settings(ctx);
-    const [rules, devices, events, decisions, entries, categories] = await Promise.all([
+    const [rules, devices, events, decisions, entries, categories, saved] = await Promise.all([
       this.rules(ctx),
       this.repo.devices(ctx.userId),
       this.repo.events(ctx.userId, from, to),
       this.repo.decisions(ctx.userId, from, to),
       this.chronicle.listEntries(ctx, { from, to }),
       this.chronicle.categories(ctx),
+      this.repo.marks(ctx.userId, from, to),
     ]);
-    const spans = devices.flatMap((device) =>
+    const spansOf = (device: Device) =>
       toSpans(
         device.id,
         events.filter((e) => e.deviceId === device.id),
         Math.min(device.upTo, to.getTime()),
-      ),
-    );
+      );
+    const spans = devices.map(spansOf);
     const asides = decisions
       .filter((d) => d.status === 'interaction')
       .map((d) => ({ start: d.start.getTime(), end: d.end.getTime() }));
-    const pieces = markAsides(applyDurations(mergeDevices(spans, rules), settings), asides);
     const social = categories.find((c) => c.name.toLowerCase() === 'social media')?.id ?? null;
-    return { settings, devices, decisions, entries, social, pieces };
+    const lay = (of: (typeof spans)[number]) =>
+      markAsides(applyDurations(mergeDevices(of, rules), settings), asides);
+    const own = spans.map(lay);
+    const marks = resolveMarks(
+      saved,
+      own.flat().sort((a, b) => a.start - b.start),
+      settings,
+    );
+    const byDevice: DevicePieces[] = devices.map((device, i) => ({
+      device,
+      pieces: applyMarks(own[i] ?? [], marks, social),
+      cuts: cutsFor(marks, device.id),
+    }));
+    const pieces = applyMarks(lay(spans.flat()), marks, social);
+    return { settings, devices, decisions, entries, social, pieces, byDevice };
   }
 
   async restore(ctx: RequestContext, id: string): Promise<void> {

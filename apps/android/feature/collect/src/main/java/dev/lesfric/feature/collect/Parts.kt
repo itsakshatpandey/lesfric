@@ -47,7 +47,7 @@ internal fun span(seconds: Long) = if (seconds < 60) "${seconds}s" else length(s
 
 /** The running stretch, counting up second by second, with what has pulled you away from it. */
 @Composable
-internal fun LiveCard(live: Live?) {
+internal fun LiveCard(live: Live?, device: String? = null) {
     val ink = Tokens.onSignal
     val soft = ink.copy(alpha = 0.65f)
     Column(
@@ -60,8 +60,8 @@ internal fun LiveCard(live: Live?) {
             Text("It starts when a device reports what you are doing.", style = Type.bodySmall.copy(color = soft))
             return@Column
         }
-        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(Unit) {
+        var now by remember(live.since) { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(live.since) {
             while (true) {
                 now = System.currentTimeMillis()
                 delay(1000)
@@ -70,7 +70,7 @@ internal fun LiveCard(live: Live?) {
         val seconds = ((now - live.since) / 1000).coerceAtLeast(0)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("●  NOW", style = Type.label.copy(color = soft, letterSpacing = 2.sp))
+                Text("●  NOW" + (device?.let { " · ${it.uppercase()}" } ?: ""), style = Type.label.copy(color = soft, letterSpacing = 2.sp))
                 Text(live.label, style = Type.heading.copy(color = ink, fontSize = 21.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60),
@@ -92,7 +92,7 @@ internal fun LiveCard(live: Live?) {
             style = Type.body.copy(color = ink, fontWeight = FontWeight.SemiBold),
             modifier = Modifier.padding(top = 8.dp),
         )
-        live.by.forEach { item ->
+        live.by.filter { it.counted }.forEach { item ->
             Row(Modifier.fillMaxWidth()) {
                 Text(item.label, style = Type.bodySmall.copy(color = soft), modifier = Modifier.weight(1f))
                 Text(span(item.seconds), style = Type.bodySmall.copy(color = ink, fontWeight = FontWeight.SemiBold))

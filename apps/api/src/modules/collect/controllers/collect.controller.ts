@@ -1,4 +1,7 @@
 import {
+  CollectActivitySchema,
+  CollectAllowSchema,
+  CollectStopSchema,
   CollectApproveSchema,
   CollectDayQuerySchema,
   CollectDiscardSchema,
@@ -40,6 +43,22 @@ export function createCollectRouter(collect: CollectService): Router {
   });
   router.post('/focus', async (req, res) => {
     await collect.applyFocus(requireCtx(req), parseBody(CollectFocusSchema, req));
+    res.status(204).end();
+  });
+  router.put('/activity', async (req, res) => {
+    await collect.setActivity(requireCtx(req), parseBody(CollectActivitySchema, req));
+    res.status(204).end();
+  });
+  router.delete('/activity/:id', async (req, res) => {
+    await collect.deleteActivity(requireCtx(req), parseParams(IdParams, req).id);
+    res.status(204).end();
+  });
+  router.post('/stop', async (req, res) => {
+    await collect.stop(requireCtx(req), parseBody(CollectStopSchema, req));
+    res.status(204).end();
+  });
+  router.put('/allow', async (req, res) => {
+    await collect.allow(requireCtx(req), parseBody(CollectAllowSchema, req));
     res.status(204).end();
   });
   router.delete('/discarded/:id', async (req, res) => {

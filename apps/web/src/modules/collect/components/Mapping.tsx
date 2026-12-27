@@ -5,7 +5,7 @@ import { Select, TextField } from '../../../shared/ui/Field';
 import type { Rule, RuleInput } from '../api/collect-api';
 import { useCollectDeps } from '../hooks/collect-context';
 import { useApps, useChoices, useRules, useWrite } from '../hooks/queries';
-import { length } from './DraftCard';
+import { length } from '../domain/duration';
 import s from './collect.module.css';
 
 const kinds = [

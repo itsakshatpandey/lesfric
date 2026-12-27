@@ -70,6 +70,10 @@ export interface Piece {
   also: string[];
   /** Kept as an interaction only: it stays inside what surrounds it, as a distraction. */
   aside?: boolean;
+  /** Chosen not to count as distraction. */
+  allowed?: boolean;
+  /** The app or site, where an activity the user named has taken over `label`. */
+  source?: string;
 }
 
 export interface Segment {
@@ -81,9 +85,30 @@ export interface Segment {
   categoryId: string | null;
   focus: number;
   mixed: boolean;
-  detours: { label: string; ms: number }[];
+  detours: { label: string; ms: number; counted: boolean }[];
   devices: string[];
   also: string[];
+  /** The mark that says what this is, if the user did. */
+  activityId: string | null;
+}
+
+/**
+ * Something the user said about a stretch of a device's use: what it was (`activity`), that the
+ * timer ended there (`stop`), or which apps don't count as distraction in it (`allow`).
+ */
+export interface Mark {
+  id: string;
+  userId: string;
+  kind: 'activity' | 'stop' | 'allow';
+  /** Null: every device. */
+  deviceId: string | null;
+  start: Date;
+  /** Null: until the timer running then ends. */
+  end: Date | null;
+  title: string | null;
+  categoryId: string | null;
+  taskId: string | null;
+  labels: string[];
 }
 
 export interface Decision {
@@ -93,4 +118,5 @@ export interface Decision {
   end: Date;
   status: 'approved' | 'discarded' | 'interaction';
   entryIds: string[];
+  deviceId?: string | null;
 }

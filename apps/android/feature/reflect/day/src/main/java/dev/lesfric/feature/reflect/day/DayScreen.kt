@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
 import dev.lesfric.core.network.displayMessage
 import dev.lesfric.core.ui.LocalPhotoSlots
+import dev.lesfric.core.ui.Markdown
 import dev.lesfric.core.ui.CaptureRequest
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
@@ -210,7 +211,7 @@ internal fun DayScreen(
             DayCard("Journal", "+  Page", { open("journal") }) {
                 if (data.journals.isEmpty()) Empty("Nothing written.")
                 data.journals.forEach { j ->
-                    Line(data.categories[j.categoryId] ?: "Journal", j.body) { open("journal", j.categoryId) }
+                    Page(data.categories[j.categoryId] ?: "Journal", j.body) { open("journal", j.categoryId) }
                 }
             }
             Moment(data, zone, "day", ::add, ::open)
@@ -276,6 +277,20 @@ private fun DayCard(title: String, action: String?, onAction: () -> Unit, conten
 
 @Composable
 private fun Empty(text: String) = Text(text, style = Type.bodySmall)
+
+/** A journal page, in full. */
+@Composable
+private fun Page(title: String, body: String, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Tokens.raised, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, style = Type.body.copy(fontWeight = Type.heading.fontWeight))
+        Markdown(body)
+    }
+}
 
 @Composable
 private fun Line(title: String, text: String, dot: Color? = null, onClick: (() -> Unit)? = null) {

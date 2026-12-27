@@ -373,3 +373,29 @@
   opacity: 0.65;
   text-transform: uppercase;
 }
+.distraction {
+  padding: 4px 11px;
+  border: 0;
+  border-radius: var(--pill);
+  background: rgb(127 127 127 / 0.2);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.distraction[data-off] {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.onHero {
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}

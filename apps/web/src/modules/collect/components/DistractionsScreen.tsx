@@ -5,8 +5,10 @@ import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import { useCollectDeps } from '../hooks/collect-context';
 import { useDay, useWrite } from '../hooks/queries';
-import { length, useClock } from './DraftCard';
+import { length } from '../domain/duration';
+import { useClock } from './DraftCard';
 import { Distractions } from './Overview';
+import { DistractionChoice } from './DistractionChoice';
 import s from './collect.module.css';
 
 /** All of a day's distraction: by app, what it cost each time entry, and every single visit. */
@@ -78,13 +80,11 @@ export function DistractionsScreen() {
                   {a.next}%
                 </b>
               </header>
-              <p className={s.chips}>
-                {a.by.map((d) => (
-                  <span key={d.label}>
-                    {d.label} {length(d.seconds * 1000)}
-                  </span>
-                ))}
-              </p>
+              <DistractionChoice
+                items={a.by}
+                range={{ device: a.deviceId, start: a.start, end: a.end }}
+                entry={{ id: a.id, date }}
+              />
               {a.focus === a.next ? (
                 <p>Counted.</p>
               ) : (

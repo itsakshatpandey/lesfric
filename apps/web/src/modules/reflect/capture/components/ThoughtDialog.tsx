@@ -105,7 +105,11 @@ function ThoughtForm({
         <InteractionPicker
           personIds={personIds}
           value={interactionIds}
-          onChange={setInteractionIds}
+          onChange={(ids, people) => {
+            setInteractionIds(ids);
+            // Everyone in it is who this is about; any of them can be taken off again.
+            setPersonIds((current) => [...new Set([...current, ...people])]);
+          }}
         />
         {problem && (
           <p className={s.problem} role="alert">

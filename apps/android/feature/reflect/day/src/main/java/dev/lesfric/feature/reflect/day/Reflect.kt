@@ -168,6 +168,8 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
         val moodDays = year.days.values.count { it.mood != null }
         val needMood = "Shows up once you have logged feelings on $MIN_DAYS different days. You have $moodDays."
 
+        FocusCard(records.entries, year.names.categories, Dates.addDays(today, -29), today, zone)
+
         Panel("What lifts you, what drains you", "Average feeling on days with something, against days without it.") {
             val lifts = liftsAndDrains(year.days, year.names)
             when {
@@ -311,5 +313,6 @@ internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, 
                 style = Type.body,
             )
         }
+        FocusCard(r.entries, week.names.categories, monday, sunday, zone)
     }
 }

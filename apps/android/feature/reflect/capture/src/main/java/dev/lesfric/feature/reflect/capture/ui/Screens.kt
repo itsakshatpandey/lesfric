@@ -26,6 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.lesfric.core.ui.CaptureRequest
 import dev.lesfric.core.ui.LTextField
+import dev.lesfric.core.ui.Choice
+import dev.lesfric.core.ui.LocalPeopleSlots
+import dev.lesfric.core.ui.Markdown
+import dev.lesfric.core.ui.Segmented
 import dev.lesfric.core.ui.Place
 import dev.lesfric.core.ui.SceneTitle
 import dev.lesfric.core.ui.Tabs
@@ -53,53 +57,80 @@ import java.time.ZoneId
 
 private val tabs = listOf("feelings", "thoughts", "events", "journal", "plans", "progress", "categories")
 
-private class Row2(val key: String, val date: String, val title: String, val text: String?, val color: String?, val open: CaptureRequest)
+private class Row2(
+    val key: String,
+    val date: String,
+    val title: String,
+    val text: String?,
+    val color: String?,
+    val open: CaptureRequest,
+    val people: List<String> = emptyList(),
+    val type: FeelingType? = null,
+    val goals: List<String> = emptyList(),
+)
+
+private val ranges = mapOf("week" to 7, "month" to 30, "year" to 365)
 
 /** Capture: feelings, thoughts, events, the category journal, plans and progress. */
 @Composable
 fun CaptureScreen(repo: CaptureRepository, timezone: String) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
-    val from = Dates.addDays(today, -364)
+    var range by rememberSaveable { mutableStateOf("month") }
+    var typeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var people by remember { mutableStateOf(emptyList<String>()) }
+    var goalId by rememberSaveable { mutableStateOf("") }
+    var categoryId by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf(tabs.first()) }
     var search by rememberSaveable { mutableStateOf("") }
     var request by remember { mutableStateOf<CaptureRequest?>(null) }
     val slots = remember(repo, timezone) { captureSlots(repo, timezone) }
     fun dayOf(at: String) = Instant.parse(at).atZone(zone).toLocalDate().toString()
+    // Feelings and thoughts are looked at over a chosen period; the rest over the last year.
+    val dated = tab == "feelings" || tab == "thoughts"
+    val from = Dates.addDays(today, if (dated) 1L - ranges.getValue(range) else -364L)
+    val categories = load(repo, "categories") { repo.categories() }
+    val active = categories.data.orEmpty().let { all -> all.filter { !it.archived }.ifEmpty { all } }
+    val category = categories.data.orEmpty().firstOrNull { it.id == categoryId } ?: active.firstOrNull()
 
-    val loaded = load(repo, tab) {
+    val loaded = load(repo, tab to from) {
         when (tab) {
             "feelings" -> {
                 val types = repo.feelingTypes().associateBy { it.id }
                 repo.feelingsIn(from, today).sortedByDescending { Instant.parse(it.at) }.map {
                     val type = types[it.feelingTypeId]
                     val text = listOfNotNull(it.note, it.outcome?.let { o -> "How it turned out: $o" }).joinToString("\n")
-                    Row2(it.id, dayOf(it.at), type?.name ?: "Feeling", text, type?.color, CaptureRequest("feeling", it.id, dayOf(it.at)))
+                    Row2(it.id, dayOf(it.at), type?.name ?: "Feeling", text, type?.color, CaptureRequest("feeling", it.id, dayOf(it.at)), it.personIds, type)
                 }
             }
             "thoughts" -> repo.thoughtsIn(from, today).sortedByDescending { Instant.parse(it.at) }
-                .map { Row2(it.id, dayOf(it.at), "Thought", it.text, null, CaptureRequest("thought", it.id, dayOf(it.at))) }
+                .map { Row2(it.id, dayOf(it.at), "Thought", it.text, null, CaptureRequest("thought", it.id, dayOf(it.at)), it.personIds) }
             "events" -> repo.events(from, today).sortedByDescending { Instant.parse(it.at) }
                 .map { Row2(it.id, dayOf(it.at), "Event", it.description, null, CaptureRequest("event", it.id, dayOf(it.at))) }
-            "journal" -> {
-                val names = repo.categories().associate { it.id to it.name }
-                repo.journals(from, today).sortedByDescending { it.date }
-                    .map { Row2(it.id, it.date, names[it.categoryId] ?: "Journal", it.text, null, CaptureRequest("journal", it.categoryId, it.date)) }
-            }
+            "journal" -> repo.journals(from, today).sortedByDescending { it.date }
+                .map { Row2(it.id, it.date, it.categoryId, it.body, null, CaptureRequest("journal", it.categoryId, it.date)) }
             "plans" -> repo.plans(from, today).sortedByDescending { it.date }
                 .map { Row2(it.id, it.date, "Plan", it.text, null, CaptureRequest("plan", date = it.date)) }
             "progress" -> {
                 val names = repo.goals().associate { it.id to it.name }
                 repo.progress(from, today).sortedByDescending { it.date }.map {
                     val goals = it.goalIds.mapNotNull(names::get).joinToString(", ")
-                    Row2(it.id, it.date, goals.ifEmpty { "Progress" }, it.text, null, CaptureRequest("progress", it.id, it.date))
+                    Row2(it.id, it.date, goals.ifEmpty { "Progress" }, it.text, null, CaptureRequest("progress", it.id, it.date), goals = it.goalIds)
                 }
             }
             else -> emptyList()
         }
     }
     val kind = mapOf("feelings" to "feeling", "thoughts" to "thought", "events" to "event", "journal" to "journal", "plans" to "plan", "progress" to "progress")[tab]
-    val rows = loaded.data.orEmpty().filter { search.isBlank() || it.text.orEmpty().contains(search.trim(), true) || it.title.contains(search.trim(), true) }
+    val goals = load(repo, "goals") { repo.goals() }
+    // The person filter first: the chart and the counts are about whoever is chosen.
+    val about = loaded.data.orEmpty().filter { !dated || people.isEmpty() || it.people.any(people::contains) }
+    val rows = about.filter { row ->
+        (search.isBlank() || row.text.orEmpty().contains(search.trim(), true) || row.title.contains(search.trim(), true)) &&
+            (tab != "feelings" || typeId == null || row.type?.id == typeId) &&
+            (tab != "progress" || goalId.isEmpty() || goalId in row.goals) &&
+            (tab != "journal" || row.title == category?.id)
+    }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
@@ -110,14 +141,35 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
         Tabs(tabs, tab, {
             tab = it
             search = ""
+            people = emptyList()
         })
         if (tab == "categories") {
             FeelingCategories(repo)
         } else {
-            LButton("+  New ${kind.orEmpty()}", { request = CaptureRequest(kind.orEmpty()) }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+            LButton("+  New ${kind.orEmpty()}", {
+                request = CaptureRequest(kind.orEmpty(), category?.id.takeIf { tab == "journal" })
+            }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+            if (dated) {
+                Segmented(ranges.keys.toList(), range, { range = it })
+                LocalPeopleSlots.current?.Picker("About", people) { people = it }
+            }
+            if (tab == "feelings") {
+                MoodCard(about.mapNotNull { row -> row.type?.let { row.date to it.tone } }, from, today)
+                MostFelt(about.mapNotNull { it.type }, typeId) { typeId = it }
+            }
+            if (tab == "journal") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categories.data.orEmpty().forEach {
+                        Chip(if (it.archived) "${it.name} (archived)" else it.name, it.id == category?.id, { categoryId = it.id })
+                    }
+                }
+            }
+            if (tab == "progress" && goals.data.orEmpty().isNotEmpty()) {
+                Choice("Goal", listOf("" to "All goals") + goals.data.orEmpty().map { it.id to it.name }, goalId) { goalId = it }
+            }
             if (loaded.data.orEmpty().size > 6) LTextField("Search", search, { search = it })
             ErrorNote(loaded.error)
-            if (loaded.data?.isEmpty() == true) Text("Nothing here yet.", style = Type.bodySmall, modifier = Modifier.padding(8.dp))
+            if (loaded.data != null && rows.isEmpty()) Text("Nothing here yet.", style = Type.bodySmall, modifier = Modifier.padding(8.dp))
             rows.forEach { row -> key(row.key) {
                 Column(
                     Modifier.fillMaxWidth().card().clickable { request = row.open }.padding(16.dp),
@@ -125,10 +177,11 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.color?.let { Dot(it, 11.dp) }
-                        Text(row.title, style = Type.label.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
+                        Text(if (tab == "journal") category?.name.orEmpty() else row.title, style = Type.label.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
                         Text(if (row.date == today) "Today" else Dates.short(row.date, today), style = Type.label)
                     }
-                    if (!row.text.isNullOrBlank()) Text(row.text, style = Type.body, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                    if (tab == "journal") Markdown(row.text.orEmpty())
+                    else if (!row.text.isNullOrBlank()) Text(row.text, style = Type.body, maxLines = 8, overflow = TextOverflow.Ellipsis)
                 }
                 if (tab == "events") slots.Linked(row.key, null, emptyList())
             } }

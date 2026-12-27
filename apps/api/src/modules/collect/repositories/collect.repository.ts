@@ -1,4 +1,5 @@
-import type { Decision, Device, Event, Rule, Settings } from '../domain/types.js';
+import type { CollectTrack } from '@lesfric/contracts';
+import type { Decision, Device, Event, Mark, Rule, Settings } from '../domain/types.js';
 
 export interface CollectRepository {
   /** Sending the same rows again changes nothing. */
@@ -18,6 +19,16 @@ export interface CollectRepository {
   addDecision(decision: Decision): Promise<void>;
   /** Only a discarded one can be taken back: an approved one has made an entry. */
   deleteDiscarded(userId: string, id: string): Promise<boolean>;
+
+  /** Marks that start before `to` and, if they have an end, reach past `from`. Oldest first. */
+  marks(userId: string, from: Date, to: Date): Promise<Mark[]>;
+  /** Replaces the one of the same kind, device and start. */
+  saveMark(mark: Mark): Promise<void>;
+  deleteMark(userId: string, id: string): Promise<boolean>;
+  deleteMarks(userId: string, match: Pick<Mark, 'kind' | 'deviceId' | 'start'>): Promise<void>;
+
+  tracks(userId: string, date: string): Promise<CollectTrack[]>;
+  saveTrack(userId: string, date: string, track: CollectTrack): Promise<void>;
 
   settings(userId: string): Promise<(Settings & { seeded: boolean }) | null>;
   saveSettings(userId: string, settings: Settings, seeded: boolean): Promise<void>;

@@ -56,7 +56,18 @@ export async function createReflectModule(
     people,
     interactions,
     goals: { assertExist: (userId, goalIds) => commit.api.assertGoalsExist(userId, goalIds) },
-    entries: { find: (ctx, ids) => chronicle.api.findEntries(ctx, ids) },
+    entries: {
+      find: (ctx, ids) => chronicle.api.findEntries(ctx, ids),
+      async journaled(ctx, between) {
+        const categories = await chronicle.api.categories(ctx);
+        const auto = new Set(categories.filter((c) => c.autoJournal).map((c) => c.id));
+        if (auto.size === 0) return [];
+        const entries = await chronicle.api.listEntries(ctx, between);
+        return entries.flatMap(({ categoryId, ...e }) =>
+          categoryId && auto.has(categoryId) ? [{ ...e, categoryId }] : [],
+        );
+      },
+    },
     categories: {
       async assertExists(ctx, categoryId) {
         const known = await chronicle.api.categories(ctx);

@@ -39,7 +39,8 @@ export interface CaptureDeps {
   InteractionPicker: ComponentType<{
     personIds: string[];
     value: string[];
-    onChange: (ids: string[]) => void;
+    /** `people` are those of an interaction just chosen. */
+    onChange: (ids: string[], people: string[]) => void;
   }>;
 }
 

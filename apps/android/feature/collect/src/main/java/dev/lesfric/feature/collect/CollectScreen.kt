@@ -38,16 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.lesfric.core.network.displayMessage
-import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.LButton
-import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Label
-import dev.lesfric.core.ui.LocalPeopleSlots
-import dev.lesfric.core.ui.Segmented
+import dev.lesfric.core.ui.Tabs
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.card
@@ -56,41 +54,56 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 private const val TODAY = "today"
 private const val DISTRACTIONS = "distractions"
 private const val REVIEW = "review"
+private const val TRACKED = "tracked"
+private const val RULES = "rules"
 private const val SETUP = "setup"
 
-/** Automatic time tracking: the live timer, distractions, drafts to approve, and permissions. */
+/** Automatic time tracking: live timers, distractions, drafts, what was tracked, rules and permissions. */
 @Composable
-fun CollectScreen(categories: suspend () -> List<Pair<String, String>>) {
+fun CollectScreen(
+    categories: suspend () -> List<Pair<String, String>>,
+    tasks: suspend () -> List<Pair<String, String>>,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(TODAY) }
-    var day by remember { mutableStateOf<Day?>(null) }
+    /** How many days before today the dated tabs are showing. */
+    var back by rememberSaveable { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf<Pair<LocalDate, Day>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    var choices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var choices by remember { mutableStateOf(Choices()) }
+    val dated = tab == DISTRACTIONS || tab == REVIEW || tab == TRACKED
+    val behind = if (dated) back else 0
 
-    LifecycleResumeEffect(reload) {
+    LifecycleResumeEffect(reload, behind) {
         CatchUpJob.schedule(context)
         TrackerService.start(context)
         val job = scope.launch {
-            if (choices.isEmpty()) choices = runCatching { categories() }.getOrDefault(emptyList())
+            choices = Choices(
+                runCatching { categories() }.getOrDefault(choices.categories),
+                runCatching { tasks() }.getOrDefault(choices.tasks),
+            )
             while (true) {
-                day = withContext(Dispatchers.IO) {
+                val date = LocalDate.now().minusDays(behind.toLong())
+                val day = withContext(Dispatchers.IO) {
                     runCatching { UsageReader.sync(context) }
                     // Sent first, so that the answer includes the last minute.
                     Collect.upload(context)
-                    Collect.day() ?: localDay(LogStore.readDay(context, LocalDate.now()), System.currentTimeMillis())
+                    Collect.day(date)
+                        ?: if (behind == 0) localDay(LogStore.readDay(context, date), System.currentTimeMillis()) else null
                 }
+                if (day != null) loaded = date to day
                 delay(30_000)
             }
         }
         onPauseOrDispose { job.cancel() }
     }
 
-    /** Runs a change off the main thread, says what went wrong, and reads the day again. */
     fun act(change: () -> Unit) {
         scope.launch {
             val failure = withContext(Dispatchers.IO) { runCatching(change).exceptionOrNull() }
@@ -104,10 +117,13 @@ fun CollectScreen(categories: suspend () -> List<Pair<String, String>>) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Collect", style = Type.title)
-        Segmented(listOf(TODAY, DISTRACTIONS, REVIEW, SETUP), tab, { tab = it })
-        val now = day
+        Tabs(listOf(TODAY, DISTRACTIONS, REVIEW, TRACKED, RULES, SETUP), tab, { tab = it })
         if (tab == SETUP) {
             SetupTab()
+            return@Column
+        }
+        if (tab == RULES) {
+            RulesTab(choices, ::act, reload)
             return@Column
         }
         if (!UsageReader.allowed(context)) {
@@ -117,39 +133,52 @@ fun CollectScreen(categories: suspend () -> List<Pair<String, String>>) {
                 LButton("Open setup", { tab = SETUP }, Modifier.fillMaxWidth(), variant = Variant.Primary)
             }
         }
+        val date = LocalDate.now().minusDays(behind.toLong())
+        if (dated) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LButton("‹", { back++ })
+                Text(
+                    if (back == 0) "Today" else date.format(DateTimeFormatter.ofPattern("EEE d MMM")),
+                    style = Type.heading.copy(textAlign = TextAlign.Center),
+                    modifier = Modifier.weight(1f),
+                )
+                LButton("›", { back-- }, enabled = back > 0)
+            }
+        }
+        val now = loaded?.takeIf { it.first == date }?.second
         if (now == null) {
-            Text("Loading…", style = Type.bodySmall)
+            Text(if (behind == 0) "Loading…" else "Loading… Earlier days need the server.", style = Type.bodySmall)
             return@Column
         }
         if (!now.allDevices) Text("This device only, until the server answers. ${Collect.status(context)}", style = Type.bodySmall)
         when (tab) {
             TODAY -> {
-                LiveCard(now.live)
+                if (now.lives.isEmpty()) LiveCard(now.live)
+                val names = now.devices.associate { it.id to it.name }
+                now.lives.forEach { live -> key(live.deviceId) { LiveTimer(live, names[live.deviceId], choices, ::act) } }
                 Stats(now)
                 DistractionsCard(now, Modifier.clickable { tab = DISTRACTIONS })
                 if (now.drafts.isNotEmpty()) {
-                    LButton("Review ${now.drafts.size} drafts", { tab = REVIEW }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+                    LButton("Review ${now.drafts.size} drafts", {
+                        back = 0
+                        tab = REVIEW
+                    }, Modifier.fillMaxWidth(), variant = Variant.Primary)
                 }
             }
-            DISTRACTIONS -> DistractionsTab(now, apply = { ids -> act { Collect.applyFocus(ids) } })
-            REVIEW -> {
-                if (now.drafts.isEmpty()) Text("Nothing to review today.", style = Type.bodySmall)
-                now.drafts.forEach { draft -> key(draft.start, draft.end) { DraftCard(draft, choices, ::act) } }
-                LButton("Mapping, timer settings and earlier days", {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Collect.webPage)))
-                }, Modifier.fillMaxWidth(), variant = Variant.Ghost)
-            }
+            DISTRACTIONS -> DistractionsTab(now, date, ::act)
+            REVIEW -> ReviewTab(now, date, choices, ::act)
+            TRACKED -> TrackedTab(now, date)
         }
     }
 }
 
 @Composable
-private fun DistractionsTab(day: Day, apply: (List<String>?) -> Unit) {
+private fun DistractionsTab(day: Day, date: LocalDate, act: Act) {
     DistractionsCard(day)
     if (day.affected.isNotEmpty()) {
         Text("What it cost your time entries", style = Type.heading)
         val stale = day.affected.count { it.focus != it.next }
-        if (stale > 1) LButton("Update all $stale", { apply(null) }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+        if (stale > 1) LButton("Update all $stale", { act { Collect.applyFocus(date) } }, Modifier.fillMaxWidth(), variant = Variant.Primary)
     }
     day.affected.forEach { entry ->
         Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -161,9 +190,14 @@ private fun DistractionsTab(day: Day, apply: (List<String>?) -> Unit) {
                 val was = entry.focus?.takeIf { it != entry.next }?.let { "$it% → " }.orEmpty()
                 Text("$was${entry.next}%", style = Type.heading.copy(fontSize = 18.sp))
             }
-            Text(entry.by.joinToString("  ·  ") { "${it.label} ${span(it.seconds)}" }, style = Type.bodySmall)
+            DistractionChoice(entry.by) { excluded ->
+                act {
+                    Collect.allow(entry.deviceId, entry.startIso, entry.endIso, excluded)
+                    Collect.applyFocus(date, listOf(entry.id))
+                }
+            }
             if (entry.focus == entry.next) Label("Counted")
-            else LButton("Set focus to ${entry.next}%", { apply(listOf(entry.id)) })
+            else LButton("Set focus to ${entry.next}%", { act { Collect.applyFocus(date, listOf(entry.id)) } })
         }
     }
     if (day.log.isEmpty()) return
@@ -179,72 +213,6 @@ private fun DistractionsTab(day: Day, apply: (List<String>?) -> Unit) {
                 Text(span((visit.end - visit.start) / 1000), style = Type.name.copy(fontSize = 14.sp))
             }
         }
-    }
-}
-
-@Composable
-private fun DraftCard(draft: Draft, categories: List<Pair<String, String>>, act: (() -> Unit) -> Unit) {
-    var panel by rememberSaveable { mutableStateOf("") }
-    var title by rememberSaveable { mutableStateOf(draft.title.orEmpty()) }
-    var categoryId by rememberSaveable { mutableStateOf(draft.categoryId.orEmpty()) }
-    var focus by rememberSaveable { mutableStateOf(draft.focus.toString()) }
-    var people by remember { mutableStateOf(emptyList<String>()) }
-    var call by rememberSaveable { mutableStateOf(draft.isCall) }
-    var summary by rememberSaveable { mutableStateOf("") }
-    val options = listOf("" to "No category") + categories
-
-    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(draft.label, style = Type.name)
-                Label("${clock(draft.from)} – ${clock(draft.to)} · ${draft.devices.joinToString()}")
-            }
-            Text(length((draft.to - draft.from) / 1000), style = Type.heading)
-        }
-        val category = categories.firstOrNull { it.first == categoryId }?.second
-        Text(
-            listOfNotNull("${draft.focus}% focus", category, "not mapped".takeIf { draft.unmapped }).joinToString(" · "),
-            style = Type.bodySmall,
-        )
-        if (draft.existing.isNotEmpty()) Text("You already have ${draft.existingNames.joinToString()}", style = Type.bodySmall)
-
-        if (panel == "change") {
-            LTextField("Title", title, { title = it.take(300) }, placeholder = draft.label)
-            if (draft.taskId == null) Choice("Category", options, categoryId.takeIf { id -> options.any { it.first == id } }.orEmpty()) { categoryId = it }
-            LTextField("Focus %", focus, { focus = it.filter(Char::isDigit).take(3) })
-        }
-        if (panel == "talk") {
-            Text("No time entry is made. These minutes count as a distraction in what you were doing around them.", style = Type.bodySmall)
-            LocalPeopleSlots.current?.Picker("With", people) { people = it }
-            Segmented(listOf("text", "call"), if (call) "call" else "text", { call = it == "call" })
-            LTextField("What about (optional)", summary, { summary = it.take(5000) })
-            LButton(
-                "Save interaction",
-                { act { Collect.interaction(draft, people, if (call) "call" else "text", summary) } },
-                Modifier.fillMaxWidth(), variant = Variant.Primary, enabled = people.isNotEmpty(),
-            )
-        }
-
-        LButton(
-            if (draft.existing.isEmpty()) "Approve" else "Add in free time",
-            {
-                act {
-                    Collect.approve(
-                        draft, title.trim().ifEmpty { null }, categoryId.ifEmpty { null },
-                        focus.toIntOrNull()?.coerceIn(0, 100) ?: draft.focus,
-                    )
-                }
-            },
-            Modifier.fillMaxWidth(), variant = Variant.Primary,
-        )
-        if (draft.existing.isNotEmpty()) {
-            LButton("Count distractions on my entry", { act { Collect.applyFocus(draft.existing) } }, Modifier.fillMaxWidth())
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LButton(if (panel == "change") "Close" else "Change", { panel = if (panel == "change") "" else "change" }, Modifier.weight(1f))
-            LButton("Discard", { act { Collect.discard(draft) } }, Modifier.weight(1f), variant = Variant.Ghost)
-        }
-        LButton(if (panel == "talk") "Close" else "Interaction only", { panel = if (panel == "talk") "" else "talk" }, Modifier.fillMaxWidth())
     }
 }
 
