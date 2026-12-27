@@ -28,11 +28,13 @@ export function CategoryDialog({ category, onClose, onSaved, initialName }: Prop
   const [color, setColor] = useState<CategoryColor>(category?.color ?? 'blue');
   const [autoJournal, setAutoJournal] = useState(category?.autoJournal ?? false);
 
+  const [leisure, setLeisure] = useState(category?.leisure ?? false);
+
   function submit(e: SyntheticEvent) {
     e.preventDefault();
     // This can be opened from inside another form, which must not submit too.
     e.stopPropagation();
-    const fields = { name: name.trim(), color, autoJournal };
+    const fields = { name: name.trim(), color, autoJournal, leisure };
     if (!fields.name) return;
     const done = {
       onSuccess: (saved: Category) => {
@@ -88,6 +90,19 @@ export function CategoryDialog({ category, onClose, onSaved, initialName }: Prop
               Each finished entry adds its title and description to this category’s journal page for
               that day.
             </small>
+          </span>
+        </label>
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={leisure}
+            onChange={(e) => {
+              setLeisure(e.target.checked);
+            }}
+          />
+          <span>
+            Leisure
+            <small>Rest and fun. Its time is left out of focus figures.</small>
           </span>
         </label>
         <ErrorNote error={create.error ?? update.error} />

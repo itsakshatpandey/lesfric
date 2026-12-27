@@ -14,6 +14,7 @@ function toCategory(doc: CategoryDoc): Category {
     color: doc.color,
     archivedAt: doc.archivedAt,
     autoJournal: doc.autoJournal ?? false,
+    leisure: doc.leisure ?? false,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

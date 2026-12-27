@@ -5,6 +5,7 @@ import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import * as chronicle from '../../chronicle';
 import { hoursText } from '../domain/format';
 import { signed } from '../domain/insights';
+import { WeeklyReview } from '../components/WeeklyReview';
 import { useInsightsDeps } from '../hooks/insights-context';
 import { useLocalDate, useToday } from '../hooks/queries';
 import { useWeekRecords } from '../hooks/week';
@@ -132,6 +133,7 @@ function Letter({ date, today }: { date: string; today: string }) {
         </div>
       </header>
       {body}
+      <WeeklyReview week={monday} />
       <chronicle.FocusPanel from={monday} to={sunday} />
     </div>
   );

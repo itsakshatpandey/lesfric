@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, BookOpen, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, BookOpen, Coffee, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
@@ -54,6 +54,7 @@ export function CategoriesView() {
             {category.name}
             {category.archived && <small>archived</small>}
             {category.autoJournal && <small>journals entries</small>}
+            {category.leisure && <small>leisure</small>}
           </h3>
           <Menu
             label={`Actions for ${category.name}`}
@@ -70,6 +71,13 @@ export function CategoriesView() {
                 icon: <BookOpen size={14} />,
                 onSelect: () => {
                   update.mutate({ id: category.id, patch: { autoJournal: !category.autoJournal } });
+                },
+              },
+              {
+                label: category.leisure ? 'Not leisure' : 'Mark as leisure',
+                icon: <Coffee size={14} />,
+                onSelect: () => {
+                  update.mutate({ id: category.id, patch: { leisure: !category.leisure } });
                 },
               },
               {

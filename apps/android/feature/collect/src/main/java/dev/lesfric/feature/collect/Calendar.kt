@@ -50,15 +50,19 @@ data class CalendarBlock(
 
 data class Lane(val name: String, val blocks: List<CalendarBlock>)
 
-/** Puts overlapping blocks side by side: each takes the first column that is free by then. */
-internal fun columns(blocks: List<CalendarBlock>): Pair<List<Pair<CalendarBlock, Int>>, Int> {
+/**
+ * Puts overlapping blocks side by side: each takes the first column that is free by then. A block
+ * is drawn at least [shortest] long, so it holds its column that long.
+ */
+internal fun columns(blocks: List<CalendarBlock>, shortest: Long = 0): Pair<List<Pair<CalendarBlock, Int>>, Int> {
     val ends = mutableListOf<Long>()
     val placed = blocks.sortedBy { it.start }.map { block ->
         var column = ends.indexOfFirst { it <= block.start }
+        val until = maxOf(block.end, block.start + shortest)
         if (column < 0) {
             column = ends.size
-            ends += block.end
-        } else ends[column] = block.end
+            ends += until
+        } else ends[column] = until
         block to column
     }
     return placed to maxOf(1, ends.size)
@@ -66,7 +70,9 @@ internal fun columns(blocks: List<CalendarBlock>): Pair<List<Pair<CalendarBlock,
 
 private val hourHeight = 96.dp
 private val hoursWidth = 40.dp
-private val laneWidth = 124.dp
+/** Narrower than this a label can't be read, so further lanes are scrolled to. */
+private val laneWidth = 76.dp
+private val tileHeight = 16.dp
 
 /** A day as a calendar: a lane for each device, or all of them on one with overlaps kept. */
 @Composable
@@ -103,7 +109,7 @@ fun DayCalendar(date: LocalDate, lanes: List<Lane>) {
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     shown.forEach { lane ->
-                        val (placed, count) = columns(lane.blocks)
+                        val (placed, count) = columns(lane.blocks, (tileHeight / hourHeight * 3_600_000).toLong())
                         Column(Modifier.width(width).padding(horizontal = 3.dp)) {
                             Text(lane.name, style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Box(Modifier.fillMaxWidth().height(height)) {
@@ -114,7 +120,7 @@ fun DayCalendar(date: LocalDate, lanes: List<Lane>) {
                                         Modifier
                                             .offset(x = share * column, y = at(block.start))
                                             .width(share - 2.dp)
-                                            .height(maxOf(12.dp, at(block.end) - at(block.start) - 1.dp)),
+                                            .height(maxOf(tileHeight - 1.dp, at(block.end) - at(block.start) - 1.dp)),
                                     ) {
                                         picked = (owner[block] ?: lane.name) to block
                                         block.onClick()

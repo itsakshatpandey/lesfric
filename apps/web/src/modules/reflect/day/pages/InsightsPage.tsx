@@ -1,7 +1,8 @@
 import { ChevronLeft } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { addDays } from '../../../../shared/lib/dates';
+import { addDays, zonedParts } from '../../../../shared/lib/dates';
+import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import * as chronicle from '../../chronicle';
 import { hoursText } from '../domain/format';
@@ -21,6 +22,9 @@ import {
   type Bucket,
   type Factor,
 } from '../domain/insights';
+import { estimateRatio } from '../domain/review';
+import { useChange } from '../hooks/review';
+import { PlanDialog } from '../components/Plans';
 import { useInsightsDeps } from '../hooks/insights-context';
 import { useRecentSchedule, useToday, useYear } from '../hooks/queries';
 import s from './insights.module.css';
@@ -79,6 +83,58 @@ function Bars({ buckets }: { buckets: Bucket[] }) {
   );
 }
 
+/** What can be done about a task that keeps being put off. */
+function AvoidedActions({ id, name, today }: { id: string; name: string; today: string }) {
+  const [planning, setPlanning] = useState(false);
+  const act = useChange(async (api, what: 'split' | 'drop') => {
+    if (what === 'drop') await api.dropTask(id);
+    else await api.putOnDay(id, today);
+    await api.decide({
+      goalId: null,
+      action: what === 'drop' ? 'drop' : 'split',
+      text: what === 'drop' ? `Dropped ${name}` : `Put ${name} on today to make a first step`,
+      until: null,
+    });
+  });
+  return (
+    <span className={s.actions}>
+      <Button
+        disabled={act.isPending}
+        onClick={() => {
+          act.mutate('split');
+        }}
+      >
+        Start small today
+      </Button>
+      <Button
+        onClick={() => {
+          setPlanning(true);
+        }}
+      >
+        Give it a time
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={act.isPending}
+        onClick={() => {
+          act.mutate('drop');
+        }}
+      >
+        Drop
+      </Button>
+      <ErrorNote error={act.error} />
+      {planning && (
+        <PlanDialog
+          about={{ label: name, goalId: null }}
+          onClose={() => {
+            setPlanning(false);
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
 const monthName = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
   month: 'long',
@@ -111,6 +167,14 @@ export function InsightsPage() {
     today,
   );
   const feel = howGoalsFeel(days, names);
+  const recent = [...days.values()].filter((d) => d.date >= addDays(today, -29));
+  const allMinutes = recent.reduce((sum, d) => sum + d.ms, 0) / 60_000;
+  const estimate = estimateRatio(
+    schedule.data.scheduled,
+    records.entries,
+    (iso) => zonedParts(new Date(iso), timezone).date,
+    today,
+  );
   const months = chapters(days, names);
   const needMood = `Shows up once you have logged feelings on ${String(MIN_DAYS)} different days. You have ${String(moodDays)}.`;
 
@@ -219,6 +283,9 @@ export function InsightsPage() {
                     </span>
                     <span className="mono">
                       {Math.round(g.share * 100)}% · {hoursText(g.minutes)}
+                      {allMinutes > 0
+                        ? ` · ${String(Math.round((g.minutes / allMinutes) * 100))}% of all time`
+                        : ''}
                     </span>
                   </div>
                   <span className={s.share}>
@@ -277,11 +344,26 @@ export function InsightsPage() {
                   <span>
                     {t.name}
                     <small>picked on {t.days} days</small>
+                    <AvoidedActions id={t.id} name={t.name} today={today} />
                   </span>
                   <b className="mono">{hoursText(t.minutes)}</b>
                 </li>
               ))}
             </ul>
+          )}
+        </Panel>
+        <Panel
+          index={8}
+          title="Your time estimates"
+          about="Time tracked next to the time you gave a task on the calendar."
+        >
+          {estimate ? (
+            <p className={s.big}>
+              <b className="mono">{estimate.ratio.toFixed(1)}×</b>
+              <span>what you plan, over {estimate.samples} tasks</span>
+            </p>
+          ) : (
+            <Empty>Needs five days where a task had a time and was tracked.</Empty>
           )}
         </Panel>
         <Panel

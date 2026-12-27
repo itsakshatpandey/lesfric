@@ -13,7 +13,8 @@ export type EventDoc = Omit<Event, 'ts'> & {
   at: Date;
 };
 export type DeviceDoc = Omit<Device, 'id'> & { _id: string; deviceId: string };
-export type RuleDoc = Omit<Rule, 'id'> & { _id: string; userId: string };
+/** Rules saved before `auto` existed lack it. */
+export type RuleDoc = Omit<Rule, 'id' | 'auto'> & { _id: string; userId: string; auto?: boolean };
 export type DecisionDoc = Omit<Decision, 'id'> & { _id: string };
 export type SettingsDoc = Settings & { _id: string; seeded: boolean };
 
@@ -89,6 +90,7 @@ export function createCollectModels(conn: Connection): CollectModels {
       taskId: { type: String, default: null },
       minMinutes: { type: Number, default: null },
       shortCategoryId: { type: String, default: null },
+      auto: { type: Boolean, default: false },
     },
     options,
   );

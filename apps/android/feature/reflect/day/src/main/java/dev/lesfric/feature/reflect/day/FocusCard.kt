@@ -88,7 +88,11 @@ private fun text(ms: Double) = hoursText((ms / 60_000).roundToInt())
 
 /** Focus over a range of dates. Shows nothing until some was measured. */
 @Composable
-internal fun FocusCard(entries: List<Entry>, categories: Map<String, String>, from: String, to: String, zone: ZoneId) {
+internal fun FocusCard(all: List<Entry>, named: List<Named>, from: String, to: String, zone: ZoneId) {
+    // Leisure isn't work to be focused on, so it stays out of the figure.
+    val leisure = remember(named) { named.filter { it.leisure }.map { it.id }.toSet() }
+    val entries = remember(all, leisure) { all.filterNot { it.categoryId in leisure } }
+    val categories = remember(named) { named.associate { it.id to it.name } }
     val stats = remember(entries, from, to) { focusStats(entries, from, to, zone, System.currentTimeMillis()) }
     val focus = stats.total.focus ?: return
     // An hour with a few minutes in it says little about that time of day.

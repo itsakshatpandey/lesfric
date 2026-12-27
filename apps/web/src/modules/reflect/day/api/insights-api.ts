@@ -1,4 +1,10 @@
 import type {
+  AimRequest,
+  Decision,
+  DecisionRequest,
+  Plan,
+  PlanRequest,
+  WeekReview,
   CalendarResponse,
   CategoryResponse,
   EntryResponse,
@@ -39,4 +45,19 @@ export interface InsightsApi {
   onThisDay(date: string): Promise<OnThisDayResponse>;
   worries(): Promise<WorriesResponse>;
   setOutcome(feelingId: string, outcome: string): Promise<void>;
+
+  /** Pace, aims and decisions for the week the date falls in. */
+  week(date: string): Promise<WeekReview>;
+  setAim(goalId: string, week: string, aim: AimRequest): Promise<void>;
+  plans(): Promise<Plan[]>;
+  savePlan(plan: PlanRequest, id?: string): Promise<void>;
+  deletePlan(id: string): Promise<void>;
+  decide(decision: DecisionRequest): Promise<void>;
+  judge(id: Decision['id'], verdict: 'keep' | 'undo'): Promise<void>;
+  /** What a plan can be about. */
+  entries(from: string, to: string): Promise<EntryResponse[]>;
+  choices(): Promise<{ categories: CategoryResponse[]; tasks: TaskResponse[] }>;
+  pauseGoal(goalId: string): Promise<void>;
+  putOnDay(taskId: string, date: string): Promise<void>;
+  dropTask(taskId: string): Promise<void>;
 }

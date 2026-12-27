@@ -2,7 +2,7 @@ import type { Tx } from '../../../../shared/db/unit-of-work.js';
 import type { Category, NewCategory } from '../domain/types.js';
 
 export type CategoryPatch = Partial<
-  Pick<Category, 'name' | 'color' | 'archivedAt' | 'autoJournal'>
+  Pick<Category, 'name' | 'color' | 'archivedAt' | 'autoJournal' | 'leisure'>
 >;
 
 export interface CategoryRepository {

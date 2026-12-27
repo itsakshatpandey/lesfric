@@ -63,6 +63,7 @@ internal fun ReviewTab(day: Day, date: LocalDate, choices: Choices, act: Act) {
             CalendarBlock(it.from, it.to, it.label, BlockKind.Open) { picked = it.key }
         })
     }
+    DeviceSummary(day, drafts)
     DayCalendar(date, (listOf(chosen) + devices).filter { it.blocks.isNotEmpty() })
     drafts.firstOrNull { it.key == picked }?.let { draft ->
         Sheet(draft.label, { picked = null }) { card(draft) { picked = null } }
@@ -77,7 +78,11 @@ internal fun ReviewTab(day: Day, date: LocalDate, choices: Choices, act: Act) {
             Modifier.fillMaxWidth(), variant = Variant.Primary,
         )
     }
-    drafts.forEach { draft -> key(date, draft.key, draft.end) { card(draft) } }
+    val byDevice = drafts.groupBy { it.deviceId }
+    byDevice.forEach { (id, list) ->
+        if (byDevice.size > 1) Text("${names[id] ?: "Another device"} · ${list.size}", style = Type.heading)
+        list.forEach { draft -> key(date, draft.key, draft.end) { card(draft) } }
+    }
 
     if (day.discarded.isNotEmpty()) {
         Text("Discarded", style = Type.heading)
@@ -90,6 +95,27 @@ internal fun ReviewTab(day: Day, date: LocalDate, choices: Choices, act: Act) {
     }
     if (day.leftovers.isNotEmpty()) {
         Label("Too short to be a draft: " + day.leftovers.joinToString { "${it.label} ${span(it.seconds)}" })
+    }
+}
+
+/** Every device that reports, and where its time of the day is: to review, running, or already decided. */
+@Composable
+private fun DeviceSummary(day: Day, drafts: List<Draft>) {
+    if (day.devices.isEmpty()) return
+    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        day.devices.forEach { device ->
+            val count = drafts.count { it.deviceId == device.id }
+            val running = day.lives.firstOrNull { it.deviceId == device.id }
+            val tracked = day.tracked.any { it.deviceId == device.id && it.blocks.isNotEmpty() }
+            val state = listOfNotNull(
+                "$count to review".takeIf { count > 0 },
+                running?.let { "${it.label} still running since ${clock(it.since)}" },
+            ).ifEmpty { listOf(if (tracked) "nothing left: approved, discarded or too short" else "nothing on this day") }
+            Column {
+                Text(device.name, style = Type.name)
+                Label(state.joinToString(" · ") + if (device.upTo > 0) " · heard up to ${clock(device.upTo)}" else "")
+            }
+        }
     }
 }
 

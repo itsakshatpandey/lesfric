@@ -26,7 +26,8 @@ data class Live(
 /** [counted] is false for one chosen not to count as distraction. */
 data class Distraction(val label: String, val seconds: Long, val visits: Int, val counted: Boolean = true)
 
-data class Device(val id: String, val name: String)
+/** [upTo] is how far the server has heard from it. */
+data class Device(val id: String, val name: String, val upTo: Long = 0)
 
 /** A stretch as a device's own timer saw it, reviewed or not. */
 data class Block(
@@ -247,7 +248,7 @@ fun dayOf(json: JSONObject): Day {
             Discarded(it.getString("id"), it.time("start"), it.time("end"))
         },
         leftovers = detoursOf(json.optJSONArray("leftovers")),
-        devices = json.optJSONArray("devices").objects().map { Device(it.getString("id"), it.getString("name")) },
+        devices = json.optJSONArray("devices").objects().map { Device(it.getString("id"), it.getString("name"), it.optString("upTo").let { at -> if (at.isEmpty()) 0 else Instant.parse(at).toEpochMilli() }) },
         trackedSeconds = json.optLong("trackedSeconds"),
         distractions = json.optJSONArray("distractions").objects().map {
             Distraction(it.getString("label"), it.getLong("seconds"), it.getInt("visits"))

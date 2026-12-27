@@ -9,6 +9,7 @@ export function toCategoryResponse(category: Category): CategoryResponse {
     color: category.color,
     archived: category.archivedAt !== null,
     autoJournal: category.autoJournal,
+    leisure: category.leisure,
     createdAt: category.createdAt.toISOString(),
     updatedAt: category.updatedAt.toISOString(),
   };

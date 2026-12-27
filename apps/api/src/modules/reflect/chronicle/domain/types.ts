@@ -9,6 +9,8 @@ export interface Category {
   archivedAt: Date | null;
   /** Finished time entries are added to the category's journal page for their day. */
   autoJournal: boolean;
+  /** Time here is rest or fun, so it is left out of focus figures. */
+  leisure: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

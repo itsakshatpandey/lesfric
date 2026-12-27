@@ -11,3 +11,4 @@ export * from './capture.js';
 export * from './record.js';
 export * from './album.js';
 export * from './collect.js';
+export * from './review.js';

@@ -32,7 +32,10 @@ export function FocusView({
 }) {
   const { timezone } = useChronicleDeps();
   const now = useNow(60_000);
-  const stats = focusStats(entries, { range, timezone, now });
+  // Time spent resting or having fun isn't work to stay focused on.
+  const leisure = new Set(categories.filter((c) => c.leisure).map((c) => c.id));
+  const work = entries.filter((e) => !(e.categoryId && leisure.has(e.categoryId)));
+  const stats = focusStats(work, { range, timezone, now });
   if (stats.focus === null) return null;
 
   const today = todayIn(timezone);

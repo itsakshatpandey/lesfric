@@ -3,10 +3,11 @@ import { baseSchemaOptions, idField } from '../../../../shared/db/schema-helpers
 import type { Category } from '../domain/types.js';
 
 /** `autoJournal` is missing from categories made before it existed. */
-export type CategoryDoc = Omit<Category, 'id' | 'autoJournal'> & {
+export type CategoryDoc = Omit<Category, 'id' | 'autoJournal' | 'leisure'> & {
   _id: string;
   nameKey: string;
   autoJournal?: boolean;
+  leisure?: boolean;
 };
 export type CategoryModel = Model<CategoryDoc>;
 
@@ -25,6 +26,7 @@ export function createCategoryModel(conn: Connection): CategoryModel {
       },
       archivedAt: { type: Date, default: null },
       autoJournal: { type: Boolean, default: false },
+      leisure: { type: Boolean, default: false },
     },
     baseSchemaOptions,
   );

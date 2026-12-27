@@ -21,6 +21,7 @@ export function defaultRules(categories: readonly { id: string; name: string }[]
     taskId: null,
     minMinutes: null,
     shortCategoryId: null,
+    auto: false,
   });
   const out: Seed[] = [];
   if (social) {

@@ -9,6 +9,9 @@ import * as chronicle from '../../chronicle';
 import * as commit from '../../commit';
 import * as connect from '../../connect';
 import { DidItComeTrue, OnThisDay } from '../components/LookBack';
+import { PaceCard } from '../components/Pace';
+import { PlannedActual } from '../components/PlannedActual';
+import { PlansCard } from '../components/Plans';
 import { Scene, skyAt, type Sky } from '../components/Scene';
 import s from './reflect.module.css';
 
@@ -181,6 +184,9 @@ export function ReflectPage({ timezone }: { timezone: string }) {
       </header>
       <aside className={s.side}>
         <MonthPicker key={date.slice(0, 7)} date={date} today={today} />
+        {date === today && <PaceCard date={date} />}
+        {!future && <PlannedActual date={date} />}
+        {date >= today && <PlansCard />}
         {!future && <chronicle.DayTime date={date} />}
         {!future && <chronicle.FocusPanel from={date} to={date} />}
         {date === today && <DidItComeTrue />}

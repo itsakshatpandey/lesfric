@@ -1,6 +1,6 @@
 import type { Tx } from '../../../shared/db/unit-of-work.js';
 import type { RequestContext } from '../../../shared/http/request-context.js';
-import type { TaskKind, TaskStatus } from './domain/types.js';
+import type { GoalStatus, TaskKind, TaskStatus } from './domain/types.js';
 
 export interface TaskInfo {
   id: string;
@@ -54,6 +54,17 @@ export interface CommitApi {
     taskIds: readonly string[],
     tx?: Tx,
   ): Promise<Map<string, TaskInfo>>;
+  /** Every goal, highest priority first, with the tasks directly on it. */
+  outline(userId: string): Promise<
+    {
+      id: string;
+      name: string;
+      parentGoalId: string | null;
+      status: GoalStatus;
+      priority: number;
+      taskIds: string[];
+    }[]
+  >;
   /** Throws `NotFoundError` if the goal doesn't exist. */
   goalScope(ctx: RequestContext, goalId: string): Promise<GoalScope>;
   clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void>;

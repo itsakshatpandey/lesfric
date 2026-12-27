@@ -109,6 +109,7 @@ export class ChroniclePublicApi implements ChronicleApi {
         reason: e.reason,
         categoryId: task?.goalId || task?.categoryId ? task.categoryId : e.categoryId,
         focus: e.focus,
+        taskId: e.taskId,
       };
     });
   }

@@ -127,6 +127,7 @@ internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: Stri
                     Column(Modifier.weight(1f)) {
                         Text(category.name + if (category.archived) "  · archived" else "", style = Type.heading)
                         if (category.autoJournal) Text("journals its entries", style = Type.label)
+                        if (category.leisure) Text("leisure", style = Type.label)
                     }
                     IconTap(Icons.Rounded.Edit, "Edit ${category.name}", { sheet = Editing(category) })
                 }
@@ -177,6 +178,7 @@ internal fun CategorySheet(
     var name by remember { mutableStateOf(category?.name ?: initialName) }
     var color by remember { mutableStateOf(category?.color ?: "blue") }
     var autoJournal by remember { mutableStateOf(category?.autoJournal ?: false) }
+    var leisure by remember { mutableStateOf(category?.leisure ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -214,14 +216,17 @@ internal fun CategorySheet(
         Label("Journal its time entries automatically")
         Segmented(listOf("off", "on"), if (autoJournal) "on" else "off", { autoJournal = it == "on" })
         Text("Each finished entry adds its title and description to this category’s journal page for that day.", style = Type.bodySmall)
+        Label("Leisure")
+        Segmented(listOf("off", "on"), if (leisure) "on" else "off", { leisure = it == "on" })
+        Text("Time here is left out of your focus figures.", style = Type.bodySmall)
         ErrorNote(error)
         LButton(
             if (category == null) "Add category" else "Save",
             {
                 run {
                     onSaved(
-                        if (category == null) repo.createCategory(name.trim(), color, autoJournal)
-                        else repo.updateCategory(category.id, buildJsonObject { put("name", name.trim()); put("color", color); put("autoJournal", autoJournal) }),
+                        if (category == null) repo.createCategory(name.trim(), color, autoJournal, leisure)
+                        else repo.updateCategory(category.id, buildJsonObject { put("name", name.trim()); put("color", color); put("autoJournal", autoJournal); put("leisure", leisure) }),
                     )
                 }
             },

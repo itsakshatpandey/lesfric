@@ -63,6 +63,8 @@ const ruleShape = {
   /** With this set, shorter stretches count as `shortCategoryId` instead. */
   minMinutes: z.number().int().min(1).max(240).nullable(),
   shortCategoryId: IdSchema.nullable(),
+  /** Its drafts are approved without asking, when nothing else claims the time. */
+  auto: z.boolean().default(false),
 };
 export const CollectRuleInputSchema = z.strictObject(ruleShape);
 export type CollectRuleInput = z.infer<typeof CollectRuleInputSchema>;

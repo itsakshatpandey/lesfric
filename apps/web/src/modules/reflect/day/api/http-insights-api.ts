@@ -1,3 +1,4 @@
+import type { CategoryResponse, TaskResponse } from '@lesfric/contracts';
 import type { HttpClient } from '../../../../shared/http/client';
 import type { InsightsApi } from './insights-api';
 
@@ -51,6 +52,41 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
     worries: () => http.get(`${R}/capture/worries`),
     setOutcome: async (id, outcome) => {
       await http.patch(`${R}/capture/feelings/${id}`, { outcome });
+    },
+    week: (date) => http.get(`${R}/review/week/${date}`),
+    setAim: async (goalId, week, aim) => {
+      await http.put(`${R}/review/aims/${goalId}/${week}`, aim);
+    },
+    plans: () => http.get(`${R}/review/plans`),
+    savePlan: async (plan, id) => {
+      if (id) await http.put(`${R}/review/plans/${id}`, plan);
+      else await http.post(`${R}/review/plans`, plan);
+    },
+    deletePlan: async (id) => {
+      await http.delete(`${R}/review/plans/${id}`);
+    },
+    decide: async (decision) => {
+      await http.post(`${R}/review/decisions`, decision);
+    },
+    judge: async (id, verdict) => {
+      await http.patch(`${R}/review/decisions/${id}`, { verdict });
+    },
+    entries: (from, to) => http.get(`${R}/chronicle/entries${range(from, to)}`),
+    choices: async () => {
+      const [categories, tasks] = await Promise.all([
+        http.get<CategoryResponse[]>(`${R}/chronicle/categories`),
+        http.get<TaskResponse[]>(`${R}/commit/tasks?open=true`),
+      ]);
+      return { categories, tasks };
+    },
+    pauseGoal: async (goalId) => {
+      await http.patch(`${R}/commit/goals/${goalId}`, { status: 'paused' });
+    },
+    putOnDay: async (taskId, date) => {
+      await http.post(`${R}/commit/schedule`, { taskId, date });
+    },
+    dropTask: async (taskId) => {
+      await http.patch(`${R}/commit/tasks/${taskId}`, { status: 'cancelled' });
     },
   };
 }

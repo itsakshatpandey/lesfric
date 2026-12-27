@@ -12,6 +12,7 @@ import {
 } from './chronicle/index.js';
 import { createCommitModule, type CommitDeps } from './commit/index.js';
 import { createConnectModule, createConnectStore } from './connect/index.js';
+import { createReviewModule } from './review/index.js';
 
 export interface ReflectModule {
   router: Router;
@@ -134,6 +135,12 @@ export async function createReflectModule(
     },
   });
 
+  const review = await createReviewModule({
+    ...deps,
+    commit: commit.api,
+    chronicle: chronicle.api,
+  });
+
   const router = Router();
   // Whatever was deleted, its pictures go too. Checked afterwards, so no module has to know.
   router.use((req, res, next) => {
@@ -152,6 +159,7 @@ export async function createReflectModule(
   router.use('/chronicle', chronicle.router);
   router.use('/capture', capture.router);
   router.use('/connect', connect.router);
+  router.use('/review', review.router);
   return {
     router,
     jobs: [...commit.jobs],

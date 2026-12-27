@@ -44,6 +44,7 @@ export interface Rule {
   taskId: string | null;
   minMinutes: number | null;
   shortCategoryId: string | null;
+  auto: boolean;
 }
 
 export interface Settings {

@@ -78,11 +78,13 @@ import dev.lesfric.feature.reflect.commit.ui.CommitScreens
 import dev.lesfric.feature.reflect.commit.ui.DayTimeline
 import dev.lesfric.feature.reflect.commit.ui.TaskDetails
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import dev.lesfric.core.ui.LocalCaptureSlots
 import dev.lesfric.feature.reflect.capture.ui.captureSlots
 import dev.lesfric.feature.reflect.day.GoalFeeling
+import dev.lesfric.feature.reflect.day.GoalPaceCard
 import dev.lesfric.feature.reflect.day.ReflectScreens
 import kotlinx.coroutines.launch
 
@@ -108,6 +110,7 @@ fun SignedIn(container: AppContainer, user: User) {
     val stats = remember(chronicle) { ChronicleStats(chronicle) }
 
     KeepTimerInSync(container)
+    KeepReminders(container, user.timezone)
     BackHandler(enabled = section != Section.Chronicle) { section = Section.Chronicle }
     val day = container.day
     // Anything written anywhere can change the day page and insights.
@@ -162,6 +165,7 @@ fun SignedIn(container: AppContainer, user: User) {
                         categories = { chronicle.categories().map { CategoryOption(it.id, it.name, it.archived) } },
                         taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
                         goalExtra = {
+                            GoalPaceCard(day, user.timezone, it)
                             GoalFeeling(day, user.timezone, it)
                             dev.lesfric.feature.record.GoalNotes(container.record, it) { note ->
                                 container.record.requestOpen(note)
@@ -214,6 +218,34 @@ private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
             ) {
                 Text(section.title, style = Type.label.copy(color = ink, fontWeight = Type.heading.fontWeight, fontSize = 10.5.sp), maxLines = 1)
             }
+        }
+    }
+}
+
+/** Looks for reminders whenever plans, the calendar or the timer may have changed. */
+@Composable
+private fun KeepReminders(container: AppContainer, timezone: String) {
+    val context = LocalContext.current
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val day by container.day.revision.collectAsState()
+    val timer by container.chronicle.timer.collectAsState()
+    LaunchedEffect(day, timer?.id) {
+        ReminderCenter.zone(context, timezone)
+        // A burst of writes makes one look.
+        delay(1_500)
+        val any = try {
+            ReminderCenter.check(context)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        if (any && !asked && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            asked = true
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

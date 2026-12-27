@@ -1,6 +1,6 @@
 import { Check, Plus, X } from 'lucide-react';
 import { useState } from 'react';
-import { dueIn } from '../../../../shared/lib/dates';
+import { addDays, dueIn } from '../../../../shared/lib/dates';
 import { matches } from '../../../../shared/lib/search';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -29,6 +29,7 @@ import s from './day.module.css';
 export function DayTasks({ date }: { date: string }) {
   const today = useToday();
   const calendar = useCalendar(date, date);
+  const before = useCalendar(addDays(date, -1), addDays(date, -1));
   const open = useSchedulableTasks();
   const every = useAllTasks();
   const schedule = useSchedule();
@@ -53,6 +54,12 @@ export function DayTasks({ date }: { date: string }) {
       if (t.effectiveDeadline <= date) {
         suggestions.set(t.id, { id: t.id, name: t.name, why: dueIn(t.effectiveDeadline, date) });
       }
+    }
+    for (const i of before.data?.scheduled ?? []) {
+      // What was picked for the day before and left undone.
+      if (i.done || i.task.kind !== 'one_off' || i.task.status === 'cancelled') continue;
+      if (i.date !== addDays(date, -1) || taken.has(i.task.id)) continue;
+      suggestions.set(i.task.id, { id: i.task.id, name: i.task.name, why: 'from yesterday' });
     }
     for (const r of calendar.data?.recurring ?? []) {
       if (r.date !== date || r.done || taken.has(r.task.id)) continue;
@@ -178,7 +185,7 @@ export function DayTasks({ date }: { date: string }) {
       )}
       {suggestions.size > 0 && !query && !browsing && (
         <>
-          <h4 className={s.label}>Due or repeating</h4>
+          <h4 className={s.label}>Left over, due or repeating</h4>
           <ul className={d.list}>
             {[...suggestions.values()].map((t) => choice(t.id, t.name, t.why, byId.get(t.id)))}
           </ul>

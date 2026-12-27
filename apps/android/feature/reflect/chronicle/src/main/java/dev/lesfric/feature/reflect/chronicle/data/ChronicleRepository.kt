@@ -22,7 +22,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 @Serializable
-data class Category(val id: String, val name: String, val color: String, val archived: Boolean, val autoJournal: Boolean = false)
+data class Category(val id: String, val name: String, val color: String, val archived: Boolean, val autoJournal: Boolean = false, val leisure: Boolean = false)
 
 @Serializable
 data class TaskTotal(val taskId: String, val minutes: Int)
@@ -135,8 +135,12 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     }
 
     suspend fun categories() = api { service.categories() }
-    suspend fun createCategory(name: String, color: String, autoJournal: Boolean = false) =
-        write { service.createCategory(buildJsonObject { put("name", name); put("color", color); put("autoJournal", autoJournal) }) }
+    suspend fun createCategory(name: String, color: String, autoJournal: Boolean = false, leisure: Boolean = false) =
+        write {
+            service.createCategory(
+                buildJsonObject { put("name", name); put("color", color); put("autoJournal", autoJournal); put("leisure", leisure) },
+            )
+        }
     suspend fun updateCategory(id: String, patch: JsonObject) = write { service.updateCategory(id, patch) }
     suspend fun deleteCategory(id: String) = writeUnit { service.deleteCategory(id) }
 

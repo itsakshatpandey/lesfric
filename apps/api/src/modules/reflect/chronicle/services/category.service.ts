@@ -32,6 +32,7 @@ export class CategoryService {
       name: input.name,
       color: input.color,
       autoJournal: input.autoJournal ?? false,
+      leisure: input.leisure ?? false,
       archivedAt: null,
     });
   }
@@ -41,6 +42,7 @@ export class CategoryService {
       ...(input.name !== undefined && { name: input.name }),
       ...(input.color !== undefined && { color: input.color }),
       ...(input.autoJournal !== undefined && { autoJournal: input.autoJournal }),
+      ...(input.leisure !== undefined && { leisure: input.leisure }),
       ...(input.archived !== undefined && { archivedAt: input.archived ? this.clock.now() : null }),
     });
     if (!updated) throw new NotFoundError('Category', id);

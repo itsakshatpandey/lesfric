@@ -24,6 +24,8 @@ export const CreateCategoryRequestSchema = z.strictObject({
   color: CategoryColorSchema,
   /** Add each finished time entry to this category's journal page for its day. */
   autoJournal: z.boolean().optional(),
+  /** Rest or fun: left out of focus figures. */
+  leisure: z.boolean().optional(),
 });
 export type CreateCategoryRequest = z.infer<typeof CreateCategoryRequestSchema>;
 
@@ -33,6 +35,7 @@ export const PatchCategoryRequestSchema = z
     color: CategoryColorSchema,
     archived: z.boolean(),
     autoJournal: z.boolean(),
+    leisure: z.boolean(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { error: 'at least one field is required' });
@@ -44,6 +47,7 @@ export const CategoryResponseSchema = z.object({
   color: CategoryColorSchema,
   archived: z.boolean(),
   autoJournal: z.boolean(),
+  leisure: z.boolean(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });

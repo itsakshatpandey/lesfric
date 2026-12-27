@@ -58,7 +58,12 @@ function AppRoutes({ modules }: { modules: Modules }) {
       ...modules.commit,
       timezone,
       taskAction: (task: { id: string; name: string }) => <chronicle.StartTaskTimer task={task} />,
-      goalInsights: (goalId: string) => <day.GoalFeeling goalId={goalId} />,
+      goalInsights: (goalId: string) => (
+        <>
+          <day.GoalPaceCard goalId={goalId} />
+          <day.GoalFeeling goalId={goalId} />
+        </>
+      ),
       goalNotes: (goalId: string) => <record.GoalNotes goalId={goalId} />,
     }),
     [modules.commit, timezone],

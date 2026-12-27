@@ -15,4 +15,5 @@ dependencies {
     implementation(libs.compose.icons)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
+    testImplementation("junit:junit:4.13.2")
 }

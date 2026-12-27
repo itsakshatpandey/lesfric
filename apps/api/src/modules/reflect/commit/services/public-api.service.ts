@@ -128,6 +128,27 @@ export class PublicApiService implements CommitApi {
     if (found.length !== goalIds.length) throw new NotFoundError('Goal');
   }
 
+  async outline(userId: string) {
+    const [goals, tasks] = await Promise.all([
+      this.goals.listAll(userId),
+      this.tasks.listAll(userId),
+    ]);
+    const ofGoal = new Map<string, string[]>();
+    for (const t of tasks) {
+      if (t.goalId) ofGoal.set(t.goalId, [...(ofGoal.get(t.goalId) ?? []), t.id]);
+    }
+    return goals
+      .sort((a, b) => a.priority - b.priority)
+      .map(({ id, name, parentGoalId, status, priority }) => ({
+        id,
+        name,
+        parentGoalId,
+        status,
+        priority,
+        taskIds: ofGoal.get(id) ?? [],
+      }));
+  }
+
   async goalScope(ctx: RequestContext, goalId: string): Promise<GoalScope> {
     const subtree = await this.goals.getSubtree(ctx.userId, goalId);
     if (!subtree.some((g) => g.id === goalId)) throw new NotFoundError('Goal', goalId);

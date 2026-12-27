@@ -42,12 +42,12 @@ object TimerNotification {
         )
     }
 
-    fun failed(context: Context, message: String) {
+    fun failed(context: Context, message: String, title: String = "Couldn’t stop the timer from here") {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.notify(
             ID,
             builder(context, manager)
-                .setContentTitle("Couldn’t stop the timer from here")
+                .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(Notification.BigTextStyle().bigText(message))
                 .setAutoCancel(true)
@@ -76,6 +76,8 @@ class TimerStopReceiver : BroadcastReceiver() {
             try {
                 withTimeout(9_000) { app.container.chronicle.stopTimer() }
                 TimerNotification.sync(app, null)
+                // A plan may follow this timer.
+                ReminderCenter.refresh(app)
                 Widgets.refresh(app)
             } catch (e: Exception) {
                 TimerNotification.failed(app, e.message ?: "Open lesfric and stop it there.")

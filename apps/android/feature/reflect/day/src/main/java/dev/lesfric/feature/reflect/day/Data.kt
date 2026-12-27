@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import retrofit2.Response
@@ -19,8 +21,10 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import java.time.ZoneId
 
 @Serializable
 internal data class EntryTask(val id: String, val name: String, val goalId: String? = null, val goalName: String = "")
@@ -77,7 +81,7 @@ internal data class Interaction(
 )
 
 @Serializable
-internal data class Named(val id: String, val name: String)
+internal data class Named(val id: String, val name: String, val archived: Boolean = false, val leisure: Boolean = false)
 
 @Serializable
 internal data class Goal(val id: String, val name: String, val parentGoalId: String? = null, val priority: Double = 0.0, val status: String)
@@ -139,6 +143,15 @@ internal interface DayService {
     @PATCH("$R/commit/tasks/{id}") suspend fun patchTask(@Path("id") id: String, @Body body: JsonObject): Task
     @POST("$R/commit/tasks/{id}/completions") suspend fun complete(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
     @DELETE("$R/commit/tasks/{id}/completions/{date}") suspend fun uncomplete(@Path("id") id: String, @Path("date") date: String): Response<Unit>
+    @PATCH("$R/commit/goals/{id}") suspend fun patchGoal(@Path("id") id: String, @Body body: JsonObject): Goal
+    @GET("$R/review/week/{date}") suspend fun week(@Path("date") date: String): WeekReview
+    @PUT("$R/review/aims/{goalId}/{week}") suspend fun setAim(@Path("goalId") goalId: String, @Path("week") week: String, @Body body: JsonObject): Response<Unit>
+    @GET("$R/review/plans") suspend fun ifThens(): List<IfThen>
+    @POST("$R/review/plans") suspend fun addPlan(@Body body: JsonObject): Response<Unit>
+    @PUT("$R/review/plans/{id}") suspend fun changePlan(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
+    @DELETE("$R/review/plans/{id}") suspend fun deletePlan(@Path("id") id: String): Response<Unit>
+    @POST("$R/review/decisions") suspend fun decide(@Body body: JsonObject): Response<Unit>
+    @PATCH("$R/review/decisions/{id}") suspend fun judge(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
 }
 
 /** Everything recorded on one day. */
@@ -146,6 +159,8 @@ internal class DayRecords(
     val date: String,
     val entries: List<Entry>,
     val categories: Map<String, String>,
+    /** Picked for the day before and still not done. */
+    val leftover: List<Scheduled>,
     val feelings: List<Feeling>,
     val types: Map<String, FeelingType>,
     val thoughts: List<Thought>,
@@ -221,15 +236,18 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
             val progress = async { service.progress(date, date) }
             val interactions = async { service.interactions(date, date) }
             val people = async { service.people() }
-            val calendar = async { service.calendar(date, date) }
+            val calendar = async { service.calendar(Dates.addDays(date, -1), date) }
             val open = async { service.tasks(true, null) }
             val completed = async { service.tasks(null, date) }
             val goals = async { service.goals() }
+            val two = calendar.await()
             DayRecords(
                 date, entries.await(), categories.await().associate { it.id to it.name },
+                two.scheduled.filter { it.date < date && !it.done && it.task.kind == "one_off" },
                 feelings.await(), types.await().associateBy { it.id }, thoughts.await(), events.await(),
                 journals.await(), plans.await().firstOrNull(), progress.await(), interactions.await(),
-                people.await().associate { it.id to it.name }, calendar.await(), plannable(open.await(), goals.await()), completed.await(),
+                people.await().associate { it.id to it.name },
+                Calendar(two.scheduled.filter { it.date == date }, two.recurring.filter { it.date == date }), plannable(open.await(), goals.await()), completed.await(),
             )
         }
     }
@@ -295,6 +313,75 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
 
     internal suspend fun setOutcome(id: String, outcome: String) =
         write { service.patchFeeling(id, buildJsonObject { put("outcome", outcome) }) }
+
+    internal suspend fun week(date: String) = api { service.week(date) }
+
+    internal suspend fun setAim(goalId: String, week: String, text: String?, hours: Double?, mark: String?) = writeUnit {
+        service.setAim(goalId, week, buildJsonObject {
+            put("text", JsonPrimitive(text))
+            put("hours", JsonPrimitive(hours))
+            put("mark", JsonPrimitive(mark))
+        })
+    }
+
+    internal suspend fun ifThens() = api { service.ifThens() }
+
+    /** What a plan can be about, and what it can follow. */
+    internal suspend fun choices(): Pair<List<Task>, List<Named>> = api {
+        coroutineScope {
+            val tasks = async { service.tasks(true, null) }
+            val categories = async { service.categories() }
+            tasks.await() to categories.await()
+        }
+    }
+
+    internal suspend fun savePlan(plan: IfThen) = writeUnit {
+        val body = buildJsonObject {
+            put("label", plan.label)
+            put("taskId", JsonPrimitive(plan.taskId))
+            put("goalId", JsonPrimitive(plan.goalId))
+            put("trigger", plan.trigger)
+            put("minute", JsonPrimitive(plan.minute))
+            put("days", JsonArray(plan.days.map(::JsonPrimitive)))
+            put("afterCategoryId", JsonPrimitive(plan.afterCategoryId))
+            put("active", plan.active)
+        }
+        if (plan.id.isEmpty()) service.addPlan(body) else service.changePlan(plan.id, body)
+    }
+
+    internal suspend fun deletePlan(id: String) = writeUnit { service.deletePlan(id) }
+
+    /** Writes a change into the log. With [until] it is an experiment, asked about on that day. */
+    internal suspend fun decide(action: String, text: String, goalId: String? = null, until: String? = null) = writeUnit {
+        service.decide(buildJsonObject {
+            put("goalId", JsonPrimitive(goalId))
+            put("action", action)
+            put("text", text.take(300))
+            put("until", JsonPrimitive(until))
+        })
+    }
+
+    internal suspend fun judge(id: String, verdict: String) =
+        writeUnit { service.judge(id, buildJsonObject { put("verdict", verdict) }) }
+
+    internal suspend fun pauseGoal(id: String) {
+        write { service.patchGoal(id, buildJsonObject { put("status", "paused") }) }
+    }
+
+    internal suspend fun dropTask(id: String) {
+        write { service.patchTask(id, buildJsonObject { put("status", "cancelled") }) }
+    }
+
+    /** Everything that may need a reminder today or tomorrow. */
+    suspend fun reminders(timezone: String): List<Reminder> = api {
+        val today = Dates.today(timezone)
+        coroutineScope {
+            val plans = async { service.ifThens() }
+            val calendar = async { service.calendar(today, Dates.addDays(today, 1)) }
+            val entries = async { service.entries(Dates.addDays(today, -1), today) }
+            remindersOf(plans.await(), calendar.await().scheduled, entries.await(), today, ZoneId.of(timezone))
+        }
+    }
 
     private var cachedYear: Triple<Int, String, Year>? = null
 

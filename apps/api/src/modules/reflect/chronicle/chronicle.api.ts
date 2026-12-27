@@ -19,6 +19,7 @@ export interface EntryInfo {
   /** The category that applies: the goal's when a task is linked. */
   categoryId: string | null;
   focus: number | null;
+  taskId: string | null;
 }
 
 export interface CategoryInfo {

@@ -31,6 +31,8 @@ import java.util.UUID
 
 private interface CollectService {
     @POST("collect/events") fun events(@Body body: RequestBody): Call<ResponseBody>
+    @GET("reflect/chronicle/timer") fun timer(): Call<ResponseBody>
+    @GET("reflect/chronicle/categories") fun categories(): Call<ResponseBody>
     @GET("collect/day") fun day(@Query("date") date: String): Call<ResponseBody>
     @POST("collect/approve") fun approve(@Body body: RequestBody): Call<ResponseBody>
     @POST("collect/discard") fun discard(@Body body: RequestBody): Call<ResponseBody>
@@ -89,6 +91,24 @@ object Collect {
     /** A day across all devices, or null if it can't be had right now. */
     fun day(date: LocalDate = LocalDate.now()): Day? = runCatching {
         dayOf(JSONObject(run(service.day(date.toString()))))
+    }.getOrNull()
+
+    /**
+     * What is being worked on by the user's own word: the running timer, else a stretch they
+     * named or linked to a task. Null if neither, or if it is leisure.
+     */
+    fun workingOn(lives: List<Live>): String? = runCatching {
+        val leisure: Set<String?> = JSONArray(run(service.categories())).let { list ->
+            (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optBoolean("leisure") }.map { it.getString("id") }.toSet()
+        }
+        val entry = JSONObject(run(service.timer())).optJSONObject("entry")
+        if (entry != null) {
+            fun text(json: JSONObject?, name: String) = json?.takeUnless { it.isNull(name) }?.optString(name).orEmpty().ifEmpty { null }
+            if (text(entry, "categoryId") in leisure) null
+            else text(entry, "title") ?: text(entry.optJSONObject("task"), "name") ?: "your timer"
+        } else {
+            lives.firstOrNull { (it.activityId != null || it.taskId != null) && it.categoryId !in leisure }?.label
+        }
     }.getOrNull()
 
     fun approve(draft: Draft, title: String?, categoryId: String?, focus: Int, personIds: List<String> = emptyList()) = write {

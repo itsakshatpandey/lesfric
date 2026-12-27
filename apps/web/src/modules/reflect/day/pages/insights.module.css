@@ -167,6 +167,13 @@
   background: var(--ink);
   border-radius: var(--pill);
 }
+.actions {
+  display: flex;
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
 .big {
   display: flex;
   align-items: baseline;

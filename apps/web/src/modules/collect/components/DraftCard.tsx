@@ -85,6 +85,7 @@ export function DraftCard({
         taskId: taskId || null,
         minMinutes: null,
         shortCategoryId: null,
+        auto: false,
       });
     }
     await api.approve({

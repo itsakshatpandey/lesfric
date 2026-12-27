@@ -133,20 +133,23 @@ internal fun beforeBadDays(days: Map<String, Day>, names: Names): List<Precursor
     }.sortedByDescending { abs(it.beforeBad - it.beforeOther) }
 }
 
-internal class SayDo(val id: String, val name: String, val rank: Int, val minutes: Int, val share: Double)
+/** [share] is of the time given to goals, [ofAll] of everything tracked. */
+internal class SayDo(val id: String, val name: String, val rank: Int, val minutes: Int, val share: Double, val ofAll: Double)
 
 /** Each goal in play, in priority order, with its share of the time given to goals. */
 internal fun sayVsDo(days: Map<String, Day>, goals: List<Goal>, since: String): List<SayDo> {
     val ms = mutableMapOf<String, Long>()
+    var all = 0L
     for (d in days.values) {
         if (d.date < since) continue
+        all += d.ms
         for ((id, x) in d.goals) ms[id] = (ms[id] ?: 0) + x
     }
     val roots = goals.filter { it.parentGoalId == null && (it.status == "active" || it.status == "paused") }.sortedBy { it.priority }
     val total = roots.sumOf { ms[it.id] ?: 0 }
     return roots.mapIndexed { i, g ->
         val own = ms[g.id] ?: 0
-        SayDo(g.id, g.name, i + 1, (own / 60_000.0).roundToInt(), if (total > 0) own.toDouble() / total else 0.0)
+        SayDo(g.id, g.name, i + 1, (own / 60_000.0).roundToInt(), if (total > 0) own.toDouble() / total else 0.0, if (all > 0) own.toDouble() / all else 0.0)
     }
 }
 
@@ -179,7 +182,7 @@ internal fun intendedVsActual(scheduled: List<Scheduled>, tasks: List<Task>, tod
     return Follow(planned, done, byLoad)
 }
 
-internal class Avoided(val name: String, val days: Int, val minutes: Int)
+internal class Avoided(val id: String, val name: String, val days: Int, val minutes: Int)
 
 /** Open tasks that were put on three or more past days and got under half an hour. */
 internal fun avoidedTasks(scheduled: List<Scheduled>, tasks: List<Task>, entries: List<Entry>, today: String, now: Long): List<Avoided> {
@@ -192,7 +195,7 @@ internal fun avoidedTasks(scheduled: List<Scheduled>, tasks: List<Task>, entries
     val days = scheduled.filter { it.date < today }.groupBy { it.task.id }.mapValues { (_, list) -> list.map { it.date }.toSet().size }
     return tasks
         .filter { it.kind == "one_off" && it.status != "completed" && it.status != "cancelled" }
-        .map { Avoided(it.name, days[it.id] ?: 0, (minutes[it.id] ?: 0.0).roundToInt()) }
+        .map { Avoided(it.id, it.name, days[it.id] ?: 0, (minutes[it.id] ?: 0.0).roundToInt()) }
         .filter { it.days >= 3 && it.minutes < 30 }
         .sortedByDescending { it.days }
 }

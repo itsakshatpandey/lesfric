@@ -28,6 +28,8 @@ class TrackerService : Service() {
     private var inCall = false
     private var polls = 0
     private var live: Live? = null
+    private var lives: List<Live> = emptyList()
+    private val drift = Drift()
 
     private val poll = object : Runnable {
         override fun run() {
@@ -41,6 +43,8 @@ class TrackerService : Service() {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             handler.removeCallbacks(poll)
+            // Time with the screen off is not time spent drifting.
+            handler.post { drift.reset() }
             handler.postDelayed(poll, AFTER_SCREEN_MS)
         }
     }
@@ -54,6 +58,9 @@ class TrackerService : Service() {
         handler = Handler(thread.looper)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Live tracking", NotificationManager.IMPORTANCE_LOW),
+        )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(NUDGE, "Drift nudge", NotificationManager.IMPORTANCE_HIGH),
         )
         startForeground(NOTIFICATION, notification("Tracking"))
         LogStore.add(this, "tracker_start")
@@ -70,7 +77,19 @@ class TrackerService : Service() {
         handler.post(poll)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val quiet = when (intent?.action) {
+            BACK -> 2L
+            LATER -> 5L
+            BREAK -> 30L
+            else -> null
+        }
+        if (quiet != null) {
+            handler.post { drift.quiet(System.currentTimeMillis(), quiet * 60_000) }
+            getSystemService(NotificationManager::class.java).cancel(NUDGE_ID)
+        }
+        return START_STICKY
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -105,12 +124,14 @@ class TrackerService : Service() {
         if (polls++ % UPLOAD_EVERY == 0 || !interactive) {
             if (Collect.upload(this)) {
                 val mine = Collect.deviceId(this)
-                live = Collect.day()?.lives?.firstOrNull { it.deviceId == mine }
+                lives = Collect.day()?.lives.orEmpty()
+                live = lives.firstOrNull { it.deviceId == mine }
             }
         }
         val app = UsageReader.lastOpened
         val site = app?.let { BrowserService.sites[it] }
         val running = live
+        if (interactive && app != null) nudge(app, site)
         val text = when {
             !UsageReader.allowed(this) -> "Needs usage access: tap to fix"
             running != null -> {
@@ -122,6 +143,31 @@ class TrackerService : Service() {
             else -> listOfNotNull(labelOf(this, app), site).joinToString(" · ")
         }
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(text, running?.since))
+    }
+
+    private fun nudge(app: String, site: String?) {
+        val manager = getSystemService(NotificationManager::class.java)
+        val label = labelOf(this, app)
+        val distracted = app != packageName && distracting(app, site, label, live?.by.orEmpty())
+        if (!distracted) manager.cancel(NUDGE_ID)
+        if (!drift.tick(distracted, System.currentTimeMillis())) return
+        val task = Collect.workingOn(lives) ?: return
+        fun action(name: String, text: String) = Notification.Action.Builder(
+            null, text,
+            PendingIntent.getService(this, name.hashCode(), Intent(this, TrackerService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE),
+        ).build()
+        manager.notify(
+            NUDGE_ID,
+            Notification.Builder(this, NUDGE)
+                .setSmallIcon(R.drawable.ic_collect)
+                .setContentTitle("Back to $task?")
+                .setContentText("You’ve been on ${site ?: label} for a few minutes.")
+                .setAutoCancel(true)
+                .addAction(action(BACK, "Back"))
+                .addAction(action(LATER, "5 more minutes"))
+                .addAction(action(BREAK, "On a break"))
+                .build(),
+        )
     }
 
     private fun notification(text: String, since: Long? = null): Notification =
@@ -145,6 +191,11 @@ class TrackerService : Service() {
     companion object {
         private const val CHANNEL = "live"
         private const val NOTIFICATION = 1
+        private const val NUDGE = "nudge"
+        private const val NUDGE_ID = 2001
+        private const val BACK = "nudge.back"
+        private const val LATER = "nudge.later"
+        private const val BREAK = "nudge.break"
         private const val POLL_MS = 60_000L
         private const val UPLOAD_EVERY = 3
         private const val AFTER_SCREEN_MS = 4_000L

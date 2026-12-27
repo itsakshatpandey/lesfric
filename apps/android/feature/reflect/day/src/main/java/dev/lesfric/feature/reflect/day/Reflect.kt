@@ -168,7 +168,7 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
         val moodDays = year.days.values.count { it.mood != null }
         val needMood = "Shows up once you have logged feelings on $MIN_DAYS different days. You have $moodDays."
 
-        FocusCard(records.entries, year.names.categories, Dates.addDays(today, -29), today, zone)
+        FocusCard(records.entries, records.categories, Dates.addDays(today, -29), today, zone)
 
         Panel("What lifts you, what drains you", "Average feeling on days with something, against days without it.") {
             val lifts = liftsAndDrains(year.days, year.names)
@@ -199,14 +199,14 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
                 }
             }
         }
-        Panel("What you say, what you do", "Your goals in priority order, with their share of your goal time in the last 30 days.") {
+        Panel("What you say, what you do", "Your goals in priority order, with their share of your goal time in the last 30 days, and of all tracked time.") {
             val goals = sayVsDo(year.days, records.goals, Dates.addDays(today, -29))
             if (goals.isEmpty()) Empty("No goals in play.")
             goals.forEach {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
                         Text("${it.rank}. ${it.name}", style = Type.body, modifier = Modifier.weight(1f))
-                        Text("${(it.share * 100).roundToInt()}% · ${hoursText(it.minutes)}", style = Type.mono)
+                        Text("${(it.share * 100).roundToInt()}% · ${hoursText(it.minutes)} · ${(it.ofAll * 100).roundToInt()}% of all", style = Type.mono)
                     }
                     Box(Modifier.fillMaxWidth().height(8.dp).background(Tokens.raised, Pill)) {
                         if (it.share > 0) Box(Modifier.fillMaxWidth(it.share.toFloat()).height(8.dp).background(Tokens.signal, Pill))
@@ -228,7 +228,15 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
         Panel("Tasks you might be avoiding", "Picked for three or more days, still open, with under 30 minutes on them.") {
             val avoided = avoidedTasks(calendar.scheduled, records.tasks, records.entries, today, System.currentTimeMillis())
             if (avoided.isEmpty()) Empty("Nothing fits that right now.")
-            avoided.forEach { Fact(it.name, "picked on ${it.days} days", hoursText(it.minutes)) }
+            avoided.forEach {
+                Fact(it.name, "picked on ${it.days} days", hoursText(it.minutes))
+                AvoidedActions(repo, it, today)
+            }
+        }
+        Panel("Your time estimates", "Time tracked against the time a task was given on the calendar. Last 90 days.") {
+            val estimate = estimateRatio(calendar.scheduled, records.entries, { localDate(it, zone) }, today)
+            if (estimate == null) Empty("Shows up after 5 tasks that had a time on the calendar and were tracked.")
+            else Text(estimateText(estimate), style = Type.body)
         }
         Panel("How your goals feel", "Average feeling on days you gave time to each goal.") {
             val feel = howGoalsFeel(year.days, year.names)
@@ -313,6 +321,7 @@ internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, 
                 style = Type.body,
             )
         }
-        FocusCard(r.entries, week.names.categories, monday, sunday, zone)
+        FocusCard(r.entries, r.categories, monday, sunday, zone)
+        WeeklyReview(repo, timezone, monday)
     }
 }

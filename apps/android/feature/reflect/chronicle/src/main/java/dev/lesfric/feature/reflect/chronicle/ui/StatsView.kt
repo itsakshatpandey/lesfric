@@ -116,7 +116,9 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
             }
         }
 
-        focusOf(entries, range.dates, zone, now)?.let { focus ->
+        // Leisure isn't work to be focused on, so it stays out of the figure.
+        val leisure = categories.filter { it.leisure }.map { it.id }.toSet()
+        focusOf(entries.filterNot { it.categoryId in leisure }, range.dates, zone, now)?.let { focus ->
             Text(
                 "${focus.percent}% focus · ${duration(focus.distracted)} distracted, measured on ${duration(focus.measured)}",
                 style = Type.body,

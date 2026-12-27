@@ -198,8 +198,11 @@ internal fun DayScreen(
             if (plan == null) Empty("No plan written.")
             else Text(plan.text, style = Type.body, modifier = Modifier.fillMaxWidth().clickable { open("plan") })
         }
+        if (date == today) PaceCard(repo, today)
         DayTasks(repo, data, today, taskDetails)
         calendar(date, today, data.calendar)
+        if (!future) PlannedActualCard(data)
+        if (date >= today) PlansCard(repo)
         if (!future) {
             Moment(data, zone, "start", ::add, ::open)
 
@@ -353,6 +356,9 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
     val taken = picked.map { it.task.id }.toSet()
     val suggestions = linkedMapOf<String, Pair<String, String>>()
     if (date >= today) {
+        val open = data.open.associateBy { it.id }
+        data.leftover.filter { it.task.id !in taken && it.task.id in open }
+            .forEach { suggestions[it.task.id] = it.task.name to "from yesterday" }
         data.open.filter { it.kind == "one_off" && it.id !in taken }.forEach { t ->
             val deadline = t.effectiveDeadline
             if (deadline != null && deadline <= date) suggestions[t.id] = t.name to Dates.dueIn(deadline, date)
@@ -398,7 +404,7 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
         }
         val searching = query.isNotBlank() || browsing
         if (suggestions.isNotEmpty() && !searching) {
-            Label("Due or repeating")
+            Label("Left over, due or repeating")
             suggestions.forEach { (id, task) -> key(id) { choice(id, task.first, task.second) } }
         }
         if (date >= today) {

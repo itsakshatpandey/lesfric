@@ -118,6 +118,7 @@ export function applyMarks(
           taskId: mark.taskId,
           minMinutes: null,
           shortCategoryId: null,
+          auto: false,
         },
       };
     });

@@ -15,6 +15,8 @@ data class Rule(
     val taskId: String?,
     val minMinutes: Int?,
     val shortCategoryId: String?,
+    /** Its drafts are approved without asking. */
+    val auto: Boolean = false,
 )
 
 /** Something used lately. */
@@ -29,7 +31,7 @@ internal fun ruleOf(json: JSONObject): Rule {
         text("id"), match.getString("by"), match.getString("value"), json.getString("kind"),
         text("label"), text("categoryId"), text("taskId"),
         if (json.isNull("minMinutes")) null else json.getInt("minMinutes"),
-        text("shortCategoryId"),
+        text("shortCategoryId"), json.optBoolean("auto"),
     )
 }
 
@@ -41,3 +43,5 @@ internal fun ruleJson(rule: Rule): JSONObject = JSONObject()
     .put("taskId", rule.taskId ?: JSONObject.NULL)
     .put("minMinutes", rule.minMinutes ?: JSONObject.NULL)
     .put("shortCategoryId", rule.shortCategoryId ?: JSONObject.NULL)
+    // Left out when off, so a server that doesn't know it yet still takes the rule.
+    .apply { if (rule.auto) put("auto", true) }

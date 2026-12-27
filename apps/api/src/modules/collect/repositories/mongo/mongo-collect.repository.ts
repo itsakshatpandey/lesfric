@@ -173,5 +173,6 @@ function toRule(d: RuleDoc): Rule {
     taskId: d.taskId,
     minMinutes: d.minMinutes,
     shortCategoryId: d.shortCategoryId,
+    auto: d.auto ?? false,
   };
 }

@@ -30,6 +30,7 @@ function Editor({ row, onDone }: { row: Row; onDone: () => void }) {
   const [taskId, setTaskId] = useState(row.rule?.taskId ?? '');
   const [minMinutes, setMinMinutes] = useState(String(row.rule?.minMinutes ?? ''));
   const [shortId, setShortId] = useState(row.rule?.shortCategoryId ?? '');
+  const [auto, setAuto] = useState(row.rule?.auto ?? false);
   const save = useWrite(async () => {
     await api.saveRule({
       match: row.match,
@@ -39,6 +40,7 @@ function Editor({ row, onDone }: { row: Row; onDone: () => void }) {
       taskId: taskId || null,
       minMinutes: minMinutes ? Number(minMinutes) : null,
       shortCategoryId: minMinutes ? shortId || null : null,
+      auto: kind === 'activity' && auto,
     });
     onDone();
   });
@@ -87,6 +89,16 @@ function Editor({ row, onDone }: { row: Row; onDone: () => void }) {
               onChange={setShortId}
             />
           )}
+          <label>
+            <input
+              type="checkbox"
+              checked={auto}
+              onChange={(e) => {
+                setAuto(e.target.checked);
+              }}
+            />{' '}
+            Approve by itself when nothing else claims the time
+          </label>
         </>
       )}
       <ErrorNote error={save.error ?? remove.error ?? choices.error} />
