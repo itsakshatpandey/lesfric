@@ -25,6 +25,9 @@ const endOf = (items: readonly Piece[]) => (items.at(-1) as Piece).end;
 const startOf = (items: readonly Piece[]) => (items[0] as Piece).start;
 const lengthOf = (items: readonly Piece[]) => (items.length ? endOf(items) - startOf(items) : 0);
 
+/** Time in use: unlike `lengthOf`, without the gaps, such as while the screen was off. */
+const usedIn = (items: readonly Piece[]) => items.reduce((sum, p) => sum + duration(p), 0);
+
 function timeBy(items: readonly Piece[], of: (p: Piece) => string): [string, number][] {
   const out = new Map<string, number>();
   for (const p of items) out.set(of(p), (out.get(of(p)) ?? 0) + duration(p));
@@ -90,6 +93,36 @@ function segment(current: Current): Segment {
   };
 }
 
+/**
+ * What takes up most of the first `span` of the stretch starting at `pieces[from]`. A gap of
+ * `idle` or a cut ends it sooner. Null if nothing in it can name a stretch.
+ */
+function opening(
+  pieces: readonly Piece[],
+  from: number,
+  { span, idle, cuts }: { span: number; idle: number; cuts: readonly number[] },
+): string | null {
+  const limit = (pieces[from] as Piece).start + span;
+  const within: Piece[] = [];
+  for (let i = from; i < pieces.length; i++) {
+    const p = pieces[i] as Piece;
+    const last = within.at(-1)?.end;
+    if (p.start >= limit) break;
+    if (
+      last !== undefined &&
+      (p.start - last >= idle || cuts.some((c) => c >= last && c <= p.start))
+    )
+      break;
+    within.push({ ...p, end: Math.min(p.end, limit) });
+  }
+  return (
+    timeBy(
+      within.filter((p) => !p.helper),
+      (p) => p.key,
+    )[0]?.[0] ?? null
+  );
+}
+
 const begin = (items: Piece[]): Current => ({
   items,
   key: items.find((p) => !p.helper)?.key ?? null,
@@ -97,8 +130,9 @@ const begin = (items: Piece[]): Current => ({
 });
 
 /**
- * The live timer, replayed over a day's pieces in order. Leaving an activity starts a wait: coming
- * back makes it a distraction; staying `confirmMinutes` on something else ends the old stretch at
+ * The live timer, replayed over a day's pieces in order. A new one is named after whatever takes
+ * up most of its first `confirmMinutes` (of what there is so far, while it is younger). Leaving an activity starts a wait: coming
+ * back makes it a distraction; using something else for `confirmMinutes` (screen on) ends the old stretch at
  * the moment it was left, and starts the new one from there.
  */
 export function runTimer(
@@ -116,6 +150,8 @@ export function runTimer(
   const shorts: Segment[] = [];
   let current: Current | null = null;
   let pending: Piece[] = [];
+  /** Until then, the stretch that has just started takes every piece that ends in time. */
+  let settled = 0;
 
   const close = (c: Current) => {
     // Nothing but interactions: there is no activity here to log.
@@ -142,7 +178,7 @@ export function runTimer(
     if (!current || !pending.length) return;
     const from = latestRun(pending, glance);
     const run = from < 0 ? [] : pending.slice(from);
-    if (run.length && endOf(run) - startOf(run) >= confirm) {
+    if (run.length && usedIn(run) >= confirm) {
       const before = pending.slice(0, from);
       if (current.mixed) {
         current.items.push(...before);
@@ -151,7 +187,7 @@ export function runTimer(
       } else {
         close(current);
         // What came between leaving and settling is its own stretch only if it was long.
-        if (lengthOf(before) >= confirm) {
+        if (usedIn(before) >= confirm) {
           close({ items: before, key: null, mixed: true });
           current = begin(run);
         } else current = { ...begin(run), items: pending };
@@ -159,24 +195,33 @@ export function runTimer(
       pending = [];
     } else if (current.mixed) {
       // Still hopping: all but the latest run belongs to the hopping.
-      if (lengthOf(pending) > confirm && from > 0) {
+      if (usedIn(pending) > confirm && from > 0) {
         current.items.push(...pending.slice(0, from));
         pending = run;
       }
-    } else if (endOf(pending) - startOf(pending) >= 2 * confirm) {
+    } else if (usedIn(pending) >= 2 * confirm) {
       close(current);
       current = { items: pending, key: null, mixed: true };
       pending = [];
     }
   };
 
-  for (const p of pieces) {
+  for (const [i, p] of pieces.entries()) {
     if (current) {
       const last = endOf(pending.length ? pending : current.items);
       if (p.start - last >= idle || cuts.some((c) => c >= last && c <= p.start)) flush();
     }
     if (!current) {
-      current = begin([p]);
+      current = {
+        items: [p],
+        key: opening(pieces, i, { span: confirm, idle, cuts }),
+        mixed: false,
+      };
+      settled = p.start + confirm;
+      continue;
+    }
+    if (p.end <= settled && !pending.length) {
+      current.items.push(p);
       continue;
     }
     const same = !current.mixed && (p.key === current.key || current.key === null);
