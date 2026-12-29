@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.ui.unsaved
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -118,7 +119,7 @@ internal fun Calendar(
                         name,
                         style = Type.label.copy(color = Tokens.onSignal, fontSize = if (week) 9.5.sp else 12.5.sp),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.fillMaxWidth().unsaved(item.id, Tokens.onSignal).clip(RoundedCornerShape(10.dp))
                             .background(Tokens.signal)
                             .clickable { onOpen(item) }
                             .semantics { contentDescription = "Interaction with $name" }
@@ -182,6 +183,7 @@ internal fun Calendar(
                     Column(
                         Modifier.offset(x = gutter + column * index + width * block.col, y = top).width(width).height(height)
                             .padding(horizontal = if (week) 1.dp else 2.dp, vertical = 1.dp)
+                            .unsaved(block.item.id, ink)
                             .card(if (entry) Tokens.signal else Tokens.surface, RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { onOpen(block.item) }

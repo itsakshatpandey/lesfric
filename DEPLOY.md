@@ -146,3 +146,30 @@ gcloud run services update lesfric --region us-central1 --project lesfric \
 
 Then sign in from the Collect app on each device (see `../collect/README.md`). Its page is
 `$URL/collect`. It adds the `collect_*` collections; raw activity there expires after 30 days.
+
+## Reach (job search)
+
+Finding and tracking jobs works as soon as the code is deployed; press **Check now**. The steps
+below add hourly checks and the AI parts.
+
+```sh
+claude setup-token        # opens the browser, prints a one-year token
+read -rsp "Token: " T; echo; printf '%s' "$T" | gcloud secrets create claude-token --project lesfric --data-file=-
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets create reach-cron-key --project lesfric --data-file=-
+# give the service account secretAccessor on both, as for the other secrets
+gcloud run services update lesfric --region us-central1 --project lesfric \
+  --memory 2Gi --timeout 900 --update-env-vars REACH_AI_ENABLED=true \
+  --update-secrets CLAUDE_CODE_OAUTH_TOKEN=claude-token:latest,REACH_CRON_KEY=reach-cron-key:latest
+gcloud services enable cloudscheduler.googleapis.com --project lesfric
+gcloud scheduler jobs create http reach-check --project lesfric --location us-central1 \
+  --schedule "0 7-23 * * *" --time-zone Asia/Kolkata --attempt-deadline 900s --max-retry-attempts 0 \
+  --http-method POST --uri "$URL/api/v1/reach/cron" \
+  --headers "x-reach-key=$(gcloud secrets versions access latest --secret reach-cron-key --project lesfric)"
+```
+
+First thing to try afterwards: **Compare with my resume** on one job, which shows that the token
+works from Cloud Run. If it doesn't, Reach still finds and tracks jobs, and the AI parts can run
+from the laptop against the same database.
+
+The token expires after a year. Reach says so on its status line; make a new one and add it with
+`gcloud secrets versions add claude-token`.

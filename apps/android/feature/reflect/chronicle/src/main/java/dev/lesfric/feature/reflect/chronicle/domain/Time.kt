@@ -63,6 +63,9 @@ internal fun Entry.goalNames(): String = tasks.filter { it.goalId != null }.map 
 internal fun Entry.ownCategory(): String? =
     if (tasks.isEmpty()) categoryId else tasks.firstOrNull { it.goalId == null && it.categoryId == null }?.shareCategoryId
 
+/** Running for over a day, which the server wants to be told the end of. */
+internal fun Entry.isStale(): Boolean = end == null && System.currentTimeMillis() - startMs() > 24 * 3_600_000L
+
 internal fun Entry.startMs(): Long = Instant.parse(start).toEpochMilli()
 
 internal fun Entry.endMs(now: Long): Long = end?.let { Instant.parse(it).toEpochMilli() } ?: now

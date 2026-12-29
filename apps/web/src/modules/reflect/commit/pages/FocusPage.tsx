@@ -19,13 +19,13 @@ import { Stat } from '../components/Stat';
 import { FocusTasks } from '../components/TaskList';
 import { FocusWeek } from '../components/FocusWeek';
 import { focusTasks, hours, nestGoals, summariseAll, taskCounts } from '../domain/summary';
-import { useAllGoals, useTaskTotals, useTrees, useUpdateGoal } from '../hooks/queries';
+import { useAllGoals, useTaskTotals, useTrees, usePinGoal } from '../hooks/queries';
 import s from './goals.module.css';
 
 /** Only the goals pinned as the current focus, and what there is to do on them. */
 export function FocusPage() {
   const goals = useAllGoals();
-  const update = useUpdateGoal();
+  const update = usePinGoal();
   const all = goals.data ?? [];
   // Goals start closed; these are the ones opened to show their tasks.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -42,7 +42,7 @@ export function FocusPage() {
   const names = new Map(all.map((g) => [g.id, g.name]));
 
   const pin = (id: string, isFocused: boolean) => {
-    update.mutate({ id, patch: { isFocused } });
+    update.mutate({ id, isFocused });
   };
 
   const toggle = (id: string) => {
@@ -124,7 +124,7 @@ export function FocusPage() {
           />
         </div>
       )}
-      <ErrorNote error={goals.error ?? update.error} />
+      <ErrorNote error={goals.error} />
       {goals.data && focused.length === 0 && (
         <div className={`${s.empty} rise`}>
           <b>Nothing in focus.</b>

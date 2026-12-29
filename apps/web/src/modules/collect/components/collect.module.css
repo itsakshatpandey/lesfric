@@ -285,6 +285,34 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.askFocus {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-2);
+}
+.askFocus b {
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--text);
+}
+.askList {
+  display: flex;
+  flex-direction: column;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+.askList label {
+  min-height: 44px;
+  cursor: pointer;
+}
+.askList label span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .check {
   display: flex;
   align-items: center;

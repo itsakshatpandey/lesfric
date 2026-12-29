@@ -20,6 +20,7 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
         events,
         plans,
         progress,
+        thoughts,
       ] = await Promise.all([
         http.get(`${R}/chronicle/entries${range}`),
         http.get(`${R}/capture/feelings${range}`),
@@ -32,6 +33,7 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
         http.get(`${R}/capture/events${range}`),
         http.get(`${R}/capture/plans${range}`),
         http.get(`${R}/capture/progress${range}`),
+        http.get(`${R}/capture/thoughts${range}`),
       ]);
       return {
         entries,
@@ -45,6 +47,7 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
         events,
         plans,
         progress,
+        thoughts,
       } as Awaited<ReturnType<InsightsApi['records']>>;
     },
     calendar: (from, to) => http.get(`${R}/commit/schedule${range(from, to)}`),
@@ -54,9 +57,22 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
       await http.patch(`${R}/capture/feelings/${id}`, { outcome });
     },
     week: (date) => http.get(`${R}/review/week/${date}`),
-    setAim: async (goalId, week, aim) => {
-      await http.put(`${R}/review/aims/${goalId}/${week}`, aim);
+    setTarget: async (id, week, target) => {
+      await http.put(`${R}/review/targets/${id}/${week}`, target);
     },
+    removeTarget: async (id, week) => {
+      await http.delete(`${R}/review/targets/${id}/${week}`);
+    },
+    writePlan: async (categoryId, week, text) => {
+      await http.put(`${R}/review/written/${categoryId}/${week}`, { text });
+    },
+    dismissOffer: async (id, week) => {
+      await http.post(`${R}/review/offers/${id}/${week}/dismiss`);
+    },
+    finishReview: async (week) => {
+      await http.post(`${R}/review/week/${week}/done`);
+    },
+    distractions: (from, to) => http.get(`/stats/distractions${range(from, to)}`),
     plans: () => http.get(`${R}/review/plans`),
     savePlan: async (plan, id) => {
       if (id) await http.put(`${R}/review/plans/${id}`, plan);
@@ -65,12 +81,6 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
     deletePlan: async (id) => {
       await http.delete(`${R}/review/plans/${id}`);
     },
-    decide: async (decision) => {
-      await http.post(`${R}/review/decisions`, decision);
-    },
-    judge: async (id, verdict) => {
-      await http.patch(`${R}/review/decisions/${id}`, { verdict });
-    },
     entries: (from, to) => http.get(`${R}/chronicle/entries${range(from, to)}`),
     choices: async () => {
       const [categories, tasks] = await Promise.all([
@@ -78,9 +88,6 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
         http.get<TaskResponse[]>(`${R}/commit/tasks?open=true`),
       ]);
       return { categories, tasks };
-    },
-    pauseGoal: async (goalId) => {
-      await http.patch(`${R}/commit/goals/${goalId}`, { status: 'paused' });
     },
     putOnDay: async (taskId, date) => {
       await http.post(`${R}/commit/schedule`, { taskId, date });

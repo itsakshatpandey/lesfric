@@ -24,12 +24,14 @@ interface Props {
   title: string;
   value: string;
   onSave: (value: string) => Promise<unknown>;
+  /** Whether a long text scrolls in a box of its own, where there is more on the page. */
+  boxed?: boolean;
   /** Extra buttons, given the current text and a way to replace it. */
   tools?: (replace: (text: string) => void, text: string) => ReactNode;
 }
 
 /** A markdown document written in place with the block editor, saved as you type. */
-export function DocumentEditor({ title, value, onSave, tools }: Props) {
+export function DocumentEditor({ title, value, onSave, tools, boxed }: Props) {
   const dark = useDark();
   const [shown, setShown] = useState({ text: value, generation: 0 });
   const [text, setText] = useState(value);
@@ -111,6 +113,7 @@ export function DocumentEditor({ title, value, onSave, tools }: Props) {
       }, text)}
       <ErrorNote error={error} />
       <div
+        className={boxed ? s.document : undefined}
         onKeyDown={(e) => {
           if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();

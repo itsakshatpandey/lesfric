@@ -1,6 +1,6 @@
 import { Schema, type Connection, type Model } from 'mongoose';
 import { baseSchemaOptions, idField } from '../../../shared/db/schema-helpers.js';
-import type { Asset, Job, Note, NoteVersion } from '../domain/types.js';
+import type { Asset, Card, Job, Note, NoteVersion } from '../domain/types.js';
 
 type Doc<T> = Omit<T, 'id'> & { _id: string };
 
@@ -9,6 +9,7 @@ export interface RecordModels {
   versions: Model<Doc<NoteVersion>>;
   assets: Model<Doc<Asset>>;
   jobs: Model<Doc<Job>>;
+  cards: Model<Doc<Card>>;
 }
 
 export function createRecordModels(conn: Connection): RecordModels {
@@ -25,6 +26,7 @@ export function createRecordModels(conn: Connection): RecordModels {
       parentNoteId: nullable,
       isFolder: { type: Boolean, default: false },
       goalIds: { type: [String], default: [] },
+      revise: { type: Boolean, default: null },
       title: { type: String, default: '' },
       blocks: list,
       order: { type: Number, required: true },
@@ -75,6 +77,26 @@ export function createRecordModels(conn: Connection): RecordModels {
   );
   job.index({ userId: 1, _id: -1 });
 
+  const card = new Schema(
+    {
+      _id: idField,
+      userId,
+      noteId: { type: String, required: true },
+      blockId: nullable,
+      type: { type: String, required: true },
+      question: { type: String, required: true },
+      answer: { type: String, default: '' },
+      options: { type: [String], default: [] },
+      section: nullable,
+      due: { type: Date, required: true },
+      memory: { type: Schema.Types.Mixed, default: null },
+      introducedAt: { type: Date, default: null },
+    },
+    options,
+  );
+  card.index({ userId: 1, noteId: 1 });
+  card.index({ userId: 1, due: 1 });
+
   return {
     notes: conn.model('RecordNote', note, 'record_notes') as unknown as RecordModels['notes'],
     versions: conn.model(
@@ -84,5 +106,6 @@ export function createRecordModels(conn: Connection): RecordModels {
     ) as unknown as RecordModels['versions'],
     assets: conn.model('RecordAsset', asset, 'record_assets') as unknown as RecordModels['assets'],
     jobs: conn.model('RecordJob', job, 'record_jobs') as unknown as RecordModels['jobs'],
+    cards: conn.model('RecordCard', card, 'record_cards') as unknown as RecordModels['cards'],
   };
 }

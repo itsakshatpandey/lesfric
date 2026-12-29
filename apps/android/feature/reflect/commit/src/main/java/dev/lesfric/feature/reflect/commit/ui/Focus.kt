@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.isNew
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,10 +44,6 @@ import dev.lesfric.feature.reflect.commit.domain.Goal
 import dev.lesfric.feature.reflect.commit.domain.Upcoming
 import dev.lesfric.feature.reflect.commit.domain.upcoming
 import dev.lesfric.core.network.Dates
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /** Only the goals pinned as the current focus, and what there is to do on them. */
 @Composable
@@ -54,28 +51,16 @@ internal fun FocusView(repo: CommitRepository, timeStats: TimeStatsSource, today
     val goals = load(repo, "all-goals") { repo.allGoals() }
     val all = goals.data.orEmpty()
     val focused = all.filter { it.isFocused }
-    val ids = focused.map { it.id }.toSet()
-    val trees = load(repo, ids) { focused.map { repo.tree(it.id) } }.data.orEmpty()
+    val saved = focused.filterNot { isNew(it.id) }
+    val ids = saved.map { it.id }.toSet()
+    val trees = load(repo, ids) { saved.map { repo.tree(it.id) } }.data.orEmpty()
     val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
-    val weeks = load(repo, "week" to ids) { focused.associate { it.id to timeStats.series(it.id, "week") } }.data
+    val weeks = load(repo, "week" to ids) { saved.associate { it.id to timeStats.series(it.id, "week") } }.data
     var picking by remember { mutableStateOf(false) }
     // Goals start closed; these are the ones opened to show their tasks.
     var open by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var error by remember { mutableStateOf<Throwable?>(null) }
-    val scope = rememberCoroutineScope()
 
-    fun pin(id: String, on: Boolean) {
-        scope.launch {
-            try {
-                error = null
-                repo.updateGoal(id, buildJsonObject { put("isFocused", on) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e
-            }
-        }
-    }
+    fun pin(id: String, on: Boolean) = repo.pinSoon(id, on)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LButton("+  Pin a goal", { picking = true }, Modifier.fillMaxWidth(), variant = Variant.Primary)
@@ -83,7 +68,6 @@ internal fun FocusView(repo: CommitRepository, timeStats: TimeStatsSource, today
             ErrorNote(it)
             LButton("Try again", goals.retry)
         }
-        WriteError(error)
         if (goals.data != null && focused.isEmpty()) {
             Text("Nothing in focus. Pin the goals you’re working on now, and only they and their tasks show here.", style = Type.bodySmall, modifier = Modifier.padding(vertical = 24.dp))
         }
@@ -114,7 +98,7 @@ internal fun FocusView(repo: CommitRepository, timeStats: TimeStatsSource, today
         for ((goal, rails) in places) key(goal.id) {
             val expanded = goal.id in open
             Box(Modifier.folderLines(rails).padding(start = Indent * rails.size)) {
-                Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().unsaved(goal.id).card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (expanded) "▾" else "▸",

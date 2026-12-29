@@ -55,3 +55,13 @@ export function useRefreshRecord() {
   const client = useQueryClient();
   return () => client.invalidateQueries({ queryKey: ['record'] });
 }
+
+export function useCardSession() {
+  const api = useRecordApi();
+  return useQuery({
+    queryKey: ['record', 'cards'],
+    queryFn: () => api.cardSession(),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}

@@ -14,6 +14,7 @@ import {
 import { useCallback, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { dueIn, shortDate } from '../../../../shared/lib/dates';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import { useHotkey } from '../../../../shared/lib/use-hotkey';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -34,7 +35,7 @@ import {
   summariseAll,
   type TreeSummary,
 } from '../domain/summary';
-import { useRootGoals, useTaskTotals, useToday, useTrees, useUpdateGoal } from '../hooks/queries';
+import { useRootGoals, useTaskTotals, useToday, useTrees, usePinGoal } from '../hooks/queries';
 import s from './goals.module.css';
 
 type Open =
@@ -91,10 +92,12 @@ function Card({
   open: (o: Open) => void;
 }) {
   const today = useToday();
-  const update = useUpdateGoal();
+  const update = usePinGoal();
+  const unsaved = useUnsaved();
   const due = goal.effectiveDeadline;
   return (
     <div
+      {...unsaved(goal.id)}
       className={`${s.card} rise`}
       data-testid="goal-row"
       style={{ '--i': index + 2 } as CSSProperties}
@@ -146,7 +149,7 @@ function Card({
                 label: goal.isFocused ? 'Unpin from focus' : 'Pin to focus',
                 icon: goal.isFocused ? <PinOff size={15} /> : <Pin size={15} />,
                 onSelect: () => {
-                  update.mutate({ id: goal.id, patch: { isFocused: !goal.isFocused } });
+                  update.mutate({ id: goal.id, isFocused: !goal.isFocused });
                 },
               },
               {

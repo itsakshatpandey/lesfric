@@ -2,6 +2,7 @@ import { ApiError, createHttpClient } from '../../../shared/http/client';
 import type { AuthApi, TokenResponse, User } from './auth-api';
 
 const STORAGE_KEY = 'lesfric.refreshToken';
+const USER_KEY = 'lesfric.user';
 
 export function createHttpAuthApi(baseUrl: string): AuthApi {
   const http = createHttpClient(baseUrl);
@@ -12,12 +13,14 @@ export function createHttpAuthApi(baseUrl: string): AuthApi {
   const accept = (res: TokenResponse) => {
     accessToken = res.accessToken;
     localStorage.setItem(STORAGE_KEY, res.refreshToken);
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user));
     return res;
   };
 
   const signedOut = () => {
     accessToken = null;
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(USER_KEY);
     for (const listener of listeners) listener();
   };
 
@@ -57,6 +60,10 @@ export function createHttpAuthApi(baseUrl: string): AuthApi {
 
   return {
     tokens,
+    remembered: () => {
+      const user = localStorage.getItem(USER_KEY);
+      return user && localStorage.getItem(STORAGE_KEY) ? (JSON.parse(user) as User) : null;
+    },
     restore: async (): Promise<User | null> => (await refresh())?.user ?? null,
     login: async (input) => accept(await http.post<TokenResponse>('/sessions', input)).user,
     register: async (input) => accept(await http.post<TokenResponse>('/users', input)).user,

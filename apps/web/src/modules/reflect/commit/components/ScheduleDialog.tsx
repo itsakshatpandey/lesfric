@@ -9,14 +9,12 @@ import type { ScheduledTask } from '../api/commit-api';
 import { clockOf, minutesOf } from '../domain/calendar';
 import {
   useCategories,
-  useCreateTask,
   useSchedulableTasks,
-  useReschedule,
-  useSchedule,
+  useScheduleSaver,
+  useSetTaskStatus,
+  useTaskSaver,
   useToday,
   useToggleCompletion,
-  useUnschedule,
-  useUpdateTask,
 } from '../hooks/queries';
 import f from './forms.module.css';
 import { GoalSelect } from './GoalSelect';
@@ -41,11 +39,9 @@ export function ScheduleDialog({
   const today = useToday();
   const tasks = useSchedulableTasks();
   const categories = useCategories();
-  const schedule = useSchedule();
-  const move = useReschedule();
-  const remove = useUnschedule();
-  const createTask = useCreateTask();
-  const update = useUpdateTask();
+  const saver = useScheduleSaver();
+  const taskSaver = useTaskSaver();
+  const status = useSetTaskStatus();
   const toggle = useToggleCompletion();
 
   const [taskId, setTaskId] = useState(target.kind === 'new' ? (target.taskId ?? NEW) : '');
@@ -58,10 +54,8 @@ export function ScheduleDialog({
   const [start, setStart] = useState(clockOf(from.start ?? 540));
   const [end, setEnd] = useState(clockOf(from.end ?? 600));
   const [problem, setProblem] = useState<string | null>(null);
-  // A task created for this block is kept if scheduling it fails, so a retry doesn't make two.
-  const [created, setCreated] = useState<string | null>(null);
 
-  async function submit(e: SyntheticEvent) {
+  function submit(e: SyntheticEvent) {
     e.preventDefault();
     setProblem(null);
     const times = allDay
@@ -75,45 +69,28 @@ export function ScheduleDialog({
       setProblem('The end has to be after the start');
       return;
     }
-    try {
-      if (item) {
-        if (!item.task.goalId && (categoryId || null) !== item.task.categoryId) {
-          await update.mutateAsync({ id: item.task.id, patch: { categoryId: categoryId || null } });
-        }
-        await move.mutateAsync({ id: item.id, patch: { date, ...times } });
-      } else {
-        let id = created ?? taskId;
-        if (id === NEW) {
-          const task = await createTask.mutateAsync({
-            goalId: goalId || null,
-            input: {
-              kind: 'one_off',
-              name: name.trim(),
-              ...(!goalId && categoryId && { categoryId }),
-            },
-          });
-          setCreated(task.id);
-          id = task.id;
-        }
-        await schedule.mutateAsync({ taskId: id, date, ...times });
+    if (item) {
+      if (!item.task.goalId && (categoryId || null) !== item.task.categoryId) {
+        taskSaver.edit(item.task.id, { categoryId: categoryId || null });
       }
-      onClose();
-    } catch {
-      // Shown by the ErrorNote below.
-    }
+      saver.edit(item.id, { date, ...times });
+    } else if (taskId === NEW) {
+      const input = {
+        kind: 'one_off' as const,
+        name: name.trim(),
+        ...(!goalId && categoryId && { categoryId }),
+      };
+      saver.add({ newTask: { goalId: goalId || null, input }, date, ...times });
+    } else saver.add({ taskId, date, ...times });
+    onClose();
   }
 
   function toggleDone() {
     if (!item) return;
-    const done = { onSuccess: onClose };
-    if (item.task.kind === 'recurring') {
-      toggle.mutate({ taskId: item.task.id, date: item.date, done: item.done }, done);
-    } else {
-      update.mutate(
-        { id: item.task.id, patch: { status: item.done ? 'started' : 'completed' } },
-        done,
-      );
-    }
+    const { task, date: day, done } = item;
+    if (task.kind === 'recurring') toggle.mutate({ taskId: task.id, date: day, done });
+    else status.mutate({ id: task.id, status: done ? 'started' : 'completed' });
+    onClose();
   }
 
   const categoryOptions = [
@@ -122,14 +99,6 @@ export function ScheduleDialog({
       .filter((c) => !c.archived || c.id === categoryId)
       .map((c) => ({ value: c.id, label: c.name })),
   ];
-  const error =
-    schedule.error ??
-    move.error ??
-    remove.error ??
-    createTask.error ??
-    update.error ??
-    toggle.error;
-  const pending = schedule.isPending || move.isPending || createTask.isPending || remove.isPending;
   const canTick =
     item &&
     item.task.status !== 'cancelled' &&
@@ -137,7 +106,7 @@ export function ScheduleDialog({
 
   return (
     <Dialog title={item ? item.task.name : 'Put a task on the calendar'} onClose={onClose}>
-      <form className={f.form} onSubmit={(e) => void submit(e)}>
+      <form className={f.form} onSubmit={submit}>
         {item && <p className={s.goal}>{item.task.goalId ? item.task.goalName : 'No goal'}</p>}
         {item && !item.task.goalId && categories.data && (
           <Select
@@ -147,7 +116,7 @@ export function ScheduleDialog({
             options={categoryOptions}
           />
         )}
-        {!item && !created && (
+        {!item && (
           <Select
             label="Task"
             searchable
@@ -162,7 +131,7 @@ export function ScheduleDialog({
             ]}
           />
         )}
-        {!item && !created && taskId === NEW && (
+        {!item && taskId === NEW && (
           <>
             <TextField
               label="Name"
@@ -223,7 +192,7 @@ export function ScheduleDialog({
             {problem}
           </p>
         )}
-        <ErrorNote error={error} />
+        <ErrorNote error={tasks.error} />
         {item && (
           <div className={s.extra}>
             {canTick && (
@@ -234,9 +203,9 @@ export function ScheduleDialog({
             )}
             <Button
               variant="ghost"
-              disabled={pending}
               onClick={() => {
-                remove.mutate(item.id, { onSuccess: onClose });
+                saver.remove(item.id);
+                onClose();
               }}
             >
               <CalendarX size={16} />
@@ -246,7 +215,7 @@ export function ScheduleDialog({
         )}
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={pending}>
+          <Button type="submit" variant="primary">
             Save
           </Button>
         </DialogActions>

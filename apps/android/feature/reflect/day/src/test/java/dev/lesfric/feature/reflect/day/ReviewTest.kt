@@ -11,31 +11,35 @@ class ReviewTest {
     private fun at(text: String) = Instant.parse(text).toEpochMilli()
     private val task = TaskInfo("t", "Practise", "one_off", "started")
 
-    private fun goal(id: String, parent: String?, hours: Double?, short: Int = 0) =
-        GoalPace(id, id, parent, "active", 60, 120, 90, hours?.let { Aim(hours = it) }, short)
-
     @Test
-    fun aimsUnderAnAimedGoalAreNotCountedTwice() {
-        assertEquals(360, aimedMinutes(listOf(goal("a", null, 6.0), goal("b", "a", 2.0), goal("c", null, null))))
+    fun changesToATargetAreToldWithWhatWasDoneByThen() {
+        val changes = listOf(
+            TargetChange("d1", "added", null, 360, 0),
+            TargetChange("d2", "changed", 360, 240, 60),
+            TargetChange("d3", "removed", 240, null, 90),
+        )
+        val target = WeekTarget("goal", "g", "OS", 0, 360, dropped = true, trackedMinutes = 90, focusedMinutes = 90, changes = changes)
+        assertEquals(listOf("Cut 6h → 4h on d2, 1h done", "Dropped on d3, 1h 30m done"), changeLines(target) { it })
     }
 
     @Test
-    fun goalsThatOnlyPassTimeDownAreSkipped() {
-        fun g(id: String, parent: String?, minutes: Int, aim: Aim? = null) = GoalPace(id, id, parent, "active", minutes, aim = aim)
-        fun show(nodes: List<PaceNode>): String = nodes.joinToString(",") { n ->
-            n.goal.goalId + if (n.children.isEmpty()) "" else "(" + show(n.children) + ")"
-        }
-        val chain = listOf(g("A", null, 600), g("B", "A", 600), g("C", "B", 600), g("D", "C", 600))
-        assertEquals("A(D)", show(paceTree(chain)))
-        assertEquals("A(C(D))", show(paceTree(chain.map { if (it.goalId == "C") g("C", "B", 600, Aim(hours = 1.0)) else it })))
-        assertEquals("A(B(C,D))", show(paceTree(listOf(g("A", null, 600), g("B", "A", 600), g("C", "B", 300), g("D", "B", 300)))))
+    fun aTickedLineStaysTickedWhenTheLinesAreRewritten() {
+        val before = listOf(TargetLine("Finish OS", done = true), TargetLine("Old", done = true))
+        assertEquals(listOf(TargetLine("Finish OS", true), TargetLine("Mocks")), linesOf(" Finish OS \n\nMocks\n", before))
     }
 
     @Test
-    fun twoShortWeeksAreOfferedASmallerAim() {
-        assertEquals(emptyList<Suggestion>(), suggestions(listOf(goal("a", null, 6.0, 1))))
-        assertEquals(2.0, suggestions(listOf(goal("a", null, 6.0, 2))).single().lowerTo!!, 0.0)
-        assertNull(suggestions(listOf(goal("a", null, 1.0, 2))).single().lowerTo)
+    fun aReminderStopsAfterItsLastDay() {
+        val plan = IfThen("p", "Start", trigger = "time", minute = 9 * 60, days = (1..7).toList(), until = "2026-12-28")
+        val list = remindersOf(listOf(plan), emptyList(), emptyList(), "2026-12-28", utc)
+        assertEquals(listOf("plan:p:2026-12-28"), list.map { it.key })
+    }
+
+    @Test
+    fun lastWeekIsAskedAboutOnMondayOnly() {
+        assertEquals("review:2026-12-28", reviewReminder("2026-12-28", true, utc)?.key)
+        assertNull(reviewReminder("2026-12-28", false, utc))
+        assertNull(reviewReminder("2026-12-29", true, utc))
     }
 
     @Test

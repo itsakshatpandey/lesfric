@@ -1,5 +1,7 @@
 package dev.lesfric.app
 
+import dev.lesfric.core.network.Remembered
+import java.io.File
 import android.content.Context
 import dev.lesfric.core.network.StatsApi
 import dev.lesfric.core.network.createRetrofit
@@ -15,6 +17,10 @@ import dev.lesfric.feature.reflect.day.DayRepository
 
 /** Composition root: the only place where concrete implementations are chosen and wired. */
 class AppContainer(context: Context, val baseUrl: String) {
+    init {
+        Remembered.keepIn(File(context.applicationContext.noBackupFilesDir, "remembered"))
+    }
+
     val auth = AuthRepository(baseUrl, DataStoreTokenStore(context.applicationContext))
     val stats: StatsApi = createRetrofit(baseUrl, auth).create(StatsApi::class.java)
     val record = RecordRepository(createRetrofit(baseUrl, auth))

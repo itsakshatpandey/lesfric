@@ -1,4 +1,4 @@
-import type { ConnectStatsResponse, StatsQuery } from '@lesfric/contracts';
+import type { ConnectStatsQuery, ConnectStatsResponse } from '@lesfric/contracts';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
 import type { Clock } from '../../../../shared/time/clock.js';
 import {
@@ -7,6 +7,7 @@ import {
   startOfDayInZone,
   todayIn,
 } from '../../../../shared/time/dates.js';
+import { NEW_FEELINGS_SINCE, NEW_SINCE } from '../../../../shared/time/new-since.js';
 import type { CaptureApi } from '../../capture/index.js';
 import type { ChronicleApi } from '../../chronicle/index.js';
 import { computeStats } from '../domain/stats.js';
@@ -22,12 +23,18 @@ export class ConnectStatsService {
     private readonly clock: Clock,
   ) {}
 
-  async compute(ctx: RequestContext, { range, offset }: StatsQuery): Promise<ConnectStatsResponse> {
+  async compute(
+    ctx: RequestContext,
+    { range, offset }: ConnectStatsQuery,
+  ): Promise<ConnectStatsResponse> {
     const now = this.clock.now();
     const today = todayIn(ctx.timezone, this.clock);
     const { current, previous } =
-      range === 'all'
-        ? { current: { from: '1970-01-01', to: today }, previous: null }
+      range === 'all' || range === 'new'
+        ? {
+            current: { from: range === 'new' ? NEW_SINCE : '1970-01-01', to: today },
+            previous: null,
+          }
         : periodAndPrevious(range, offset, today);
     const start = (day: string) => startOfDayInZone(day, ctx.timezone);
     const from = start(current.from);
@@ -44,7 +51,10 @@ export class ConnectStatsService {
       this.meetings.all(ctx, { since }),
       this.chronicle.listEntries(ctx, { from }),
       this.chronicle.categories(ctx),
-      this.capture.listFeelings(ctx.userId, inRange),
+      this.capture.listFeelings(ctx.userId, {
+        from: range === 'new' ? start(NEW_FEELINGS_SINCE) : from,
+        to,
+      }),
       this.capture.listThoughts(ctx.userId, inRange),
     ]);
 
@@ -61,6 +71,7 @@ export class ConnectStatsService {
 
     return computeStats({
       today: current.to,
+      recentFrom: NEW_SINCE,
       firstDay: current.from,
       previous,
       now,

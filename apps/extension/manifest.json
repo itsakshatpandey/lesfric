@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "lesfric Reach",
+  "version": "0.1.0",
+  "description": "Fills job application forms from what you prepared in lesfric. Never submits.",
+  "permissions": ["storage"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost:5173/*", "https://lesfric-akoi2x5ijq-uc.a.run.app/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://job-boards.greenhouse.io/*",
+        "https://boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.ashbyhq.com/*",
+        "https://*.myworkdayjobs.com/*",
+        "https://www.amazon.jobs/*",
+        "https://account.amazon.jobs/*"
+      ],
+      "js": ["fill.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}

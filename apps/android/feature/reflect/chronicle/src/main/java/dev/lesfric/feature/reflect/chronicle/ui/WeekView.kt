@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.core.ui.unsaved
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -175,6 +176,7 @@ internal fun WeekView(
                     Row(
                         Modifier.offset(x = gutter + column * index + width * block.col, y = top).width(width).height(height)
                             .padding(1.dp)
+                            .unsaved(block.entry.id, if (block.entry.end == null) Tokens.onSignal else Tokens.text)
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (block.entry.end == null) Tokens.signal else lerp(Tokens.surface, color, 0.2f))
                             .clickable { onOpen(block.entry) }

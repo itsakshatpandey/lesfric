@@ -5,6 +5,10 @@
   gap: 10px;
   max-width: 60ch;
   margin-top: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
   color: inherit;
   font-size: 15px;
   text-align: left;

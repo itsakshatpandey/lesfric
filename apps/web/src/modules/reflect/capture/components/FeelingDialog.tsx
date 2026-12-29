@@ -5,10 +5,10 @@ import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
 import type { Feeling, Moment } from '../api/capture-api';
-import { starterFeelings } from '../domain/feelings';
+import { starterFeelings, toneNumber } from '../domain/feelings';
 import { useCaptureDeps } from '../hooks/capture-context';
 import {
-  useDeleteFeeling,
+  useFeelingSaver,
   useFeelingTypes,
   useSaveFeeling,
   useSaveFeelingType,
@@ -67,7 +67,7 @@ function FeelingForm({
   const types = useFeelingTypes();
   const addType = useSaveFeelingType();
   const save = useSaveFeeling();
-  const remove = useDeleteFeeling();
+  const saver = useFeelingSaver();
   const when = useWhen(feeling?.at, timezone, preset);
   const [typeId, setTypeId] = useState(feeling?.feelingTypeId ?? '');
   const [note, setNote] = useState(feeling?.note ?? '');
@@ -106,13 +106,22 @@ function FeelingForm({
       interactionIds,
       ...at,
     };
-    save.mutate(feeling ? { id: feeling.id, patch: fields } : { input: fields }, {
-      onSuccess: (saved) => {
-        const tone = types.data?.find((t) => t.id === typeId)?.tone ?? 0;
-        if (!feeling && Nudge && tone < 0) setLogged(saved.id);
-        else onClose();
-      },
-    });
+    const tone = types.data?.find((t) => t.id === typeId)?.tone ?? 0;
+    if (!feeling && Nudge && tone < 0) {
+      // The nudge looks at what was logged before this one, so it needs to know which this is.
+      save.mutate(
+        { input: fields },
+        {
+          onSuccess: (saved) => {
+            setLogged(saved.id);
+          },
+        },
+      );
+      return;
+    }
+    if (feeling) saver.edit(feeling.id, fields);
+    else saver.add(fields);
+    onClose();
   }
 
   if (logged && Nudge) return <Nudge feelingTypeId={typeId} exceptId={logged} onClose={onClose} />;
@@ -134,7 +143,7 @@ function FeelingForm({
               }}
             >
               <i />
-              {type.name}
+              {type.name} {toneNumber(type.tone)}
             </button>
           ))}
           <button
@@ -165,7 +174,7 @@ function FeelingForm({
                   }}
                 >
                   <i />
-                  {f.name}
+                  {f.name} {toneNumber(f.tone)}
                 </button>
               ))}
             </div>
@@ -210,13 +219,16 @@ function FeelingForm({
             {problem}
           </p>
         )}
-        <ErrorNote error={save.error ?? remove.error ?? addType.error} />
+        <ErrorNote error={save.error ?? addType.error} />
         {feeling && (
           <Button
             variant={confirmingDelete ? 'danger' : 'ghost'}
             onClick={() => {
               if (!confirmingDelete) setConfirmingDelete(true);
-              else remove.mutate(feeling.id, { onSuccess: onClose });
+              else {
+                saver.remove(feeling.id);
+                onClose();
+              }
             }}
           >
             <Trash2 size={16} />

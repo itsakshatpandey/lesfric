@@ -1,5 +1,23 @@
 package dev.lesfric.feature.reflect.connect.data
 
+import dev.lesfric.core.network.Change
+import dev.lesfric.core.network.Unsaved
+import dev.lesfric.core.network.changedFrom
+import dev.lesfric.core.network.draft
+import dev.lesfric.core.network.joins
+import dev.lesfric.core.network.noChange
+import dev.lesfric.core.network.plus
+import dev.lesfric.core.network.text
+import dev.lesfric.core.network.with
+import dev.lesfric.core.network.withFields
+import dev.lesfric.core.network.without
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import dev.lesfric.core.network.api
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,6 +102,8 @@ data class Stats(
     val people: List<PersonTime>,
     val mood: Mood,
     val drifting: List<Drifting>,
+    /** The same, judged only on December 2026 onwards. */
+    val driftingRecent: List<Drifting> = emptyList(),
     val onYourMind: List<OnYourMind>,
     val together: Together,
     val whoForWhat: WhoForWhat,
@@ -194,4 +214,46 @@ class ConnectRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}
     suspend fun trackedEntries(from: String, to: String) = api { service.trackedEntries(from, to) }
 
     suspend fun stats(range: String, offset: Int) = api { service.stats(range, offset) }
+
+    // What follows shows at once and is sent in the background: see Unsaved.
+
+    fun editPersonSoon(before: Person, body: JsonObject) {
+        val sent = body.changedFrom(draft(Person.serializer(), before))
+        if (sent.isNotEmpty()) Unsaved.change(body.text("name") ?: before.name, before.id, withFields(before.id, sent)) { savePerson(before.id, sent) }
+    }
+
+    /** Saves a new interaction, or changes [before]. [entry] is the time entry it will be connected to. */
+    fun saveInteractionSoon(before: Interaction?, body: JsonObject, entry: LinkedEntry?, name: String, zone: ZoneId) {
+        val linked = mapOf("timeEntry" to (entry?.let { draft(LinkedEntry.serializer(), it) } ?: JsonNull))
+        if (before == null) {
+            Unsaved.add(name, { id -> joinsFeed(shown(body).with(linked + ("id" to JsonPrimitive(id))), zone) }) { saveInteraction(null, body).id }
+            return
+        }
+        fun same(at: String?) = at?.let { Instant.parse(it).toString() }
+        val old = draft(Interaction.serializer(), before.copy(start = same(before.start), end = same(before.end)))
+        val sent = body.changedFrom(old)
+        if (sent.isEmpty()) return
+        val change = withFields(before.id, shown(sent).with(linked)) + joinsFeed(old.with(shown(body)).with(linked), zone)
+        Unsaved.change(name, before.id, change) { saveInteraction(before.id, sent) }
+    }
+
+    fun deleteInteractionSoon(id: String) = Unsaved.change("Deleting an interaction", id, without(id)) { deleteInteraction(id) }
+}
+
+/** [body] as the server tells it. The time entry it asks for comes back in another form. */
+private fun shown(body: JsonObject) =
+    JsonObject(body - "timeEntryId" - "newTimeEntry" + ("kind" to JsonPrimitive("interaction")))
+
+private fun startOf(item: JsonObject, zone: ZoneId): Instant? =
+    item.text("start")?.let(Instant::parse) ?: item.text("date")?.let { LocalDate.parse(it).atStartOfDay(zone).toInstant() }
+
+/** [item] joins the lists of its days and of the people in it, the newest first. */
+private fun joinsFeed(item: JsonObject, zone: ZoneId): Change {
+    val start = startOf(item, zone) ?: return noChange
+    val first = item.text("date") ?: start.atZone(zone).toLocalDate().toString()
+    val last = item.text("end")?.let { Instant.parse(it).atZone(zone).toLocalDate().toString() } ?: first
+    val people = (item["personIds"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    return joins(item, { other -> startOf(other, zone).let { it != null && it <= start } }) { read ->
+        read.path == "$C/interactions" && read.meets(first, last) && read["personId"].let { it == null || it in people }
+    }
 }

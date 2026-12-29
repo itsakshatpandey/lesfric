@@ -1,14 +1,11 @@
 package dev.lesfric.feature.reflect.commit.ui
 
 import dev.lesfric.feature.reflect.commit.domain.collapsedIds
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.buildJsonObject
 import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.IconTap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.draw.clip
-import dev.lesfric.core.ui.Ring
 import dev.lesfric.core.ui.card
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -96,13 +93,7 @@ internal fun GoalScreen(
                     }
                 }) else emptyList()
                 val pin = Action(if (goal.isFocused) "Unpin from focus" else "Pin to focus") {
-                    scope.launch {
-                        try {
-                            repo.updateGoal(id, buildJsonObject { put("isFocused", !goal.isFocused) })
-                        } catch (e: Exception) {
-                            error = e
-                        }
-                    }
+                    repo.pinSoon(id, !goal.isFocused)
                 }
                 OverflowMenu("More actions", listOf(pin) + convert + Action("Delete goal", danger = true) { sheet = GoalSheet.Delete })
             }

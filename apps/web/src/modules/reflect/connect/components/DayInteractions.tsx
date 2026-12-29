@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { zonedParts } from '../../../../shared/lib/dates';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { Interaction } from '../api/connect-api';
 import { clock, initiatedLabel, nameList } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
@@ -12,6 +13,7 @@ import { OpenInteraction, openingFor, type Opened } from './OpenInteraction';
 /** The interactions of one day, each with the feelings and thoughts about it. */
 export function DayInteractions({ date }: { date: string }) {
   const mediums = useMediums();
+  const unsaved = useUnsaved();
   const { timezone, Linked } = useConnectDeps();
   const feed = useInteractions(date, date);
   const people = usePeople();
@@ -52,7 +54,7 @@ export function DayInteractions({ date }: { date: string }) {
       ) : (
         <ul className={d.list}>
           {feed.data?.map((item) => (
-            <li key={`${item.kind}-${item.id}`}>
+            <li key={`${item.kind}-${item.id}`} {...unsaved(item.id)}>
               <button
                 type="button"
                 className={d.row}

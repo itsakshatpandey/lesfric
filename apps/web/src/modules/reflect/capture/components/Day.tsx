@@ -5,6 +5,7 @@ import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Select } from '../../../../shared/ui/Field';
 import { Markdown } from '../../../../shared/ui/Markdown';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { CaptureEvent, Feeling, Moment, Thought } from '../api/capture-api';
 import { dailyMood } from '../domain/mood';
 import { clockText } from '../domain/when';
@@ -44,7 +45,7 @@ function useClock() {
   return (iso: string) => clockText(zonedParts(new Date(iso), timezone).minutes);
 }
 
-const usualMinutes: Record<Moment, number> = { start: 540, day: 780, end: 1290 };
+const usualMinutes: Record<Moment, number> = { start: 540, day: 780, end: 1439 };
 const momentTitle: Record<Moment, string> = {
   start: 'How the day started',
   day: 'Feelings and thoughts',
@@ -57,6 +58,7 @@ type Open = { kind: 'feeling'; feeling?: Feeling } | { kind: 'thought'; thought?
 export function DayMoment({ date, moment }: { date: string; moment: Moment }) {
   const feelings = useFeelings({ from: date, to: date });
   const thoughts = useThoughts({ from: date, to: date });
+  const unsaved = useUnsaved();
   const types = useFeelingTypes();
   const clock = useClock();
   const preset = usePreset(date, usualMinutes[moment]);
@@ -103,7 +105,7 @@ export function DayMoment({ date, moment }: { date: string; moment: Moment }) {
           {felt.map((f) => {
             const type = types.data?.find((t) => t.id === f.feelingTypeId);
             return (
-              <li key={f.id}>
+              <li key={f.id} {...unsaved(f.id)}>
                 <button
                   type="button"
                   className={d.row}
@@ -122,7 +124,7 @@ export function DayMoment({ date, moment }: { date: string; moment: Moment }) {
             );
           })}
           {thought.map((t) => (
-            <li key={t.id} className={marks.line}>
+            <li key={t.id} {...unsaved(t.id)} className={marks.line}>
               {t.actionable && <ThoughtCheck thought={t} />}
               <button
                 type="button"
@@ -220,6 +222,7 @@ export function DayPlan({ date }: { date: string }) {
 }
 
 export function DayEvents({ date }: { date: string }) {
+  const unsaved = useUnsaved();
   const events = useEventsOn(date);
   const preset = usePreset(date, usualMinutes.day);
   const [open, setOpen] = useState<{ event?: CaptureEvent } | null>(null);
@@ -249,7 +252,7 @@ export function DayEvents({ date }: { date: string }) {
       ) : (
         <ul className={d.list}>
           {shown.map((e) => (
-            <li key={e.id}>
+            <li key={e.id} {...unsaved(e.id)}>
               <button
                 type="button"
                 className={d.row}
@@ -366,6 +369,7 @@ export function DayJournal({ date }: { date: string }) {
 }
 
 export function DayProgress({ date }: { date: string }) {
+  const unsaved = useUnsaved();
   const notes = useProgressOn(date);
   const [open, setOpen] = useState<{ id?: string } | null>(null);
   const shown = notes.data ?? [];
@@ -395,7 +399,7 @@ export function DayProgress({ date }: { date: string }) {
       ) : (
         <ul className={d.list}>
           {shown.map((n) => (
-            <li key={n.id}>
+            <li key={n.id} {...unsaved(n.id)}>
               <button
                 type="button"
                 className={d.row}

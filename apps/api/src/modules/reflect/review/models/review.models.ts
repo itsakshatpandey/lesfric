@@ -1,32 +1,71 @@
 import { Schema, type Connection, type Model } from 'mongoose';
 import { baseSchemaOptions, idField } from '../../../../shared/db/schema-helpers.js';
-import type { StoredAim, StoredDecision, StoredPlan } from '../domain/types.js';
+import type { StoredChange, StoredPlan, StoredTarget, StoredWritten } from '../domain/types.js';
 
-export type AimDoc = StoredAim & { _id: string; userId: string };
+export type TargetDoc = StoredTarget & { _id: string; userId: string };
+export type ChangeDoc = StoredChange & { _id: string; userId: string };
+export type WrittenDoc = StoredWritten & { _id: string; userId: string };
+export type ReviewedDoc = { _id: string; userId: string; week: string; at: string };
 export type PlanDoc = Omit<StoredPlan, 'id'> & { _id: string; userId: string };
-export type DecisionDoc = Omit<StoredDecision, 'id'> & { _id: string; userId: string };
 
 const userId = { type: String, required: true } as const;
 const nullable = { type: String, default: null } as const;
 
 export function createReviewModels(conn: Connection): {
-  aims: Model<AimDoc>;
+  targets: Model<TargetDoc>;
+  changes: Model<ChangeDoc>;
+  reviewed: Model<ReviewedDoc>;
   plans: Model<PlanDoc>;
-  decisions: Model<DecisionDoc>;
+  written: Model<WrittenDoc>;
 } {
-  const aim = new Schema<AimDoc>(
+  const required = { type: String, required: true } as const;
+  const minutes = { type: Number, default: null } as const;
+
+  const target = new Schema<TargetDoc>(
     {
       _id: idField,
       userId,
-      goalId: { type: String, required: true },
-      week: { type: String, required: true },
-      text: nullable,
-      hours: { type: Number, default: null },
-      mark: nullable,
+      goalId: required,
+      week: required,
+      kind: { type: String, default: 'goal' },
+      minutes: { type: Number, default: null },
+      lines: {
+        type: [{ _id: false, text: String, done: Boolean }],
+        default: [],
+      },
+      main: { type: Boolean, default: false },
     },
     baseSchemaOptions,
   );
-  aim.index({ userId: 1, goalId: 1, week: 1 }, { unique: true });
+  target.index({ userId: 1, week: 1, goalId: 1 }, { unique: true });
+
+  const change = new Schema<ChangeDoc>(
+    {
+      _id: idField,
+      userId,
+      goalId: required,
+      week: required,
+      at: required,
+      kind: required,
+      fromMinutes: minutes,
+      toMinutes: minutes,
+      doneMinutes: { type: Number, default: 0 },
+    },
+    baseSchemaOptions,
+  );
+  change.index({ userId: 1, week: 1 });
+
+  const written = new Schema<WrittenDoc>(
+    { _id: idField, userId, categoryId: required, week: required, text: required },
+    baseSchemaOptions,
+  );
+  written.index({ userId: 1, week: 1, categoryId: 1 }, { unique: true });
+
+  const reviewed = new Schema<ReviewedDoc>(
+    { _id: idField, userId, week: required, at: required },
+    baseSchemaOptions,
+  );
+  reviewed.index({ userId: 1, week: 1 }, { unique: true });
 
   const plan = new Schema<PlanDoc>(
     {
@@ -40,29 +79,17 @@ export function createReviewModels(conn: Connection): {
       days: { type: [Number], default: [] },
       afterCategoryId: nullable,
       active: { type: Boolean, default: true },
+      until: nullable,
     },
     baseSchemaOptions,
   );
   plan.index({ userId: 1 });
 
-  const decision = new Schema<DecisionDoc>(
-    {
-      _id: idField,
-      userId,
-      goalId: nullable,
-      action: { type: String, required: true },
-      text: { type: String, required: true },
-      until: nullable,
-      date: { type: String, required: true },
-      verdict: nullable,
-    },
-    baseSchemaOptions,
-  );
-  decision.index({ userId: 1, date: -1 });
-
   return {
-    aims: conn.model<AimDoc>('ReviewAim', aim, 'review_aims'),
+    targets: conn.model<TargetDoc>('ReviewTarget', target, 'review_targets'),
+    changes: conn.model<ChangeDoc>('ReviewChange', change, 'review_changes'),
+    reviewed: conn.model<ReviewedDoc>('ReviewDone', reviewed, 'review_done'),
+    written: conn.model<WrittenDoc>('ReviewWritten', written, 'review_written'),
     plans: conn.model<PlanDoc>('ReviewPlan', plan, 'review_plans'),
-    decisions: conn.model<DecisionDoc>('ReviewDecision', decision, 'review_decisions'),
   };
 }

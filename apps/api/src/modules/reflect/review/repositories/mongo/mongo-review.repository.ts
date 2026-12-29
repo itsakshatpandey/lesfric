@@ -1,7 +1,7 @@
 import type { PlanRequest } from '@lesfric/contracts';
 import type { Connection } from '../../../../../shared/db/mongo.js';
 import { createReviewModels } from '../../models/review.models.js';
-import type { StoredAim, StoredDecision, StoredPlan } from '../../domain/types.js';
+import type { StoredChange, StoredPlan, StoredTarget, StoredWritten } from '../../domain/types.js';
 import type { ReviewRepository } from '../review.repository.js';
 
 type Models = ReturnType<typeof createReviewModels>;
@@ -16,6 +16,7 @@ const toPlan = (d: PlanRequest & { _id: string }): StoredPlan => ({
   days: [...d.days],
   afterCategoryId: d.afterCategoryId,
   active: d.active,
+  until: d.until ?? null,
 });
 
 export class MongoReviewRepository implements ReviewRepository {
@@ -23,28 +24,73 @@ export class MongoReviewRepository implements ReviewRepository {
 
   static async create(conn: Connection) {
     const models = createReviewModels(conn);
-    await Promise.all([models.aims.init(), models.plans.init(), models.decisions.init()]);
+    await Promise.all([...Object.values(models).map((m) => m.init())]);
     return new MongoReviewRepository(models);
   }
 
-  async aimsUpTo(userId: string, week: string): Promise<StoredAim[]> {
-    const docs = await this.models.aims
-      .find({ userId, week: { $lte: week } })
-      .sort({ week: 1 })
+  async targets(userId: string, from: string, to: string): Promise<StoredTarget[]> {
+    const docs = await this.models.targets
+      .find({ userId, week: { $gte: from, $lte: to } })
+      .sort({ week: 1, _id: 1 })
       .lean();
-    return docs.map(({ goalId, week: w, text, hours, mark }) => ({
-      goalId,
-      week: w,
-      text,
-      hours,
-      mark,
+    return docs.map((d) => ({
+      goalId: d.goalId,
+      // Targets saved before there were kinds and lines have neither.
+      kind: (d.kind as StoredTarget['kind'] | undefined) ?? 'goal',
+      week: d.week,
+      minutes: d.minutes,
+      lines: ((d.lines as StoredTarget['lines'] | undefined) ?? []).map((l) => ({
+        text: l.text,
+        done: l.done,
+      })),
+      main: (d.main as boolean | undefined) ?? false,
     }));
   }
 
-  async saveAim(userId: string, id: string, { goalId, week, ...rest }: StoredAim) {
-    await this.models.aims.updateOne(
+  async saveTarget(userId: string, id: string, { goalId, week, ...rest }: StoredTarget) {
+    await this.models.targets.updateOne(
       { userId, goalId, week },
       { $set: rest, $setOnInsert: { _id: id } },
+      { upsert: true },
+    );
+  }
+
+  async clearMain(userId: string, week: string) {
+    await this.models.targets.updateMany({ userId, week }, { $set: { main: false } });
+  }
+
+  async deleteTarget(userId: string, goalId: string, week: string) {
+    return (await this.models.targets.deleteOne({ userId, goalId, week })).deletedCount > 0;
+  }
+
+  async changes(userId: string, from: string, to: string): Promise<StoredChange[]> {
+    const docs = await this.models.changes
+      .find({ userId, week: { $gte: from, $lte: to } })
+      .sort({ at: 1, _id: 1 })
+      .lean();
+    return docs.map((d) => ({
+      goalId: d.goalId,
+      week: d.week,
+      at: d.at,
+      kind: d.kind,
+      fromMinutes: d.fromMinutes,
+      toMinutes: d.toMinutes,
+      doneMinutes: d.doneMinutes,
+    }));
+  }
+
+  async logChange(userId: string, id: string, change: StoredChange) {
+    await this.models.changes.create({ _id: id, userId, ...change });
+  }
+
+  async isReviewed(userId: string, week: string) {
+    return (await this.models.reviewed.exists({ userId, week })) !== null;
+  }
+
+  async markReviewed(userId: string, id: string, week: string, at: string) {
+    await this.models.reviewed.updateOne(
+      { userId, week },
+      { $setOnInsert: { _id: id, at } },
       { upsert: true },
     );
   }
@@ -68,33 +114,23 @@ export class MongoReviewRepository implements ReviewRepository {
     return (await this.models.plans.deleteOne({ _id: id, userId })).deletedCount > 0;
   }
 
-  async decisions(userId: string, limit: number): Promise<StoredDecision[]> {
-    const docs = await this.models.decisions
-      .find({ userId })
-      .sort({ date: -1, _id: -1 })
-      .limit(limit)
+  async written(userId: string, from: string, to: string): Promise<StoredWritten[]> {
+    const docs = await this.models.written
+      .find({ userId, week: { $gte: from, $lte: to } })
+      .sort({ _id: 1 })
       .lean();
-    return docs.map((d) => ({
-      id: d._id,
-      goalId: d.goalId,
-      action: d.action,
-      text: d.text,
-      until: d.until,
-      date: d.date,
-      verdict: d.verdict,
-    }));
+    return docs.map(({ categoryId, week, text }) => ({ categoryId, week, text }));
   }
 
-  async addDecision(userId: string, { id, ...decision }: StoredDecision) {
-    await this.models.decisions.create({ _id: id, userId, ...decision });
+  async saveWritten(userId: string, id: string, { categoryId, week, text }: StoredWritten) {
+    await this.models.written.updateOne(
+      { userId, categoryId, week },
+      { $set: { text }, $setOnInsert: { _id: id } },
+      { upsert: true },
+    );
   }
 
-  async setVerdict(userId: string, id: string, verdict: 'keep' | 'undo') {
-    const res = await this.models.decisions.updateOne({ _id: id, userId }, { $set: { verdict } });
-    return res.matchedCount > 0;
-  }
-
-  async deleteDecision(userId: string, id: string) {
-    return (await this.models.decisions.deleteOne({ _id: id, userId })).deletedCount > 0;
+  async deleteWritten(userId: string, categoryId: string, week: string) {
+    await this.models.written.deleteOne({ userId, categoryId, week });
   }
 }

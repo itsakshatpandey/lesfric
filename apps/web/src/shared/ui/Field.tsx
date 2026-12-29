@@ -113,6 +113,10 @@ export function TextArea({
 export interface Option<T extends string> {
   value: T;
   label: string;
+  /** Shown greyed out, and can't be picked. */
+  disabled?: boolean;
+  /** How far down a tree it sits, shown as an indent. */
+  depth?: number;
 }
 
 /** A dropdown drawn by us, since the list of a native <select> can't be styled. */
@@ -241,6 +245,8 @@ export function Select<T extends string>({
             type="button"
             role="option"
             aria-selected={o.value === value}
+            disabled={o.disabled}
+            style={o.depth ? { paddingLeft: 16 + o.depth * 18 } : undefined}
             tabIndex={-1}
             className={s.option}
             onClick={() => {

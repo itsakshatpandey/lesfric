@@ -31,11 +31,16 @@ import { applyDurations, identityOf, mergeDevices } from '../domain/classify.js'
 import { oneEach } from '../domain/devices.js';
 import { defaultRules } from '../domain/defaults.js';
 import {
+  chargeOf,
   focusAfter,
+  inOneLine,
   isDistraction,
+  pullOf,
   totals,
   visits,
   type DistractionLog,
+  type Pull,
+  type Visit,
 } from '../domain/distractions.js';
 import { freeParts, markAsides, runTimer, summarize, type Timeline } from '../domain/engine.js';
 import { applyMarks, cutsFor, resolveMarks } from '../domain/marks.js';
@@ -182,7 +187,7 @@ export class CollectService {
     const first = dates[0];
     const last = dates.at(-1);
     if (first === undefined || last === undefined) return [];
-    const { pieces, social } = await this.read(
+    const read = await this.read(
       ctx,
       new Date(startOf(first) - MARGIN),
       new Date(startOf(addDays(last, 1)) + MARGIN),
@@ -190,14 +195,14 @@ export class CollectService {
     return dates.map((date) => {
       const from = startOf(date);
       const to = startOf(addDays(date, 1));
-      const tracked = pieces.reduce(
+      const tracked = read.pieces.reduce(
         (sum, x) => sum + Math.max(0, Math.min(x.end, to) - Math.max(x.start, from)),
         0,
       );
       return {
         date,
         trackedSeconds: Math.round(tracked / 1000),
-        visits: visits(pieces, social, from, to).map((v) => ({
+        visits: this.visits(read, from, to).map((v) => ({
           start: new Date(v.start),
           end: new Date(v.end),
           label: v.label,
@@ -273,7 +278,8 @@ export class CollectService {
       0,
     );
     const names = new Map(devices.map((d) => [d.id, d.name]));
-    const seen = visits(pieces, social, dayStart, dayEnd);
+    const seen = this.visits(read, dayStart, dayEnd);
+    const affected = this.affected(read, dayStart - MARGIN, dayEnd + MARGIN);
     const inDay = (at: number) => at >= dayStart && at < dayEnd;
     const logged = entries.map((e) => ({
       ...e,
@@ -289,6 +295,9 @@ export class CollectService {
         (sum, e) => sum + Math.min(e.to, s.end) - Math.max(e.from, s.start),
         0,
       );
+      const { by, lost } = chargeOf(
+        this.pulls(read, s, { deviceId, key: s.key, categoryId: s.categoryId }),
+      );
       const agrees = existing.every((e) => !s.categoryId || e.categoryId === s.categoryId);
       return {
         start: iso(s.start),
@@ -297,11 +306,11 @@ export class CollectService {
         title: s.rule?.taskId ? null : s.label,
         categoryId: s.rule?.taskId ? null : s.categoryId,
         taskId: s.rule?.taskId ?? null,
-        focus: s.focus,
+        focus: focusAfter(s.start, s.end, lost),
         mixed: s.mixed,
         unmapped: !s.rule,
         match: s.match,
-        detours: s.detours.map((d) => ({
+        detours: by.map((d) => ({
           label: d.label,
           seconds: Math.round(d.ms / 1000),
           counted: d.counted,
@@ -321,7 +330,12 @@ export class CollectService {
           (agrees ||
             (social !== null &&
               s.categoryId === social &&
-              existing.every((e) => e.focus === this.focusOfEntry(pieces, e, social)))),
+              existing.every(
+                (e) =>
+                  e.focus === (affected.find((a) => a.id === e.id)?.next ?? 100) ||
+                  // As it was counted before every device was.
+                  e.focus === this.focusOfEntry(pieces, e, social),
+              ))),
       };
     };
 
@@ -400,7 +414,7 @@ export class CollectService {
         label: x.label,
         device: names.get(x.device) ?? x.device,
       })),
-      affected: this.affected(read, dayStart, dayEnd),
+      affected: affected.filter((a) => inDay(Date.parse(a.start))),
       distractions: totals(seen).map((d) => ({
         label: d.label,
         seconds: Math.round(d.ms / 1000),
@@ -484,6 +498,9 @@ export class CollectService {
 
   async allow(ctx: RequestContext, input: CollectAllow): Promise<void> {
     const match = { kind: 'allow' as const, deviceId: input.device, start: new Date(input.start) };
+    if (input.counted?.length && input.end) {
+      await this.countAgain(ctx, match.start, new Date(input.end), input.counted);
+    }
     if (!input.labels.length) return this.repo.deleteMarks(ctx.userId, match);
     await this.repo.saveMark({
       ...match,
@@ -495,6 +512,36 @@ export class CollectService {
       taskId: null,
       labels: input.labels,
     });
+  }
+
+  /**
+   * Takes back earlier choices to leave these out, between two times only. The same stretch may
+   * have been chosen for under other times, as when an entry's start was moved since.
+   */
+  private async countAgain(ctx: RequestContext, from: Date, to: Date, labels: readonly string[]) {
+    const start = from.getTime();
+    const end = to.getTime();
+    const { marks } = await this.read(ctx, new Date(start - MARGIN), new Date(end + MARGIN));
+    for (const r of marks) {
+      const { mark } = r;
+      if (mark.kind !== 'allow' || r.end <= start || r.start >= end) continue;
+      if (!mark.labels.some((l) => labels.includes(l))) continue;
+      const part = (at: number, until: Date | null, kept = mark.labels) =>
+        this.repo.saveMark({
+          ...mark,
+          id: this.ids.next(),
+          start: new Date(at),
+          end: until,
+          labels: kept,
+        });
+      await this.repo.deleteMark(ctx.userId, mark.id);
+      if (r.start < start) await part(r.start, from);
+      const rest = mark.labels.filter((l) => !labels.includes(l));
+      if (rest.length) {
+        await part(Math.max(r.start, start), new Date(Math.min(r.end, end)), rest);
+      }
+      if (r.end > end) await part(end, mark.end);
+    }
   }
 
   async approve(ctx: RequestContext, input: CollectApprove): Promise<void> {
@@ -626,10 +673,10 @@ export class CollectService {
   }
 
   /**
-   * Finished entries that started in [from, to) and had distraction in them. One that Collect
-   * made from a device's draft is measured on that device alone, and by the draft's own rule:
-   * everything that isn't the main thing. One logged by hand has no main thing to go by, so
-   * only what is known to pull attention counts against it.
+   * Finished entries that started in [from, to) and had distraction in them, on any device. One
+   * that Collect made from a device's draft goes by the draft's own rule there: everything that
+   * isn't the main thing. One logged by hand has no main thing to go by, so only what is known
+   * to pull attention counts against it.
    */
   private affected(read: Read, from: number, to: number): CollectAffected[] {
     const { social, decisions, byDevice } = read;
@@ -637,44 +684,20 @@ export class CollectService {
       const start = e.start.getTime();
       const end = e.end?.getTime();
       if (!end || start < from || start >= to) return [];
-      const deviceId = decisions.find((d) => d.entryIds.includes(e.id) && d.deviceId)?.deviceId;
+      const deviceId =
+        decisions.find((d) => d.entryIds.includes(e.id) && d.deviceId)?.deviceId ?? null;
       const own = byDevice.find((d) => d.device.id === deviceId);
-      if (own) {
-        const detours = summarize(clip(own.pieces, { start, end }), false)?.detours ?? [];
-        if (detours.reduce((sum, d) => sum + d.ms, 0) < 1000) return [];
-        const lost = detours.reduce((sum, d) => sum + (d.counted ? d.ms : 0), 0);
-        return [
-          {
-            id: e.id,
-            label: e.label,
-            start: e.start.toISOString(),
-            end: new Date(end).toISOString(),
-            focus: e.focus,
-            next: focusAfter(start, end, lost),
-            seconds: Math.round(lost / 1000),
-            by: detours.map((d) => ({
-              label: d.label,
-              seconds: Math.round(d.ms / 1000),
-              counted: d.counted,
-            })),
-            deviceId: deviceId ?? null,
-          },
-        ];
-      }
+      const main = own && summarize(clip(own.pieces, { start, end }), false);
       // An entry that is itself social media was not distracted from by social media.
-      if (social && e.categoryId === social) return [];
-      const pieces = read.pieces;
-      const all = totals(
-        visits(
-          pieces.map((p) => ({ ...p, allowed: false })),
-          social,
-          start,
-          end,
+      if (!main && social && e.categoryId === social) return [];
+      const { by, lost } = chargeOf(
+        this.pulls(
+          read,
+          { start, end },
+          main ? { deviceId, key: main.key, categoryId: e.categoryId } : null,
         ),
       );
-      const found = totals(visits(pieces, social, start, end));
-      const lost = found.reduce((sum, d) => sum + d.ms, 0);
-      if (all.reduce((sum, d) => sum + d.ms, 0) < 1000) return [];
+      if (by.reduce((sum, d) => sum + d.ms, 0) < 1000) return [];
       return [
         {
           id: e.id,
@@ -684,15 +707,68 @@ export class CollectService {
           focus: e.focus,
           next: focusAfter(start, end, lost),
           seconds: Math.round(lost / 1000),
-          by: all.map((d) => ({
+          by: by.map((d) => ({
             label: d.label,
             seconds: Math.round(d.ms / 1000),
-            counted: found.some((f) => f.label === d.label),
+            counted: d.counted,
+            at: d.at.map((x) => ({
+              start: new Date(x.start).toISOString(),
+              end: new Date(x.end).toISOString(),
+            })),
           })),
-          deviceId: deviceId ?? null,
+          deviceId,
         },
       ];
     });
+  }
+
+  /**
+   * Everything that pulled attention away in a stretch, on every device. With a main activity,
+   * all else on its own device counts; elsewhere, only what is known to pull attention does.
+   */
+  private pulls(
+    { byDevice, pieces, social }: Pick<Read, 'byDevice' | 'pieces' | 'social'>,
+    range: { start: number; end: number },
+    main: { deviceId: string | null; key: string; categoryId: string | null } | null,
+  ): Pull[] {
+    const own = byDevice.find((d) => main && d.device.id === main.deviceId);
+    const mine = own
+      ? clip(own.pieces, range).filter((p) => p.aside || (!p.helper && p.key !== main?.key))
+      : [];
+    if (main && social && main.categoryId === social) return mine.map(pullOf);
+    const others = byDevice
+      .filter((d) => d !== own)
+      .flatMap((d) => clip(d.pieces, range))
+      .filter(
+        (p) => p.key !== main?.key && isDistraction({ ...p, allowed: false, aside: false }, social),
+      );
+    // A stretch kept as an interaction marks every device: only the one in use then had it.
+    const chats = clip(pieces, range).filter((p) => p.aside && p.device !== own?.device.id);
+    return [...mine, ...others, ...chats].map(pullOf);
+  }
+
+  /** Every visit to a distraction on any device. */
+  private visits(
+    { byDevice, pieces, social }: Pick<Read, 'byDevice' | 'pieces' | 'social'>,
+    from: number,
+    to: number,
+  ): Visit[] {
+    return inOneLine([
+      ...byDevice.flatMap((d) =>
+        visits(
+          d.pieces.map((p) => ({ ...p, aside: false })),
+          social,
+          from,
+          to,
+        ),
+      ),
+      ...visits(
+        pieces.filter((p) => p.aside),
+        social,
+        from,
+        to,
+      ),
+    ]);
   }
 
   private focusOfEntry(
@@ -757,7 +833,7 @@ export class CollectService {
       cuts: cutsFor(marks, device.id),
     }));
     const pieces = applyMarks(lay(spans.flat()), marks, social);
-    return { settings, devices, decisions, entries, social, pieces, byDevice, idOf };
+    return { settings, devices, decisions, entries, social, pieces, byDevice, marks, idOf };
   }
 
   async restore(ctx: RequestContext, id: string): Promise<void> {

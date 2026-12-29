@@ -1,5 +1,24 @@
 package dev.lesfric.feature.reflect.commit.data
 
+import dev.lesfric.core.network.changedFrom
+import dev.lesfric.core.network.Unsaved
+import dev.lesfric.core.network.draft
+import dev.lesfric.core.network.id
+import dev.lesfric.core.network.joins
+import dev.lesfric.core.network.joinsField
+import dev.lesfric.core.network.json
+import dev.lesfric.core.network.newTask
+import dev.lesfric.core.network.planned
+import dev.lesfric.core.network.plus
+import dev.lesfric.core.network.taskDone
+import dev.lesfric.core.network.taskStatus
+import dev.lesfric.core.network.text
+import dev.lesfric.core.network.withFields
+import dev.lesfric.core.network.without
+import dev.lesfric.feature.reflect.commit.domain.Recurrence
+import dev.lesfric.feature.reflect.commit.domain.Ref
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import dev.lesfric.core.network.api
 import dev.lesfric.feature.reflect.commit.domain.Goal
 import dev.lesfric.feature.reflect.commit.domain.GoalTree
@@ -110,4 +129,108 @@ class CommitRepository(retrofit: Retrofit) {
     suspend fun setDone(taskId: String, date: String, done: Boolean) = writeUnit {
         if (done) service.complete(taskId, buildJsonObject { put("date", date) }) else service.uncomplete(taskId, date)
     }
+
+    // From here on nothing waits: these show at once and are sent in the background, see [Unsaved].
+
+    /** [body] is what the form would send, for a task on [goal] or on none. */
+    fun addTaskSoon(goal: Ref?, body: JsonObject) {
+        Unsaved.add(body.text("name").orEmpty(), { id -> newTask(draft(Task.serializer(), draftTask(id, goal, body))) }) {
+            (if (goal == null) createAnyTask(body) else createTask(goal.id, body)).id
+        }
+    }
+
+    /** Not for its goal or deadline, which the server can answer with a choice to make. */
+    fun editTaskSoon(before: Task, body: JsonObject) {
+        val sent = body.changedFrom(draft(Task.serializer(), before))
+        if (sent.isEmpty()) return
+        Unsaved.change(body.text("name") ?: before.name, before.id, withFields(before.id, sent)) { updateTask(before.id, sent) }
+    }
+
+    fun setCategorySoon(taskId: String, categoryId: String?) {
+        val body = buildJsonObject { put("categoryId", JsonPrimitive(categoryId)) }
+        Unsaved.change("Changing a task", taskId, withFields(taskId, body)) { updateTask(taskId, body) }
+    }
+
+    fun setStatusSoon(id: String, status: String) =
+        Unsaved.change("Changing a task", id, taskStatus(id, status)) { updateTask(id, buildJsonObject { put("status", status) }) }
+
+    fun setDoneSoon(id: String, date: String, today: String, done: Boolean) =
+        Unsaved.change("Ticking off a task", id, taskDone(id, date, today, done)) { setDone(id, date, done) }
+
+    fun deleteTaskSoon(id: String) = Unsaved.change("Deleting a task", id, without(id)) { deleteTask(id) }
+
+    /** Puts [task] on a day, or a new one that is made first when there is a [body] for it. */
+    fun scheduleSoon(task: Task?, body: JsonObject?, date: String, start: Int?, end: Int?) {
+        val shown = task ?: draftTask("", null, body ?: return)
+        // Kept, so that trying again doesn't make the task twice.
+        var taskId = task?.id
+        Unsaved.add(shown.name, { id ->
+            val info = ScheduledInfo(shown.id, shown.name, shown.kind, shown.status, shown.goalId, shown.goalName, shown.categoryId)
+            planned(draft(Scheduled.serializer(), Scheduled(id, date, start, end, info, false)))
+        }) {
+            val made = taskId ?: createAnyTask(body!!).id.also { taskId = it }
+            schedule(buildJsonObject { put("taskId", made); putSpan(date, start, end) }).id
+        }
+    }
+
+    fun moveSoon(item: Scheduled, date: String, start: Int?, end: Int?) {
+        val moved = item.copy(date = date, start = start, end = end)
+        Unsaved.change("Moving ${item.task.name}", item.id, planned(draft(Scheduled.serializer(), moved))) {
+            reschedule(item.id, buildJsonObject { putSpan(date, start, end) })
+        }
+    }
+
+    fun unscheduleSoon(id: String) = Unsaved.change("Taking a task off a day", id, without(id)) { unschedule(id) }
+
+    fun addGoalSoon(body: JsonObject) {
+        val parent = body.text("parentGoalId")
+        val name = body.text("name").orEmpty()
+        val deadline = body.text("deadline")
+        val onPage = parent == null || body.text("isRoot") == "true"
+        val pause = body.text("autoPauseMode") ?: "inherit"
+        val days = body.text("autoPauseAfterDays")?.toIntOrNull()
+        Unsaved.add(name, { id ->
+            val goal = GoalTree(
+                id, name, body.text("description"), onPage, body.text("isFocused") == "true", parent, body.text("categoryId"),
+                deadline, "active", pause, days, deadline, false,
+            )
+            joins(draft(Goal.serializer(), goal.asGoal())) { it.path == G && (onPage || it["isRoot"] == null) } +
+                joinsField(draft(GoalTree.serializer(), goal), "children", { parent != null && it.path.endsWith("/tree") }) { it.id == parent }
+        }) { createGoal(body).id }
+    }
+
+    /** Not for its deadline or parent, which the server can answer with a choice to make. */
+    fun editGoalSoon(before: Goal, body: JsonObject) {
+        val sent = body.changedFrom(draft(Goal.serializer(), before), "autoPauseMode", "autoPauseAfterDays")
+        Unsaved.change(body.text("name") ?: before.name, before.id, withFields(before.id, sent)) { updateGoal(before.id, sent) }
+    }
+
+    fun pinSoon(id: String, on: Boolean) {
+        val body = buildJsonObject { put("isFocused", on) }
+        Unsaved.change(if (on) "Pinning a goal" else "Unpinning a goal", id, withFields(id, body)) { updateGoal(id, body) }
+    }
+
+    /** Deletes [tree] with everything in it. */
+    fun deleteGoalSoon(tree: GoalTree) {
+        fun all(node: GoalTree): List<String> = listOf(node.id) + node.tasks.map { it.id } + node.children.flatMap(::all)
+        Unsaved.change("Deleting ${tree.name}", tree.id, without(*all(tree).toTypedArray())) { deleteGoal(tree.id, "cascade") }
+    }
+}
+
+private fun JsonObjectBuilder.putSpan(date: String, start: Int?, end: Int?) {
+    put("date", date)
+    put("start", JsonPrimitive(start))
+    put("end", JsonPrimitive(end))
+}
+
+/** What a task looks like until the server has made it. */
+private fun draftTask(id: String, goal: Ref?, body: JsonObject): Task {
+    val recurring = body.text("kind") == "recurring"
+    val deadline = body.text("deadline")
+    return Task(
+        id, goal?.id, goal?.name.orEmpty(), body.text("categoryId"), body.text("name").orEmpty(), body.text("description"),
+        if (recurring) "recurring" else "one_off", "not_started",
+        (body["recurrence"] as? JsonObject)?.let { json.decodeFromJsonElement(Recurrence.serializer(), it) },
+        deadline = deadline, effectiveDeadline = deadline, isDoneToday = false.takeIf { recurring },
+    )
 }

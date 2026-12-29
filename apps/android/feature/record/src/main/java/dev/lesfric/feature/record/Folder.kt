@@ -31,7 +31,7 @@ import kotlinx.serialization.json.put
 
 /** A folder: a name and what is inside it. It has no text of its own. */
 @Composable
-internal fun FolderScreen(repo: RecordRepository, folder: Note, onBack: () -> Unit, onOpen: (String) -> Unit) {
+internal fun FolderScreen(repo: RecordRepository, folder: Note, onBack: () -> Unit, onOpen: (String) -> Unit, go: (route: String) -> Unit) {
     BackHandler(onBack = onBack)
     val revision by repo.revision.collectAsState()
     val notes = load(folder.id, revision) { repo.notes() }
@@ -63,6 +63,7 @@ internal fun FolderScreen(repo: RecordRepository, folder: Note, onBack: () -> Un
             LButton("Note here", { action.run { onOpen(repo.createNote(folder.id).id) } }, Modifier.weight(1f), enabled = !action.busy)
             LButton("Folder here", { action.run { onOpen(repo.createNote(folder.id, folder = true).id) } }, Modifier.weight(1f), enabled = !action.busy)
         }
+        RevisionButtons(repo, notes.data.orEmpty(), folder.id, canAsk = false, go = go)
         ErrorNote(action.error ?: notes.error)
         if (inside.isEmpty()) Text("Empty. Add a note here, or move notes into it.", style = Type.bodySmall)
         inside.forEachIndexed { index, note ->

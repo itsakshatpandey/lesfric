@@ -1,11 +1,11 @@
 import {
-  AimParamsSchema,
-  AimRequestSchema,
-  DecisionRequestSchema,
   IdSchema,
   PlanRequestSchema,
-  VerdictRequestSchema,
+  TargetParamsSchema,
+  TargetRequestSchema,
   WeekParamsSchema,
+  WrittenParamsSchema,
+  WrittenRequestSchema,
 } from '@lesfric/contracts';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -21,9 +21,29 @@ export function createReviewRouter(review: ReviewService): Router {
     const { date } = parseParams(WeekParamsSchema, req);
     res.json(await review.week(requireCtx(req), date));
   });
-  router.put('/aims/:goalId/:week', async (req, res) => {
-    const { goalId, week } = parseParams(AimParamsSchema, req);
-    await review.setAim(requireCtx(req), goalId, week, parseBody(AimRequestSchema, req));
+  router.put('/targets/:id/:week', async (req, res) => {
+    const { id, week } = parseParams(TargetParamsSchema, req);
+    await review.setTarget(requireCtx(req), id, week, parseBody(TargetRequestSchema, req));
+    res.status(204).end();
+  });
+  router.delete('/targets/:id/:week', async (req, res) => {
+    const { id, week } = parseParams(TargetParamsSchema, req);
+    await review.removeTarget(requireCtx(req), id, week);
+    res.status(204).end();
+  });
+  router.put('/written/:id/:week', async (req, res) => {
+    const { id, week } = parseParams(WrittenParamsSchema, req);
+    await review.write(requireCtx(req), id, week, parseBody(WrittenRequestSchema, req).text);
+    res.status(204).end();
+  });
+  router.post('/offers/:id/:week/dismiss', async (req, res) => {
+    const { id, week } = parseParams(TargetParamsSchema, req);
+    await review.dismissOffer(requireCtx(req), id, week);
+    res.status(204).end();
+  });
+  router.post('/week/:date/done', async (req, res) => {
+    const { date } = parseParams(WeekParamsSchema, req);
+    await review.finishReview(requireCtx(req), date);
     res.status(204).end();
   });
   router.get('/plans', async (req, res) => {
@@ -38,20 +58,6 @@ export function createReviewRouter(review: ReviewService): Router {
   });
   router.delete('/plans/:id', async (req, res) => {
     await review.deletePlan(requireCtx(req), parseParams(IdParams, req).id);
-    res.status(204).end();
-  });
-  router.post('/decisions', async (req, res) => {
-    res
-      .status(201)
-      .json(await review.decide(requireCtx(req), parseBody(DecisionRequestSchema, req)));
-  });
-  router.patch('/decisions/:id', async (req, res) => {
-    const { id } = parseParams(IdParams, req);
-    await review.verdict(requireCtx(req), id, parseBody(VerdictRequestSchema, req).verdict);
-    res.status(204).end();
-  });
-  router.delete('/decisions/:id', async (req, res) => {
-    await review.deleteDecision(requireCtx(req), parseParams(IdParams, req).id);
     res.status(204).end();
   });
   return router;

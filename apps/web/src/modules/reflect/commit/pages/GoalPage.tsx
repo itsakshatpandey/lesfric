@@ -39,7 +39,7 @@ import {
   useTimeStats,
   useToday,
   useTree,
-  useUpdateGoal,
+  usePinGoal,
 } from '../hooks/queries';
 import s from './goal-page.module.css';
 
@@ -172,7 +172,7 @@ function GoalView({ id }: { id: string }) {
   const query = useGoal(id);
   const tree = useTree(id);
   const convert = useConvertGoalToTask();
-  const pin = useUpdateGoal();
+  const pin = usePinGoal();
   const { goalInsights, goalNotes } = useCommitDeps();
   const [open, setOpen] = useState<'subgoal' | 'edit' | 'delete' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -268,7 +268,7 @@ function GoalView({ id }: { id: string }) {
             aria-label={goal.isFocused ? 'Unpin from focus' : 'Pin to focus'}
             title={goal.isFocused ? 'Unpin from focus' : 'Pin to focus'}
             onClick={() => {
-              pin.mutate({ id: goal.id, patch: { isFocused: !goal.isFocused } });
+              pin.mutate({ id: goal.id, isFocused: !goal.isFocused });
             }}
           >
             {goal.isFocused ? <PinOff size={16} /> : <Pin size={16} />}
@@ -276,7 +276,7 @@ function GoalView({ id }: { id: string }) {
           <Menu label="More actions" items={items} />
         </div>
       </header>
-      <ErrorNote error={convert.error ?? pin.error} />
+      <ErrorNote error={convert.error} />
       <div className={s.columns}>
         <div className={s.main}>
           <Progress tree={tree.data} />

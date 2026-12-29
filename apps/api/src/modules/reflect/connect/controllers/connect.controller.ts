@@ -1,4 +1,5 @@
 import {
+  ConnectStatsQuerySchema,
   CreateInteractionRequestSchema,
   CreatePersonRequestSchema,
   InteractionIdParamsSchema,
@@ -9,7 +10,6 @@ import {
   PatchPersonRequestSchema,
   PersonIdParamsSchema,
   PersonTemplateSchema,
-  StatsQuerySchema,
   type PersonResponse,
 } from '@lesfric/contracts';
 import { Router } from 'express';
@@ -108,7 +108,7 @@ export function createConnectRouter(
   });
 
   router.get('/stats', async (req, res) => {
-    res.json(await stats.compute(requireCtx(req), parseQuery(StatsQuerySchema, req)));
+    res.json(await stats.compute(requireCtx(req), parseQuery(ConnectStatsQuerySchema, req)));
   });
 
   return router;

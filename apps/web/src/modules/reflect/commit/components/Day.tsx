@@ -1,6 +1,7 @@
 import { Check, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, dueIn } from '../../../../shared/lib/dates';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import { matches } from '../../../../shared/lib/search';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -12,11 +13,10 @@ import {
   useAllTasks,
   useCompletedOn,
   useSchedulableTasks,
-  useSchedule,
   useToday,
+  useScheduleSaver,
+  useSetTaskStatus,
   useToggleCompletion,
-  useUnschedule,
-  useUpdateTask,
 } from '../hooks/queries';
 import { ScheduleDialog, type ScheduleTarget } from './ScheduleDialog';
 import { TaskInfo } from './TaskInfo';
@@ -32,9 +32,9 @@ export function DayTasks({ date }: { date: string }) {
   const before = useCalendar(addDays(date, -1), addDays(date, -1));
   const open = useSchedulableTasks();
   const every = useAllTasks();
-  const schedule = useSchedule();
-  const unschedule = useUnschedule();
-  const update = useUpdateTask();
+  const saver = useScheduleSaver();
+  const unsaved = useUnsaved();
+  const status = useSetTaskStatus();
   const toggle = useToggleCompletion();
   const [target, setTarget] = useState<ScheduleTarget | null>(null);
 
@@ -76,9 +76,8 @@ export function DayTasks({ date }: { date: string }) {
             type="button"
             className={s.add}
             aria-label={`Pick ${name}`}
-            disabled={schedule.isPending}
             onClick={() => {
-              schedule.mutate({ taskId: id, date });
+              saver.add({ taskId: id, date });
             }}
           >
             <Plus size={15} />
@@ -95,7 +94,7 @@ export function DayTasks({ date }: { date: string }) {
     if (item.task.kind === 'recurring') {
       toggle.mutate({ taskId: item.task.id, date, done: item.done });
     } else {
-      update.mutate({ id: item.task.id, patch: { status: item.done ? 'started' : 'completed' } });
+      status.mutate({ id: item.task.id, status: item.done ? 'started' : 'completed' });
     }
   }
 
@@ -115,24 +114,14 @@ export function DayTasks({ date }: { date: string }) {
         </button>
       }
     >
-      <ErrorNote
-        error={
-          calendar.error ??
-          open.error ??
-          every.error ??
-          schedule.error ??
-          unschedule.error ??
-          update.error ??
-          toggle.error
-        }
-      />
+      <ErrorNote error={calendar.error ?? open.error ?? every.error} />
       {calendar.data && picked.length === 0 && <p className={d.empty}>Nothing picked yet.</p>}
       {picked.length > 0 && (
         <ul className={d.list}>
           {picked.map((item) => {
             const task = byId.get(item.task.id);
             return (
-              <li key={item.id} className={d.row} data-testid="day-task">
+              <li key={item.id} {...unsaved(item.id)} className={d.row} data-testid="day-task">
                 <button
                   type="button"
                   className={s.check}
@@ -173,7 +162,7 @@ export function DayTasks({ date }: { date: string }) {
                   aria-label={`Take ${item.task.name} off this day`}
                   title="Take off this day"
                   onClick={() => {
-                    unschedule.mutate(item.id);
+                    saver.remove(item.id);
                   }}
                 >
                   <X size={15} />

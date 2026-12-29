@@ -1,6 +1,7 @@
 import { Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import { elapsed, entryLabel } from '../domain/entries';
 import { useNow, useStartTimer, useStopTimer, useTimer } from '../hooks/queries';
 import { EntryDialog, type EntryDialogMode } from './EntryDialog';
@@ -10,6 +11,7 @@ import s from './timer.module.css';
 export function TimerWidget() {
   const timer = useTimer();
   const stop = useStopTimer();
+  const unsaved = useUnsaved();
   const now = useNow(1000);
   const [form, setForm] = useState<EntryDialogMode | null>(null);
   const running = timer.data;
@@ -40,7 +42,7 @@ export function TimerWidget() {
     <>
       <div className={s.slot} data-hidden={hidden || undefined} inert={hidden}>
         {running ? (
-          <div className={s.running} data-testid="timer-running">
+          <div {...unsaved(running.id)} className={s.running} data-testid="timer-running">
             <button
               type="button"
               className={s.what}

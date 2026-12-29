@@ -51,6 +51,7 @@ export class NotesService {
         parentNoteId: input.parentNoteId,
         isFolder: input.isFolder,
         goalIds: [],
+        revise: null,
         title: input.title,
         blocks: input.blocks ?? [],
         order: heads.reduce((max, n) => Math.max(max, n.order), 0) + 1,
@@ -73,6 +74,12 @@ export class NotesService {
       }
       if (patch.goalIds) {
         await this.notes.setGoals(ctx.userId, id, [...new Set(patch.goalIds)], tx);
+      }
+      if (patch.revise !== undefined) {
+        // The last switch wins for everything under it.
+        const below = descendantIds(await this.notes.listHeads(ctx.userId, tx), id);
+        await this.notes.setRevise(ctx.userId, [id], patch.revise, tx);
+        await this.notes.setRevise(ctx.userId, below, null, tx);
       }
       if (patch.title === undefined && patch.blocks === undefined) return this.get(ctx, id, tx);
       if (patch.revision === undefined) throw new ValidationError('`revision` is required');

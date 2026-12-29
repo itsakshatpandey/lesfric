@@ -1,4 +1,5 @@
 import { ChevronRight, Plus } from 'lucide-react';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
@@ -14,6 +15,7 @@ import s from './capture-page.module.css';
 export function EventsPage() {
   const { timezone } = useCaptureDeps();
   const events = useEventPages();
+  const unsaved = useUnsaved();
   const [adding, setAdding] = useState(false);
   const today = todayIn(timezone);
   return (
@@ -36,7 +38,7 @@ export function EventsPage() {
           {events.data.map((event) => {
             const { date } = zonedParts(new Date(event.at), timezone);
             return (
-              <li key={event.id}>
+              <li key={event.id} {...unsaved(event.id)}>
                 <Link to={event.id} className={s.row}>
                   <span className={s.rowText}>
                     <small>{date === today ? 'Today' : shortDate(date, today)}</small>

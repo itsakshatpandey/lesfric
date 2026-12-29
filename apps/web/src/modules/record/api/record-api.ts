@@ -1,6 +1,12 @@
 import type {
   ApplyJobRequest,
   ApplyJobResponse,
+  CardDraft,
+  CardSessionResponse,
+  PatchCardRequest,
+  Rating,
+  RevisionPage,
+  SessionCard,
   CreateJobRequest,
   CreateNoteRequest,
   JobResponse,
@@ -15,6 +21,7 @@ import type {
 
 export type Note = NoteResponse;
 export type Job = JobResponse;
+export type { CardDraft, CardSessionResponse, Rating, RevisionPage, SessionCard };
 export type { NoteBlock, NoteChange, NoteDeleteStrategy, NoteSummary, NoteVersionResponse };
 
 export interface RecordApi {
@@ -34,4 +41,10 @@ export interface RecordApi {
   applyJob(id: string, input: ApplyJobRequest): Promise<ApplyJobResponse>;
   replyToJob(id: string, reply: string): Promise<Job>;
   discardJob(id: string): Promise<void>;
+
+  cardSession(): Promise<CardSessionResponse>;
+  reviewCard(id: string, rating: Rating): Promise<void>;
+  editCard(id: string, patch: PatchCardRequest): Promise<void>;
+  deleteCard(id: string): Promise<void>;
+  revision(noteId: string): Promise<RevisionPage[]>;
 }

@@ -9,10 +9,9 @@ import type { Category, GoalOption } from '../api/chronicle-api';
 import { categoryColors } from '../domain/colors';
 import {
   useCategories,
-  useDeleteCategory,
+  useCategorySaver,
   useGoalOptions,
   useSetGoalCategory,
-  useUpdateCategory,
 } from '../hooks/queries';
 import { CategoryDialog } from './CategoryDialog';
 import s from './categories.module.css';
@@ -22,8 +21,7 @@ export function CategoriesView() {
   const list = useCategories();
   const goals = useGoalOptions();
   const link = useSetGoalCategory();
-  const update = useUpdateCategory();
-  const remove = useDeleteCategory();
+  const saver = useCategorySaver();
   const [form, setForm] = useState<{ category?: Category } | null>(null);
   const [deleting, setDeleting] = useState<Category | null>(null);
 
@@ -70,21 +68,21 @@ export function CategoriesView() {
                 label: category.autoJournal ? 'Stop journaling entries' : 'Journal its entries',
                 icon: <BookOpen size={14} />,
                 onSelect: () => {
-                  update.mutate({ id: category.id, patch: { autoJournal: !category.autoJournal } });
+                  saver.edit(category.id, { autoJournal: !category.autoJournal });
                 },
               },
               {
                 label: category.leisure ? 'Not leisure' : 'Mark as leisure',
                 icon: <Coffee size={14} />,
                 onSelect: () => {
-                  update.mutate({ id: category.id, patch: { leisure: !category.leisure } });
+                  saver.edit(category.id, { leisure: !category.leisure });
                 },
               },
               {
                 label: category.archived ? 'Restore' : 'Archive',
                 icon: category.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />,
                 onSelect: () => {
-                  update.mutate({ id: category.id, patch: { archived: !category.archived } });
+                  saver.edit(category.id, { archived: !category.archived });
                 },
               },
               {
@@ -114,7 +112,6 @@ export function CategoriesView() {
                     type="button"
                     aria-label={`Unlink ${g.name} from ${category.name}`}
                     title="Unlink"
-                    disabled={link.isPending}
                     onClick={() => {
                       link.mutate({ goalId: g.id, categoryId: null });
                     }}
@@ -164,7 +161,7 @@ export function CategoriesView() {
           New category
         </Button>
       </div>
-      <ErrorNote error={list.error ?? goals.error ?? link.error ?? update.error} />
+      <ErrorNote error={list.error ?? goals.error ?? link.error} />
       {list.data?.length === 0 && (
         <p className={s.none}>No categories yet. Work, Learning, Health… whatever fits.</p>
       )}
@@ -189,7 +186,6 @@ export function CategoriesView() {
             Goals and time entries in this category will be left without one. To keep them as they
             are and just stop using it, archive it instead.
           </p>
-          <ErrorNote error={remove.error} />
           <DialogActions>
             <Button
               onClick={() => {
@@ -200,13 +196,9 @@ export function CategoriesView() {
             </Button>
             <Button
               variant="danger"
-              disabled={remove.isPending}
               onClick={() => {
-                remove.mutate(deleting.id, {
-                  onSuccess: () => {
-                    setDeleting(null);
-                  },
-                });
+                saver.remove(deleting.id);
+                setDeleting(null);
               }}
             >
               Delete

@@ -9,7 +9,8 @@ import type { Calendar, ScheduledTask, Task } from '../api/commit-api';
 import { CommitTabs } from '../components/CommitTabs';
 import { ScheduleDialog, type ScheduleTarget } from '../components/ScheduleDialog';
 import { addMonths, clockOf, visibleDates } from '../domain/calendar';
-import { useCalendar, useOpenTasks, useReschedule, useSchedule, useToday } from '../hooks/queries';
+import { useUnsaved } from '../../../../shared/lib/saving';
+import { useCalendar, useOpenTasks, useScheduleSaver, useToday } from '../hooks/queries';
 import s from './calendar.module.css';
 
 type View = 'week' | 'month';
@@ -43,10 +44,8 @@ function allowDrop(e: DragEvent) {
 }
 
 function useDrops(items: ScheduledTask[]) {
-  const schedule = useSchedule();
-  const move = useReschedule();
+  const saver = useScheduleSaver();
   return {
-    error: schedule.error ?? move.error,
     /** `minute` null drops on a day without choosing a time. */
     drop(e: DragEvent, date: string, minute: number | null, keepTimes: boolean) {
       const dragged = draggedFrom(e);
@@ -54,7 +53,7 @@ function useDrops(items: ScheduledTask[]) {
       e.preventDefault();
       if (dragged.kind === 'task') {
         const start = minute === null ? null : Math.min(minute, 1380);
-        schedule.mutate({
+        saver.add({
           taskId: dragged.id,
           date,
           start,
@@ -65,14 +64,14 @@ function useDrops(items: ScheduledTask[]) {
       const item = items.find((i) => i.id === dragged.id);
       if (!item) return;
       if (keepTimes) {
-        move.mutate({ id: item.id, patch: { date } });
+        saver.edit(item.id, { date });
       } else if (minute === null) {
-        move.mutate({ id: item.id, patch: { date, start: null, end: null } });
+        saver.edit(item.id, { date, start: null, end: null });
       } else {
         const length = item.start !== null && item.end !== null ? item.end - item.start : 60;
         const snapped = Math.round((minute - dragged.grab) / SNAP) * SNAP;
         const start = Math.min(Math.max(0, snapped), 1440 - length);
-        move.mutate({ id: item.id, patch: { date, start, end: start + length } });
+        saver.edit(item.id, { date, start, end: start + length });
       }
     },
   };
@@ -82,8 +81,10 @@ type Drops = ReturnType<typeof useDrops>;
 type Open = (target: ScheduleTarget) => void;
 
 function Chip({ item, open, time }: { item: ScheduledTask; open: Open; time?: boolean }) {
+  const unsaved = useUnsaved();
   return (
     <button
+      {...unsaved(item.id)}
       type="button"
       className={s.chip}
       data-done={item.done || undefined}
@@ -230,12 +231,14 @@ function inColumns(items: ScheduledTask[]) {
 }
 
 function Block({ block, open }: { block: ReturnType<typeof inColumns>[number]; open: Open }) {
-  const move = useReschedule();
+  const saver = useScheduleSaver();
+  const unsaved = useUnsaved();
   const [resizing, setResizing] = useState<{ y: number; end: number; now: number } | null>(null);
   const { item, start, col, cols } = block;
   const end = resizing?.now ?? block.end;
   return (
     <div
+      {...unsaved(item.id)}
       className={s.block}
       data-done={item.done || undefined}
       data-testid="calendar-block"
@@ -293,14 +296,8 @@ function Block({ block, open }: { block: ReturnType<typeof inColumns>[number]; o
             setResizing(null);
             return;
           }
-          move.mutate(
-            { id: item.id, patch: { end: resizing.now } },
-            {
-              onSettled: () => {
-                setResizing(null);
-              },
-            },
-          );
+          saver.edit(item.id, { end: resizing.now });
+          setResizing(null);
         }}
         onPointerCancel={() => {
           setResizing(null);
@@ -419,7 +416,7 @@ export function DayCalendar({ date }: { date: string }) {
   const [target, setTarget] = useState<ScheduleTarget | null>(null);
   return (
     <DayCard title="Calendar">
-      <ErrorNote error={calendar.error ?? drops.error} />
+      <ErrorNote error={calendar.error} />
       <div className={s.dayView}>
         <Week dates={[date]} today={today} data={data} drops={drops} open={setTarget} />
       </div>
@@ -546,7 +543,7 @@ export function CalendarPage() {
           <Pills label="Calendar view" small options={views} value={view} onChange={setView} />
         </div>
       </div>
-      <ErrorNote error={calendar.error ?? drops.error} />
+      <ErrorNote error={calendar.error} />
       <div className={s.layout}>
         {view === 'week' ? (
           <Week dates={dates} today={today} data={data} drops={drops} open={setTarget} />

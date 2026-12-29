@@ -167,12 +167,16 @@ object Collect {
     /** Ends a device's running timer now; what comes next starts a new one. */
     fun stopTimer(device: String) = write { service.stop(body(JSONObject().put("device", device))) }
 
-    /** Leaves [labels] out of the distraction over a stretch. An empty list counts them all. */
-    fun allow(device: String?, start: String, end: String?, labels: List<String>) = write {
+    /**
+     * Leaves [labels] out of the distraction over a stretch. An empty list counts them all.
+     * [counted] do count, whatever was chosen for part of the stretch before.
+     */
+    fun allow(device: String?, start: String, end: String?, labels: List<String>, counted: List<String> = emptyList()) = write {
         service.allow(
             body(
                 JSONObject().put("device", device ?: JSONObject.NULL).put("start", start)
-                    .put("end", end ?: JSONObject.NULL).put("labels", JSONArray(labels)),
+                    .put("end", end ?: JSONObject.NULL).put("labels", JSONArray(labels))
+                    .put("counted", JSONArray(counted)),
             ),
         )
     }

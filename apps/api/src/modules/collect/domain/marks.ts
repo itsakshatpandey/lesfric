@@ -87,7 +87,9 @@ export function applyMarks(
   let out = [...pieces];
   // Choices about what counts come first, while each piece still has its own app's name.
   for (const r of marks.filter((m) => m.mark.kind === 'allow')) {
-    out = within(out, r, (p) =>
+    // On whichever device it was open: the choice is about the app, and its device only says
+    // when an open-ended one is over.
+    out = within(out, { ...r, mark: { ...r.mark, deviceId: null } }, (p) =>
       r.mark.labels.includes(p.source ?? p.label) ? { ...p, allowed: true } : p,
     );
   }

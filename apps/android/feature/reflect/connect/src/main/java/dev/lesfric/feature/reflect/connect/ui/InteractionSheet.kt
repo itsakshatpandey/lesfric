@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import java.time.Duration
+import dev.lesfric.feature.reflect.connect.data.LinkedEntry
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -177,6 +179,14 @@ private fun InteractionForm(repo: ConnectRepository, zone: ZoneId, opened: Opene
                 action.error = "The end has to be after the start"
                 return
             }
+            if (allDay) startDate > today else endAt!!.isAfter(Instant.now().plusSeconds(60)) -> {
+                action.error = "That hasn’t happened yet"
+                return
+            }
+            !allDay && Duration.between(startAt, endAt) > Duration.ofHours(24) -> {
+                action.error = "An interaction can’t be longer than 24 hours"
+                return
+            }
         }
         val body = buildJsonObject {
             put("personIds", JsonArray(personIds.map(::JsonPrimitive)))
@@ -196,12 +206,18 @@ private fun InteractionForm(repo: ConnectRepository, zone: ZoneId, opened: Opene
                 linked != null && !keepLink -> put("timeEntryId", JsonNull)
             }
         }
-        action.run(then = onDismiss) {
-            val saved = repo.saveInteraction(current?.id ?: createdId, body)
-            if (current == null) {
-                createdId = saved.id
-                draft?.upload("interaction", saved.id)
+        if (current != null || (createdId == null && draft?.isEmpty != false)) {
+            val entry = when {
+                container != null && linkTo == container.id -> LinkedEntry(container.id, container.title ?: container.task?.name.orEmpty())
+                else -> linked?.takeIf { keepLink }
             }
+            repo.saveInteractionSoon(current, body, entry, "Interaction with ${nameList(names)}", zone)
+            onDismiss()
+        } else action.run(then = onDismiss) {
+            // The pictures need an interaction to go to.
+            val saved = repo.saveInteraction(createdId, body)
+            createdId = saved.id
+            draft?.upload("interaction", saved.id)
         }
     }
 
@@ -245,7 +261,10 @@ private fun InteractionForm(repo: ConnectRepository, zone: ZoneId, opened: Opene
                 if (confirmDelete) "Tap again to delete for good" else "Delete interaction",
                 {
                     if (!confirmDelete) confirmDelete = true
-                    else action.run(then = onDismiss) { repo.deleteInteraction(current.id) }
+                    else {
+                        repo.deleteInteractionSoon(current.id)
+                        onDismiss()
+                    }
                 },
                 Modifier.fillMaxWidth(),
                 variant = if (confirmDelete) Variant.Danger else Variant.Ghost,

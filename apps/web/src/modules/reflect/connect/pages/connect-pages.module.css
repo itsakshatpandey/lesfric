@@ -333,6 +333,11 @@
   font-size: 13.5px;
   line-height: 1.6;
 }
+.document {
+  max-height: 460px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .editorActions {
   display: flex;
   justify-content: flex-end;

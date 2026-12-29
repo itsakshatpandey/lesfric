@@ -8,18 +8,25 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { refresh } from '../../../../shared/lib/cache';
+import { zonedParts } from '../../../../shared/lib/dates';
+import { useInstant, useSaver, useWithNew } from '../../../../shared/lib/saving';
 import type {
   CreateEventRequest,
   CreateFeelingRequest,
   CreateFeelingTypeRequest,
   CreateProgressRequest,
   CreateThoughtRequest,
+  CaptureEvent,
   EntryFilter,
+  Feeling,
   PatchEventRequest,
   PatchFeelingRequest,
   PatchFeelingTypeRequest,
   PatchProgressRequest,
   PatchThoughtRequest,
+  Progress,
+  Thought,
 } from '../api/capture-api';
 import { useCaptureDeps } from './capture-context';
 
@@ -31,23 +38,80 @@ export function useFeelingTypes() {
   });
 }
 
+/** Whether a new feeling or thought belongs in a list. */
+function fits(record: Feeling | Thought, filter: EntryFilter, timezone: string): boolean {
+  const { date } = zonedParts(new Date(record.at), timezone);
+  const { personId, eventId, linked, actionable, from, to } = filter;
+  return (
+    (!from || date >= from) &&
+    (!to || date <= to) &&
+    (!personId || record.personIds.includes(personId)) &&
+    (!eventId || record.eventIds.includes(eventId)) &&
+    (!linked || record.eventIds.length + record.interactionIds.length > 0) &&
+    (!actionable || ('actionable' in record && record.actionable))
+  );
+}
+
+/** What a feeling and a thought have in common until the server has made them. */
+const draft = (input: CreateFeelingRequest | CreateThoughtRequest, id: string, at: string) => ({
+  id,
+  at: input.at ?? at,
+  personIds: input.personIds ?? [],
+  eventIds: input.eventIds ?? [],
+  interactionIds: input.interactionIds ?? [],
+  moment: input.moment ?? ('day' as const),
+  createdAt: at,
+  updatedAt: at,
+});
+
 export function useFeelings(filter: EntryFilter) {
-  const { api } = useCaptureDeps();
-  return useQuery({
+  const { api, timezone } = useCaptureDeps();
+  const query = useQuery({
     queryKey: ['capture', 'feelings', filter],
     queryFn: () => api.listFeelings(filter),
     placeholderData: keepPreviousData,
   });
+  return useWithNew<CreateFeelingRequest, Feeling>(
+    query,
+    'feeling',
+    (input, id, at) => {
+      const { feelingTypeId, note = null } = input;
+      const made = {
+        ...draft(input, id, at),
+        ...{ feelingTypeId, note, outcome: null, untimed: false },
+      };
+      return fits(made, filter, timezone) ? made : null;
+    },
+    (f) => f.at,
+  );
 }
 
 export function useThoughts(filter: EntryFilter) {
-  const { api } = useCaptureDeps();
-  return useQuery({
+  const { api, timezone } = useCaptureDeps();
+  const query = useQuery({
     queryKey: ['capture', 'thoughts', filter],
     queryFn: () => api.listThoughts(filter),
     placeholderData: keepPreviousData,
   });
+  return useWithNew<CreateThoughtRequest, Thought>(
+    query,
+    'thought',
+    (input, id, at) => {
+      const { text, actionable = false } = input;
+      const made = { ...draft(input, id, at), text, actionable, doneAt: null, taskId: null };
+      return fits(made, filter, timezone) ? made : null;
+    },
+    (t) => t.at,
+  );
 }
+
+const draftEvent = (input: CreateEventRequest, id: string, at: string): CaptureEvent => ({
+  id,
+  description: input.description,
+  at: input.at ?? at,
+  createdAt: at,
+  updatedAt: at,
+});
 
 /** How many a long list brings at a time. */
 const PAGE = 50;
@@ -88,19 +152,30 @@ function usePaged<T, TCursor>(
 
 export function useEventPages() {
   const { api } = useCaptureDeps();
-  return usePaged(
+  const pages = usePaged(
     ['capture', 'events', 'pages'],
     (after: { before: string; beforeId: string } | undefined) =>
       api.listEvents({ limit: PAGE, ...after }),
     (event) => ({ before: event.at, beforeId: event.id }),
   );
+  const { data } = useWithNew<CreateEventRequest, CaptureEvent>(
+    { ...pages, isPending: false, isFetching: false },
+    'event',
+    draftEvent,
+    (e) => e.at,
+  );
+  return { ...pages, data };
 }
 
 export function useEventsOn(date: string) {
-  const { api } = useCaptureDeps();
-  return useQuery({
+  const { api, timezone } = useCaptureDeps();
+  const query = useQuery({
     queryKey: ['capture', 'events', 'on', date],
     queryFn: () => api.listEvents({ from: date, to: date }),
+  });
+  return useWithNew<CreateEventRequest, CaptureEvent>(query, 'event', (input, id, at) => {
+    const event = draftEvent(input, id, at);
+    return zonedParts(new Date(event.at), timezone).date === date ? event : null;
   });
 }
 
@@ -182,12 +257,18 @@ export function useDayMark(date: string) {
 
 export function useSaveDayMark() {
   const { api } = useCaptureDeps();
-  // Nothing left to say about the day removes the mark.
-  return useWrite(
+  return useInstant(
+    'Naming the day',
+    // Nothing left to say about the day removes the mark.
     async (v: { date: string; title: string | null; rating: number | null }): Promise<void> => {
       if (v.title === null && v.rating === null) await api.deleteDayMark(v.date);
       else await api.writeDayMark(v.date, { title: v.title, rating: v.rating });
     },
+    ({ date, title, rating }) =>
+      (item) => {
+        if (item['date'] !== date || !('rating' in item) || !('title' in item)) return item;
+        return title === null && rating === null ? null : { ...item, title, rating };
+      },
   );
 }
 
@@ -197,17 +278,38 @@ export function useSavedJournal(categoryId: string, date: string) {
   return { saved: pages.data?.find((p) => p.categoryId === categoryId), loading: !pages.data };
 }
 
+const draftProgress = (input: CreateProgressRequest, id: string, at: string): Progress => ({
+  id,
+  date: input.date ?? at.slice(0, 10),
+  text: input.text,
+  goalIds: input.goalIds ?? [],
+  createdAt: at,
+  updatedAt: at,
+});
+
 export function useProgressNotes() {
   const { api } = useCaptureDeps();
-  return useQuery({ queryKey: ['capture', 'progress'], queryFn: () => api.listProgress() });
+  const query = useQuery({
+    queryKey: ['capture', 'progress'],
+    queryFn: () => api.listProgress(),
+  });
+  return useWithNew<CreateProgressRequest, Progress>(
+    query,
+    'progress',
+    draftProgress,
+    (n) => n.date,
+  );
 }
 
 export function useProgressOn(date: string) {
   const { api } = useCaptureDeps();
-  return useQuery({
+  const query = useQuery({
     queryKey: ['capture', 'progress', date],
     queryFn: () => api.listProgress({ from: date, to: date }),
   });
+  return useWithNew<CreateProgressRequest, Progress>(query, 'progress', (input, id, at) =>
+    input.date === date ? draftProgress(input, id, at) : null,
+  );
 }
 
 export function useCategoryOptions() {
@@ -223,6 +325,17 @@ export function useGoalOptions() {
 /** Feelings feed Connect's statistics, so a write here makes everything stale. */
 function useWrite<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
   const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      refresh(client);
+    },
+  });
+}
+
+/** For what the screen needs read again before going on: written pages, and new choices. */
+function useWriteAndRead<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
+  const client = useQueryClient();
   return useMutation({ mutationFn, onSuccess: () => client.invalidateQueries() });
 }
 
@@ -230,13 +343,9 @@ type Save<TCreate, TPatch> = { id: string; patch: TPatch } | { input: TCreate };
 
 export function useSaveFeelingType() {
   const { api } = useCaptureDeps();
-  return useWrite((v: Save<CreateFeelingTypeRequest, PatchFeelingTypeRequest>) =>
+  return useWriteAndRead((v: Save<CreateFeelingTypeRequest, PatchFeelingTypeRequest>) =>
     'id' in v ? api.updateFeelingType(v.id, v.patch) : api.createFeelingType(v.input),
   );
-}
-export function useDeleteFeelingType() {
-  const { api } = useCaptureDeps();
-  return useWrite((id: string) => api.deleteFeelingType(id));
 }
 
 export function useSaveFeeling() {
@@ -244,10 +353,6 @@ export function useSaveFeeling() {
   return useWrite((v: Save<CreateFeelingRequest, PatchFeelingRequest>) =>
     'id' in v ? api.updateFeeling(v.id, v.patch) : api.createFeeling(v.input),
   );
-}
-export function useDeleteFeeling() {
-  const { api } = useCaptureDeps();
-  return useWrite((id: string) => api.deleteFeeling(id));
 }
 
 export function useSaveThought() {
@@ -264,10 +369,6 @@ export function useThoughtToTask() {
     const taskId = await createTask(firstLine.slice(0, 200));
     await api.updateThought(thought.id, { actionable: true, taskId });
   });
-}
-export function useDeleteThought() {
-  const { api } = useCaptureDeps();
-  return useWrite((id: string) => api.deleteThought(id));
 }
 
 export function useSaveEvent() {
@@ -291,33 +392,87 @@ export function useDeleteEvent() {
 
 export function useWriteJournal() {
   const { api } = useCaptureDeps();
-  return useWrite((v: { categoryId: string; date: string; text: string }) =>
+  return useWriteAndRead((v: { categoryId: string; date: string; text: string }) =>
     api.writeJournal(v.categoryId, v.date, v.text),
   );
 }
 export function useDeleteJournal() {
   const { api } = useCaptureDeps();
-  return useWrite((v: { categoryId: string; date: string }) =>
+  return useWriteAndRead((v: { categoryId: string; date: string }) =>
     api.deleteJournal(v.categoryId, v.date),
   );
 }
 
 export function useWritePlan() {
   const { api } = useCaptureDeps();
-  return useWrite((v: { date: string; text: string }) => api.writePlan(v.date, v.text));
+  return useWriteAndRead((v: { date: string; text: string }) => api.writePlan(v.date, v.text));
 }
 export function useDeletePlan() {
   const { api } = useCaptureDeps();
-  return useWrite((date: string) => api.deletePlan(date));
+  return useWriteAndRead((date: string) => api.deletePlan(date));
 }
 
-export function useSaveProgress() {
+/*
+ * Savers don't keep the form waiting. The hooks above that start with `useSave` do, for when
+ * something comes after: a nudge, or pictures that need an id to go with.
+ */
+
+export function useFeelingSaver() {
   const { api } = useCaptureDeps();
-  return useWrite((v: Save<CreateProgressRequest, PatchProgressRequest>) =>
-    'id' in v ? api.updateProgress(v.id, v.patch) : api.createProgress(v.input),
-  );
+  return useSaver<CreateFeelingRequest, PatchFeelingRequest, Feeling>({
+    kind: 'feeling',
+    label: 'Feeling',
+    nameOf: (v) => v.note,
+    create: (input) => api.createFeeling(input),
+    update: (id, patch) => api.updateFeeling(id, patch),
+    remove: (id) => api.deleteFeeling(id),
+  });
 }
-export function useDeleteProgress() {
+
+export function useThoughtSaver() {
   const { api } = useCaptureDeps();
-  return useWrite((id: string) => api.deleteProgress(id));
+  return useSaver<CreateThoughtRequest, PatchThoughtRequest, Thought>({
+    kind: 'thought',
+    label: 'Thought',
+    nameOf: (v) => v.text,
+    create: (input) => api.createThought(input),
+    update: (id, patch) => api.updateThought(id, patch),
+    remove: (id) => api.deleteThought(id),
+    shows: ({ done, ...patch }) => ({
+      ...patch,
+      ...(done !== undefined && { doneAt: done ? new Date().toISOString() : null }),
+    }),
+  });
+}
+
+export function useEventSaver() {
+  const { api } = useCaptureDeps();
+  return useSaver<CreateEventRequest, PatchEventRequest, CaptureEvent>({
+    kind: 'event',
+    label: 'Event',
+    nameOf: (v) => v.description,
+    create: (input) => api.createEvent(input),
+    update: (id, patch) => api.updateEvent(id, patch),
+  });
+}
+
+export function useProgressSaver() {
+  const { api } = useCaptureDeps();
+  return useSaver<CreateProgressRequest, PatchProgressRequest, Progress>({
+    kind: 'progress',
+    label: 'Progress',
+    nameOf: (v) => v.text,
+    create: (input) => api.createProgress(input),
+    update: (id, patch) => api.updateProgress(id, patch),
+    remove: (id) => api.deleteProgress(id),
+  });
+}
+
+export function useDeleteFeelingType() {
+  const { api } = useCaptureDeps();
+  return useSaver<never, never, never>({
+    kind: 'feeling-type',
+    label: 'Feeling category',
+    remove: (id) => api.deleteFeelingType(id),
+  });
 }

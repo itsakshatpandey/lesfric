@@ -1,5 +1,6 @@
 package dev.lesfric.app
 
+import dev.lesfric.core.network.keepShowing
 import android.content.Context
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
@@ -36,7 +37,6 @@ import dev.lesfric.core.network.StatRow
 import dev.lesfric.core.network.Stats
 import dev.lesfric.core.network.StatsApi
 import dev.lesfric.core.network.api
-import dev.lesfric.core.network.displayMessage
 import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Pill
 import dev.lesfric.core.ui.LButton
@@ -46,13 +46,12 @@ import dev.lesfric.core.ui.StatSlots
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.card
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.math.abs
 
 private val ranges = mapOf(
-    "Since December" to "new", "Last 90 days" to "quarter", "Last year" to "year", "All time" to "all",
+    "After December 2026" to "new", "Last 90 days" to "quarter", "Last year" to "year", "All time" to "all",
 )
 
 /** A long list shows this many until it is opened. */
@@ -87,7 +86,7 @@ fun statSlots(stats: StatsApi, version: @Composable () -> Int) = StatSlots { tar
 
 @Composable
 private fun Panels(stats: StatsApi, target: String, version: Int, full: Boolean, onPerson: ((String) -> Unit)?) {
-    var range by rememberSaveable { mutableStateOf("Since December") }
+    var range by rememberSaveable { mutableStateOf("After December 2026") }
     var moment by rememberSaveable { mutableStateOf("Now") }
     var options by rememberSaveable { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -98,23 +97,18 @@ private fun Panels(stats: StatsApi, target: String, version: Int, full: Boolean,
     var shown by remember(target) { mutableStateOf<Stats?>(null) }
     var error by remember(target) { mutableStateOf<String?>(null) }
     LaunchedEffect(target, range, min, fade, moment, version, attempt) {
-        try {
+        keepShowing({
             val value = ranges.getValue(range)
             val days = fades.getValue(fade)
             val asOf = moments.getValue(moment).takeIf { it > 0 }?.let { LocalDate.now().minusMonths(it).toString() }
-            shown = api {
+            api {
                 if (target.startsWith("person/")) {
                     stats.person(target.removePrefix("person/"), value, min.toInt(), days, asOf)
                 } else {
                     stats.section(target, value, min.toInt(), days, asOf)
                 }
             }
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.displayMessage()
-        }
+        }, { shown = it }, { error = it })
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (target.startsWith("person/")) Text("Patterns", style = Type.heading, modifier = Modifier.padding(top = 8.dp))

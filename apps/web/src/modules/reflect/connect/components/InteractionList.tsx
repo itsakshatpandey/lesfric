@@ -2,6 +2,7 @@ import { Clock3 } from 'lucide-react';
 import { useCallback, useState, type CSSProperties } from 'react';
 import { LoadMore } from '../../../../shared/ui/LoadMore';
 import { shortDate, zonedParts } from '../../../../shared/lib/dates';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { Interaction } from '../api/connect-api';
 import { clock, duration, initiatedLabel, nameList } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
@@ -21,6 +22,7 @@ interface Props {
 /** Interactions grouped by the day they started on, newest first. */
 export function InteractionList({ items, namesOf, today, now, empty, onOpen }: Props) {
   const mediums = useMediums();
+  const unsaved = useUnsaved();
   const { timezone, Linked } = useConnectDeps();
   // A long history is drawn a screenful or so at a time.
   const [drawn, setDrawn] = useState(50);
@@ -49,7 +51,7 @@ export function InteractionList({ items, namesOf, today, now, empty, onOpen }: P
               const initiated = initiatedLabel(item.initiatedBy, namesOf);
               const title = item.kind === 'entry' ? item.timeEntry?.label : nameList(names);
               return (
-                <li key={`${item.kind}-${item.id}`}>
+                <li key={`${item.kind}-${item.id}`} {...unsaved(item.id)}>
                   <button
                     type="button"
                     className={s.row}

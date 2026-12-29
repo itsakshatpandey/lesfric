@@ -19,6 +19,8 @@ interface PhotoSlots {
 
 /** Pictures picked but not sent, because what they belong to has no id yet. */
 interface PhotoDraft {
+    val isEmpty: Boolean
+
     @Composable
     fun Card()
 

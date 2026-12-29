@@ -1,9 +1,10 @@
 import type { Tx } from '../../../shared/db/unit-of-work.js';
-import type { Asset, Job, Note, NoteHead, NoteVersion } from '../domain/types.js';
+import type { Asset, Card, Job, Note, NoteHead, NoteVersion } from '../domain/types.js';
 
 export type NewNote = Omit<Note, 'createdAt' | 'updatedAt'>;
 export type NewVersion = Omit<NoteVersion, 'createdAt'>;
 export type NewJob = Omit<Job, 'createdAt'>;
+export type NewCard = Omit<Card, 'createdAt'>;
 
 export interface NoteRepository {
   listHeads(userId: string, tx?: Tx): Promise<NoteHead[]>;
@@ -25,6 +26,7 @@ export interface NoteRepository {
   ): Promise<void>;
   setGoals(userId: string, id: string, goalIds: readonly string[], tx?: Tx): Promise<void>;
   delete(userId: string, ids: readonly string[], tx?: Tx): Promise<void>;
+  setRevise(userId: string, ids: readonly string[], revise: boolean | null, tx?: Tx): Promise<void>;
 
   /** Newest first. */
   listVersions(userId: string, noteId: string, tx?: Tx): Promise<NoteVersion[]>;
@@ -42,5 +44,13 @@ export interface JobRepository {
   listOpen(userId: string): Promise<Job[]>;
   insert(job: NewJob): Promise<Job>;
   update(userId: string, id: string, patch: Partial<NewJob>, tx?: Tx): Promise<void>;
+  delete(userId: string, id: string): Promise<void>;
+}
+
+export interface CardRepository {
+  list(userId: string): Promise<Card[]>;
+  findById(userId: string, id: string): Promise<Card | null>;
+  insert(cards: readonly NewCard[], tx?: Tx): Promise<void>;
+  update(userId: string, id: string, patch: Partial<NewCard>): Promise<void>;
   delete(userId: string, id: string): Promise<void>;
 }

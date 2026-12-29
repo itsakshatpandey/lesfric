@@ -1,10 +1,7 @@
 package dev.lesfric.feature.reflect.commit.ui
 
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.isNew
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -16,7 +13,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import dev.lesfric.core.ui.Pill
-import dev.lesfric.core.ui.Ring
 import dev.lesfric.core.ui.Shape
 import dev.lesfric.core.ui.bouncy
 import dev.lesfric.core.ui.card
@@ -47,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
-import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.StatusLabel
 import dev.lesfric.core.ui.Tabs
 import dev.lesfric.core.ui.Tokens
@@ -78,7 +73,8 @@ internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, tod
     val shown = if (filter == "all") all else all.filter { it.status == filter }
 
     var view by rememberSaveable { mutableStateOf("goals") }
-    val trees = load(repo, all.map { it.id }) { all.map { repo.tree(it.id) } }.data
+    val saved = all.map { it.id }.filterNot(::isNew)
+    val trees = load(repo, saved) { saved.map { repo.tree(it) } }.data
     val overall = trees?.let(::summariseAll)
     val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data
     val allMinutes = totals?.let { by -> overall?.taskIds?.sumOf { by[it] ?: 0 } } ?: 0
@@ -186,21 +182,18 @@ private fun GoalRow(
     val tree = load(repo, goal.id) { repo.tree(goal.id) }
     val sum = tree.data?.let(::summarise)
     val minutes = if (sum != null && totals != null) sum.taskIds.sumOf { totals[it] ?: 0 } else null
-    val scope = rememberCoroutineScope()
-    var pinError by remember { mutableStateOf<Throwable?>(null) }
     val source = remember { MutableInteractionSource() }
     val ratio by animateFloatAsState(
         if (minutes != null && allMinutes > 0) minutes.toFloat() / allMinutes else 0f,
         tween(900, easing = FastOutSlowInEasing), label = "bar",
     )
     Row(
-        Modifier.fillMaxWidth().bouncy(source).card().clip(Shape)
+        Modifier.fillMaxWidth().unsaved(goal.id).bouncy(source).card().clip(Shape)
             .clickable(source, indication = null, onClick = onOpen).padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 18.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(goal.name, style = Type.name)
-            WriteError(pinError)
             Box(Modifier.fillMaxWidth().height(8.dp).background(Tokens.raised, Pill)) {
                 if (ratio > 0f) Box(Modifier.fillMaxWidth(ratio).height(8.dp).background(Tokens.signal, Pill))
             }
@@ -219,16 +212,7 @@ private fun GoalRow(
             listOf(
                 Action("Edit") { show(GoalsSheet.Form(goal, null)) },
                 Action(if (goal.isFocused) "Unpin from focus" else "Pin to focus") {
-                    scope.launch {
-                        try {
-                            pinError = null
-                            repo.updateGoal(goal.id, buildJsonObject { put("isFocused", !goal.isFocused) })
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            pinError = e
-                        }
-                    }
+                    repo.pinSoon(goal.id, !goal.isFocused)
                 },
                 Action("Add sub-goal") { show(GoalsSheet.Form(null, goal)) },
                 Action("Delete", danger = true) { show(GoalsSheet.Delete(goal)) },

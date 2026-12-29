@@ -1,5 +1,8 @@
 package dev.lesfric.feature.reflect.day
 
+import dev.lesfric.core.network.isNew
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.keepShowing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,21 +86,17 @@ import java.util.Locale
 
 internal class Loaded<T>(val data: T?, val error: String?)
 
-/** Loads with [fetch], and again after every write. Old data stays on screen meanwhile. */
+/**
+ * Shows what [fetch] came to last time, then what it comes to now, and again after every write.
+ * [fresh] is for a form that must not start from an old copy: it waits for the server.
+ */
 @Composable
-internal fun <T> load(repo: DayRepository, key: Any?, fetch: suspend () -> T): Loaded<T> {
+internal fun <T> load(repo: DayRepository, key: Any?, fresh: Boolean = false, fetch: suspend () -> T): Loaded<T> {
     val revision by repo.revision.collectAsState()
     var data by remember(key) { mutableStateOf<T?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     LaunchedEffect(key, revision) {
-        try {
-            data = fetch()
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.displayMessage()
-        }
+        keepShowing(fetch, { data = it }, { error = it }, fresh)
     }
     return Loaded(data, error)
 }
@@ -124,9 +123,11 @@ internal fun DayScreen(
     onDate: (String) -> Unit,
     onWeek: (String) -> Unit,
     onInsights: () -> Unit,
+    onPlan: () -> Unit,
     profile: @Composable () -> Unit,
     calendar: @Composable (date: String, today: String, version: Any?) -> Unit,
     taskDetails: @Composable (taskId: String, today: String) -> Unit,
+    notice: @Composable () -> Unit,
 ) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
@@ -156,20 +157,7 @@ internal fun DayScreen(
     }
     val day = LocalDate.parse(date)
 
-    val thoughtScope = rememberCoroutineScope()
-    var tickError by remember { mutableStateOf<String?>(null) }
-    fun tickThought(id: String, done: Boolean) {
-        thoughtScope.launch {
-            try {
-                tickError = null
-                repo.setThoughtDone(id, done)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                tickError = e.displayMessage()
-            }
-        }
-    }
+    fun tickThought(id: String, done: Boolean) = repo.setThoughtDoneSoon(id, done)
     fun add(kind: String, moment: String = "day") {
         request = CaptureRequest(kind, date = date, moment = moment)
     }
@@ -182,6 +170,7 @@ internal fun DayScreen(
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (date == today) notice()
         Landscape(place, 210.dp, Modifier.fillMaxWidth()) {
             Row(
                 Modifier.align(Alignment.TopEnd).padding(12.dp),
@@ -207,7 +196,8 @@ internal fun DayScreen(
                 if (date != today) LButton("Today", { go(today) })
             }
         }
-        ErrorNote(loaded.error ?: tickError)
+        if (date == today) WeekBanner(repo, today, onPlan, onReview = onWeek)
+        ErrorNote(loaded.error)
         if (future) Text("This day hasn’t happened yet. You can plan it and pick its tasks.", style = Type.bodySmall, modifier = Modifier.padding(horizontal = 6.dp))
         if (data == null) {
             if (loaded.error == null) Text("Loading…", style = Type.bodySmall, modifier = Modifier.padding(16.dp))
@@ -220,10 +210,8 @@ internal fun DayScreen(
             if (plan == null) Empty("No plan written.")
             else Text(plan.text, style = Type.body, modifier = Modifier.fillMaxWidth().clickable { open("plan") })
         }
-        if (date == today) PaceCard(repo, today)
         DayTasks(repo, data, today, taskDetails)
         calendar(date, today, data.calendar)
-        if (date >= today) PlansCard(repo)
         if (!future) {
             Moment(data, zone, "start", ::add, ::open, ::tickThought)
             if (worry != null) DidItComeTrue(repo, timezone, worry)
@@ -244,7 +232,7 @@ internal fun DayScreen(
             DayCard("Events", "+  Event", { add("event") }) {
                 if (data.events.isEmpty()) Empty("Nothing noted.")
                 data.events.sortedBy { Instant.parse(it.at) }.forEach { e ->
-                    Line(e.description, "") { open("event", e.id) }
+                    Line(e.description, "", id = e.id) { open("event", e.id) }
                 }
             }
             LocalPhotoSlots.current?.Photos("day", date)
@@ -254,7 +242,7 @@ internal fun DayScreen(
             Moment(data, zone, "end", ::add, ::open, ::tickThought)
             DayCard("Progress", "+  Progress", { add("progress") }) {
                 if (data.progress.isEmpty()) Empty("Nothing noted.")
-                data.progress.forEach { p -> Line(p.text, "") { open("progress", p.id) } }
+                data.progress.forEach { p -> Line(p.text, "", id = p.id) { open("progress", p.id) } }
             }
             DayCard("Completed", null, {}) {
                 if (data.completed.isEmpty()) Empty("No tasks completed.")
@@ -318,9 +306,9 @@ private fun Page(title: String, body: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Line(title: String, text: String, dot: Color? = null, onClick: (() -> Unit)? = null) {
+private fun Line(title: String, text: String, dot: Color? = null, id: String = "", onClick: (() -> Unit)? = null) {
     Column(
-        Modifier.fillMaxWidth().background(Tokens.raised, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().unsaved(id).background(Tokens.raised, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -343,11 +331,11 @@ private fun Moment(data: DayRecords, zone: ZoneId, moment: String, add: (String,
         feelings.forEach { f ->
             val type = data.types[f.feelingTypeId]
             val text = listOfNotNull(f.note, f.outcome?.let { "How it turned out: $it" }).joinToString("\n")
-            Line("${type?.name ?: "Feeling"}  ·  ${clock(f.at, zone)}", text, type?.let { colorOf(it.color) }) { open("feeling", f.id) }
+            Line("${type?.name ?: "Feeling"}  ·  ${clock(f.at, zone)}", text, type?.let { colorOf(it.color) }, f.id) { open("feeling", f.id) }
         }
         thoughts.forEach { t ->
-            Line(t.text, clock(t.at, zone)) { open("thought", t.id) }
-            if (t.actionable) {
+            Line(t.text, clock(t.at, zone), id = t.id) { open("thought", t.id) }
+            if (t.actionable && !isNew(t.id)) {
                 val done = t.doneAt != null
                 LButton(if (done) "✓  Done" else "Mark done", { tick(t.id, !done) })
             }
@@ -363,6 +351,11 @@ private fun Moment(data: DayRecords, zone: ZoneId, moment: String, add: (String,
 private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, details: @Composable (taskId: String, today: String) -> Unit) {
     val date = data.date
     val scope = rememberCoroutineScope()
+    fun info(t: Task) = TaskInfo(t.id, t.name, t.kind, t.status, t.goalName)
+    /** The task with [id], wherever on this page it was offered from. */
+    fun infoOf(id: String) = data.open.firstOrNull { it.id == id }?.let(::info)
+        ?: data.calendar.recurring.firstOrNull { it.task.id == id }?.task
+        ?: data.leftover.firstOrNull { it.task.id == id }?.task
     var error by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -402,11 +395,11 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
         if (picked.isEmpty()) Empty("Nothing picked yet.")
         picked.forEach { item ->
             val enabled = item.task.status != "cancelled" && !(item.task.kind == "recurring" && date > today)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.unsaved(item.id), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     Modifier.size(34.dp).background(if (item.done) Tokens.signal else Tokens.raised, CircleShape)
                         .border(2.dp, if (item.done) Tokens.signal else Tokens.lineStrong, CircleShape)
-                        .clickable(enabled = enabled) { run { repo.tick(item, date) } }
+                        .clickable(enabled = enabled) { repo.tickSoon(item, date, today) }
                         .semantics { contentDescription = "${if (item.done) "Mark not done" else "Mark done"}: ${item.task.name}" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -416,9 +409,9 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
                     Text(item.task.name, style = Type.body.copy(textDecoration = if (item.done) TextDecoration.LineThrough else null))
                     if (item.start != null && item.end != null) Text("${clockOf(item.start)} – ${clockOf(item.end)}", style = Type.label)
                 }
-                IconTap(Icons.Rounded.Close, "Take ${item.task.name} off this day", { run { repo.unschedule(item.id) } }, filled = false)
+                IconTap(Icons.Rounded.Close, "Take ${item.task.name} off this day", { repo.unscheduleSoon(item) }, filled = false)
             }
-            details(item.task.id, today)
+            if (item.task.id.isNotEmpty()) details(item.task.id, today)
         }
         @Composable
         fun choice(id: String, title: String, why: String?) {
@@ -428,7 +421,7 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
                         Text(title, style = Type.body)
                         if (why != null) Text(why, style = Type.label)
                     }
-                    LButton("Pick", { run { repo.schedule(id, date) } }, Modifier.semantics { contentDescription = "Pick $title" })
+                    LButton("Pick", { infoOf(id)?.let { repo.scheduleSoon(it, date) } }, Modifier.semantics { contentDescription = "Pick $title" })
                 }
                 details(id, today)
             }
@@ -473,13 +466,13 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
             val chosen = category.ifEmpty { null }
             name = ""
             category = ""
-            run { repo.addTask(text, date, chosen) }
+            repo.addTaskSoon(text, date, chosen)
         }, { adding = false }, enabled = name.isNotBlank())
         if (choices.isNotEmpty()) Label("Or one you already have")
         choices.forEach { t ->
             Line(t.name, t.goalName) {
                 adding = false
-                run { repo.schedule(t.id, date) }
+                repo.scheduleSoon(info(t), date)
             }
         }
     }
@@ -535,23 +528,12 @@ private fun DidItComeTrue(repo: DayRepository, timezone: String, feeling: Worry)
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
     var text by remember(feeling.id) { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
     DayCard("Did it come true?", null, {}) {
         Text("${feeling.name}  ·  ${Dates.short(localDate(feeling.at, zone), today)}", style = Type.label)
         Text(feeling.note, style = Type.body)
         LTextField("How did it turn out?", text, { text = it }, singleLine = false, minLines = 2)
-        ErrorNote(error)
         LButton("Save", {
-            scope.launch {
-                try {
-                    repo.setOutcome(feeling.id, text.trim())
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    error = e.displayMessage()
-                }
-            }
+            repo.setOutcomeSoon(feeling, text.trim())
         }, variant = Variant.Primary, enabled = text.isNotBlank())
     }
 }

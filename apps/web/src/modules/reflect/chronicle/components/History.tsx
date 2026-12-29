@@ -1,4 +1,5 @@
 import { Layers, Pencil, Play, Trash2 } from 'lucide-react';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { CSSProperties } from 'react';
 import { shortDate, zonedParts } from '../../../../shared/lib/dates';
 import { Menu, type MenuItem } from '../../../../shared/ui/Menu';
@@ -25,6 +26,7 @@ interface Props extends EntryActions {
 /** Entries grouped by the day they started on, newest first, with each day's total. */
 export function History({ entries, categories, today, now, ...actions }: Props) {
   const { timezone } = useChronicleDeps();
+  const unsaved = useUnsaved();
   if (entries.length === 0) {
     return <p className={s.empty}>Nothing logged in the last 30 days.</p>;
   }
@@ -89,6 +91,7 @@ export function History({ entries, categories, today, now, ...actions }: Props) 
               return (
                 <li
                   key={entry.id}
+                  {...unsaved(entry.id)}
                   className={s.row}
                   data-testid="entry-row"
                   style={

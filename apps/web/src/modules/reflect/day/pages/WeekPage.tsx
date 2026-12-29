@@ -1,13 +1,19 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Link, Navigate, useParams } from 'react-router';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { addDays, shortDate } from '../../../../shared/lib/dates';
+import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import * as chronicle from '../../chronicle';
 import { hoursText } from '../domain/format';
 import { signed } from '../domain/insights';
-import { WeeklyReview } from '../components/WeeklyReview';
+import { FeelingGraph } from '../components/plan/FeelingGraph';
+import { ReviewStage } from '../components/plan/ReviewStage';
+import { WrittenResults } from '../components/plan/WrittenPlans';
+import { dayLabel, Distractions, Thoughts } from '../components/WeekMore';
+import { PeopleResults, WeekResults } from '../components/WeekResults';
 import { useInsightsDeps } from '../hooks/insights-context';
 import { useLocalDate, useToday } from '../hooks/queries';
+import { useChange, useWeekReview } from '../hooks/review';
 import { useWeekRecords } from '../hooks/week';
 import s from './week.module.css';
 
@@ -15,6 +21,20 @@ const list = (names: string[]) =>
   names.length <= 1
     ? (names[0] ?? '')
     : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+
+/** The names of what was felt about each person. */
+function feelingsAbout(
+  feelings: readonly { feelingTypeId: string; personIds: string[] }[],
+  names: ReadonlyMap<string, string>,
+) {
+  const out = new Map<string, string[]>();
+  for (const f of feelings) {
+    const name = names.get(f.feelingTypeId);
+    if (!name) continue;
+    for (const id of f.personIds) out.set(id, [...(out.get(id) ?? []), name]);
+  }
+  return out;
+}
 
 /** A week, written up from what was recorded in it. */
 export function WeekPage() {
@@ -32,6 +52,9 @@ function Letter({ date, today }: { date: string; today: string }) {
   const monday = addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
   const sunday = addDays(monday, 6);
   const week = useWeekRecords(monday, sunday);
+  const review = useWeekReview(monday);
+  const navigate = useNavigate();
+  const finish = useChange<undefined>((api) => api.finishReview(monday));
   const inWeek = (d: string) => d >= monday && d <= sunday;
 
   const data = week.data;
@@ -108,33 +131,98 @@ function Letter({ date, today }: { date: string; today: string }) {
     );
   }
 
-  return (
-    <div className={s.page}>
-      <Link to="/reflect" className={s.back}>
-        <ChevronLeft size={16} />
-        Today
-      </Link>
-      <header className={s.head}>
-        <div>
-          <p>
-            {shortDate(monday, today)} – {shortDate(sunday, today)}
-          </p>
-          <h1>Your week</h1>
-        </div>
-        <div className={s.nav}>
-          <Link to={`/reflect/week/${addDays(monday, -7)}`} aria-label="Previous week">
-            <ChevronLeft size={19} />
+  const inThisWeek = data
+    ? {
+        feelings: data.records.feelings.filter((f) => inWeek(localDate(f.at))),
+        thoughts: data.records.thoughts.filter((t) => inWeek(localDate(t.at))),
+      }
+    : null;
+  const heading = (
+    <>
+      <div>
+        <p>
+          {shortDate(monday, today)} – {shortDate(sunday, today)}
+        </p>
+        <h1>Your week</h1>
+      </div>
+      <nav aria-label="Weeks">
+        <Link to={`/reflect/week/${addDays(monday, -7)}`} aria-label="Previous week">
+          <ChevronLeft size={18} />
+        </Link>
+        {sunday < today && (
+          <Link to={`/reflect/week/${addDays(monday, 7)}`} aria-label="Next week">
+            <ChevronRight size={18} />
           </Link>
-          {sunday < today && (
-            <Link to={`/reflect/week/${addDays(monday, 7)}`} aria-label="Next week">
-              <ChevronRight size={19} />
-            </Link>
-          )}
+        )}
+      </nav>
+    </>
+  );
+
+  return (
+    <div className={`${s.page ?? ''} ${s.wide ?? ''}`}>
+      <ErrorNote error={review.error} />
+      {review.data && (
+        // A new week starts its own replay.
+        <ReviewStage
+          key={monday}
+          review={review.data}
+          thisWeek={addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7))}
+          days={review.data.day}
+        >
+          {heading}
+        </ReviewStage>
+      )}
+      <div className={s.grid}>
+        <div>
+          {review.data && <WeekResults review={review.data} today={today} localDate={localDate} />}
+          {review.data && <WrittenResults review={review.data} />}
+          <chronicle.FocusPanel from={monday} to={sunday} />
         </div>
-      </header>
-      {body}
-      <WeeklyReview week={monday} />
-      <chronicle.FocusPanel from={monday} to={sunday} />
+        <div>
+          {body}
+          {review.data && (
+            <PeopleResults
+              review={review.data}
+              feelings={feelingsAbout(
+                inThisWeek?.feelings ?? [],
+                new Map(data?.records.feelingTypes.map((t) => [t.id, t.name])),
+              )}
+            />
+          )}
+          <Distractions from={monday} to={sunday} />
+        </div>
+        {data && inThisWeek && (
+          <section>
+            <FeelingGraph
+              feelings={inThisWeek.feelings}
+              types={data.records.feelingTypes}
+              people={data.names.people}
+              dayOf={(iso) =>
+                Math.round((Date.parse(localDate(iso)) - Date.parse(monday)) / 86_400_000)
+              }
+            />
+            <Thoughts thoughts={inThisWeek.thoughts} day={dayLabel(localDate, today)} />
+            {/* A week can be closed once it is over. */}
+            {sunday < today && (
+              <Button
+                variant="primary"
+                disabled={finish.isPending}
+                onClick={() => {
+                  finish.mutate(undefined, {
+                    onSuccess: () => {
+                      void navigate('/reflect/plan');
+                    },
+                  });
+                }}
+              >
+                <Check size={16} />
+                Finish review and plan this week
+              </Button>
+            )}
+            <ErrorNote error={finish.error} />
+          </section>
+        )}
+      </div>
     </div>
   );
 }

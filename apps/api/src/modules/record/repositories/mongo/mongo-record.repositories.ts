@@ -1,10 +1,12 @@
 import { sessionOf } from '../../../../shared/db/mongo-unit-of-work.js';
 import { toDomain } from '../../../../shared/db/schema-helpers.js';
 import type { Tx } from '../../../../shared/db/unit-of-work.js';
-import type { Asset, Job, Note, NoteHead, NoteVersion } from '../../domain/types.js';
+import type { Asset, Card, Job, Note, NoteHead, NoteVersion } from '../../domain/types.js';
 import type { RecordModels } from '../../models/record.models.js';
 import type {
+  CardRepository,
   JobRepository,
+  NewCard,
   NewJob,
   NewNote,
   NewVersion,
@@ -22,6 +24,7 @@ const withFolder = <T extends object>(note: T) => ({
   ...note,
   isFolder: (note as { isFolder?: boolean }).isFolder === true,
   goalIds: (note as { goalIds?: string[] }).goalIds ?? [],
+  revise: (note as { revise?: boolean | null }).revise ?? null,
 });
 function doc<T extends { id: string }>({ id, ...rest }: T) {
   return { _id: id, ...rest };
@@ -86,6 +89,14 @@ export class MongoNoteRepository implements NoteRepository {
     );
   }
 
+  async setRevise(userId: string, ids: readonly string[], revise: boolean | null, tx?: Tx) {
+    await this.models.notes.updateMany(
+      { userId, _id: { $in: [...ids] } },
+      { $set: { revise } },
+      inTx(tx),
+    );
+  }
+
   async delete(userId: string, ids: readonly string[], tx?: Tx) {
     await this.models.notes.deleteMany({ userId, _id: { $in: [...ids] } }, inTx(tx));
   }
@@ -125,6 +136,7 @@ export class MongoNoteRepository implements NoteRepository {
     const assets = await this.models.assets.find(filter, { _id: 1 }).session(session(tx)).lean();
     await this.models.assets.deleteMany(filter, inTx(tx));
     await this.models.versions.deleteMany(filter, inTx(tx));
+    await this.models.cards.deleteMany(filter, inTx(tx));
     return assets.map((a) => a._id);
   }
 }
@@ -156,5 +168,30 @@ export class MongoJobRepository implements JobRepository {
 
   async delete(userId: string, id: string) {
     await this.models.jobs.deleteOne({ _id: id, userId });
+  }
+}
+
+export class MongoCardRepository implements CardRepository {
+  constructor(private readonly models: RecordModels) {}
+
+  async list(userId: string) {
+    return many<Card>(await this.models.cards.find({ userId }).sort({ due: 1, _id: 1 }).lean());
+  }
+
+  async findById(userId: string, id: string) {
+    return one<Card>(await this.models.cards.findOne({ _id: id, userId }).lean());
+  }
+
+  async insert(cards: readonly NewCard[], tx?: Tx) {
+    if (cards.length === 0) return;
+    await this.models.cards.insertMany(cards.map(doc), inTx(tx));
+  }
+
+  async update(userId: string, id: string, patch: Partial<NewCard>) {
+    await this.models.cards.updateOne({ _id: id, userId }, { $set: patch });
+  }
+
+  async delete(userId: string, id: string) {
+    await this.models.cards.deleteOne({ _id: id, userId });
   }
 }

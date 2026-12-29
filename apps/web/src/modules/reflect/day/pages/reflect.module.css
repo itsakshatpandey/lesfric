@@ -251,13 +251,21 @@
   }
 }
 @media (max-width: 900px) {
+  /* One column, with the week under the day's name: the rest of the side goes to the end. */
   .page {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'hero'
-      'main'
-      'side';
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     padding: 14px 14px 80px;
+  }
+  .side {
+    display: contents;
+  }
+  .side > * {
+    order: 1;
+  }
+  .side > .week {
+    order: 0;
   }
   .hero {
     min-height: 230px;

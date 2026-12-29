@@ -12,7 +12,7 @@ import { clock, duration, nameList, parseClock } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
 import {
   useCreateInteraction,
-  useDeleteInteraction,
+  useInteractionSaver,
   usePeople,
   useTrackedEntries,
   useUpdateInteraction,
@@ -70,7 +70,7 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
   const people = usePeople();
   const create = useCreateInteraction();
   const update = useUpdateInteraction();
-  const remove = useDeleteInteraction();
+  const saver = useInteractionSaver();
   const current = mode.kind === 'edit' ? mode.interaction : null;
 
   const [openedAt] = useState(() => Math.floor(Date.now() / 60_000) * 60_000);
@@ -216,9 +216,13 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
       reason: details.reason,
       ...link,
     };
-    const done = { onSuccess: onClose };
-    if (current) update.mutate({ id: current.id, patch: fields }, done);
-    else void createWithPictures(fields);
+    if (current) saver.edit(current.id, fields);
+    else if (pictures.length === 0 && !createdId) saver.add(fields);
+    else {
+      void createWithPictures(fields);
+      return;
+    }
+    onClose();
   }
 
   async function createWithPictures(fields: Parameters<typeof create.mutateAsync>[0]) {
@@ -247,10 +251,13 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
   function onDelete() {
     if (!current) return;
     if (!confirmingDelete) setConfirmingDelete(true);
-    else remove.mutate(current.id, { onSuccess: onClose });
+    else {
+      saver.remove(current.id);
+      onClose();
+    }
   }
 
-  const pending = create.isPending || update.isPending || remove.isPending || attach.isPending;
+  const pending = create.isPending || update.isPending || attach.isPending;
 
   return (
     <Dialog title={current ? 'Edit interaction' : 'New interaction'} onClose={onClose}>
@@ -387,7 +394,7 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
         ) : (
           <PendingPhotos files={pictures} onChange={setPictures} />
         )}
-        <ErrorNote error={create.error ?? update.error ?? remove.error ?? attach.error} />
+        <ErrorNote error={create.error ?? update.error ?? attach.error} />
         {current && (
           <Button
             variant={confirmingDelete ? 'danger' : 'ghost'}

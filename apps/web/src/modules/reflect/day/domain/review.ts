@@ -1,70 +1,8 @@
 import { shares } from '../../../../shared/lib/shares';
-import type { GoalPace, Plan } from '@lesfric/contracts';
+import type { Plan, WeekChoice, WeekReview, WeekTarget } from '@lesfric/contracts';
 import { hoursText } from './format';
 
-const hours = (h: number) => hoursText(Math.round(h * 60));
-
-/** "2h of 6h · usually 4h by now" */
-export function paceLine(goal: GoalPace): string {
-  const done = hoursText(goal.minutes);
-  const first = goal.aim?.hours ? `${done} of ${hours(goal.aim.hours)}` : `${done} this week`;
-  return goal.usualByNowMinutes === null
-    ? first
-    : `${first} · usually ${hoursText(goal.usualByNowMinutes)} by now`;
-}
-
-/** How full the goal's bar is: against the aim, or a typical week. Null with neither. */
-export function paceShare(goal: GoalPace): number | null {
-  const target = goal.aim?.hours ? goal.aim.hours * 60 : goal.usualMinutes;
-  return target ? Math.min(1, goal.minutes / target) : null;
-}
-
-/** Goals worth a line: in play, and with an aim, time this week or a habit of getting some. */
-export function inPlay(goals: readonly GoalPace[]): GoalPace[] {
-  return goals.filter(
-    (g) => g.status === 'active' && (g.aim !== null || g.minutes > 0 || (g.usualMinutes ?? 0) > 0),
-  );
-}
-
-export interface Suggestion {
-  goal: GoalPace;
-  why: string;
-  /** The smaller aim on offer, in hours. */
-  lowerTo: number | null;
-}
-
-/** Goals that keep falling short: of their aim for two weeks or more. */
-export function suggestions(goals: readonly GoalPace[]): Suggestion[] {
-  return goals.flatMap((goal) => {
-    if (goal.status !== 'active' || goal.shortWeeks < 2 || !goal.aim?.hours) return [];
-    const usual = goal.usualMinutes === null ? null : goal.usualMinutes / 60;
-    const lower = Math.max(0.5, Math.round((usual ?? goal.aim.hours / 2) * 2) / 2);
-    return [
-      {
-        goal,
-        why: `${goal.name} has been short ${String(goal.shortWeeks)} weeks running`,
-        lowerTo: lower < goal.aim.hours ? lower : null,
-      },
-    ];
-  });
-}
-
-/** Aimed hours across the goals. Only goals with no aimed goal above them, so none count twice. */
-export function aimedMinutes(goals: readonly GoalPace[]): number {
-  const byId = new Map(goals.map((g) => [g.goalId, g]));
-  const covered = (g: GoalPace) => {
-    for (let up = g.parentGoalId; up; up = byId.get(up)?.parentGoalId ?? null) {
-      if (byId.get(up)?.aim?.hours) return true;
-    }
-    return false;
-  };
-  return goals.reduce(
-    (sum, g) => sum + (g.status === 'active' && !covered(g) ? (g.aim?.hours ?? 0) * 60 : 0),
-    0,
-  );
-}
-
-const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const two = (n: number) => String(n).padStart(2, '0');
 export const clockOfMinute = (m: number) => `${two(Math.floor(m / 60))}:${two(m % 60)}`;
 
@@ -164,50 +102,59 @@ export function estimateRatio(
   return { ratio, samples: ratios.length };
 }
 
-export interface PaceNode {
-  goal: GoalPace;
-  children: PaceNode[];
-}
-
-/**
- * The goals worth a line, under the goals they belong to. A goal in the middle of a chain is
- * left out when the goal above it, itself and its one goal below all got the same time: it says
- * nothing the two ends don't. One with an aim of its own stays.
- */
-export function paceTree(goals: readonly GoalPace[]): PaceNode[] {
-  const byId = new Map(goals.map((g) => [g.goalId, g]));
-  const shown = new Set<string>();
-  for (const goal of inPlay(goals)) {
-    for (let g: GoalPace | undefined = goal; g && !shown.has(g.goalId);) {
-      shown.add(g.goalId);
-      g = g.parentGoalId ? byId.get(g.parentGoalId) : undefined;
-    }
-  }
-  const below = new Map<string | null, GoalPace[]>();
-  for (const g of goals) {
-    if (!shown.has(g.goalId)) continue;
-    const parent = g.parentGoalId && shown.has(g.parentGoalId) ? g.parentGoalId : null;
-    below.set(parent, [...(below.get(parent) ?? []), g]);
-  }
-  const same = (a: GoalPace, b: GoalPace) => Math.round(a.minutes) === Math.round(b.minutes);
-  const childrenOf = (id: string) =>
-    [...(below.get(id) ?? [])].sort((a, b) => b.minutes - a.minutes);
-  const node = (goal: GoalPace): PaceNode => ({
-    goal,
-    children: childrenOf(goal.goalId).map((child) => {
-      let next = child;
-      for (;;) {
-        const [only, ...others] = childrenOf(next.goalId);
-        if (!only || others.length > 0 || next.aim) break;
-        if (!same(goal, next) || !same(next, only)) break;
-        next = only;
-      }
-      return node(next);
-    }),
+/** What happened to a target, one line for each change after it was set. */
+export function changeLines(target: WeekTarget, dayOf: (iso: string) => string): string[] {
+  return target.changes.flatMap((c) => {
+    const when = `${dayOf(c.at)}, ${hoursText(c.doneMinutes)} done`;
+    if (c.kind === 'removed') return [`Dropped on ${when}`];
+    if (c.kind !== 'changed') return [];
+    const up = (c.toMinutes ?? 0) > (c.fromMinutes ?? 0);
+    return [
+      `${up ? 'Raised' : 'Cut'} ${hoursText(c.fromMinutes ?? 0)} → ${hoursText(c.toMinutes ?? 0)} on ${when}`,
+    ];
   });
-  return [...(below.get(null) ?? [])].sort((a, b) => b.minutes - a.minutes).map(node);
 }
 
-/** A goal's part of all the time tracked in the week, in percent. */
-export const weekShare = (minutes: number, totalMinutes: number): number =>
-  totalMinutes > 0 ? Math.round((minutes / totalMinutes) * 100) : 0;
+/** The part of a total that was reached, in percent. */
+export const percent = (done: number, target: number): number =>
+  target > 0 ? Math.round((done / target) * 100) : 0;
+
+/** The week as it stood at the end of one of its days, 1 to 7. */
+export function asOf(review: WeekReview, day: number): WeekReview {
+  if (day >= 7) return review;
+  const upTo = (byDay: readonly number[]) => byDay.slice(0, day).reduce((a, b) => a + b, 0);
+  const then = (c: WeekChoice): WeekChoice => ({ ...c, focusedMinutes: upTo(c.byDay) });
+  const goals = review.goals.map(then);
+  const categories = review.categories.map(then);
+  const focused = new Map([...goals, ...categories].map((c) => [c.id, c.focusedMinutes]));
+  return {
+    ...review,
+    goals,
+    categories,
+    targets: review.targets.map((t) => ({ ...t, focusedMinutes: focused.get(t.id) ?? 0 })),
+    people: review.people.map((p) => ({ ...p, seen: p.days.some((d) => d <= day) })),
+    total: {
+      ...review.total,
+      countedMinutes: Math.min(
+        review.total.countedMinutes,
+        upTo(review.days.map((d) => d.planned)),
+      ),
+      unplannedMinutes: upTo(review.days.map((d) => d.unplanned)),
+    },
+  };
+}
+
+/** What one day of the week was: the goals it went to, and who was seen. */
+export function dayStory(review: WeekReview, day: number) {
+  const on = (g: WeekChoice) => g.byDay[day - 1] ?? 0;
+  const busy = review.goals.filter((g) => on(g) > 0);
+  // Only the goals the time was really on, not the ones above them.
+  const parents = new Set(busy.map((g) => g.parentId));
+  return {
+    goals: busy
+      .filter((g) => !parents.has(g.id))
+      .sort((a, b) => on(b) - on(a))
+      .map((g) => ({ name: g.name, minutes: on(g) })),
+    people: review.people.filter((p) => p.days.includes(day)).map((p) => p.name),
+  };
+}

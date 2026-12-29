@@ -17,7 +17,7 @@ data class Period(val unit: String = "week", val offset: Int = 0) {
     val steps: Boolean get() = unit == "week" || unit == "month" || unit == "year"
 
     /** The period as the statistics endpoints name it. */
-    val api: String get() = if (steps) unit else "all"
+    val api: String get() = if (steps) unit else if (unit == RECENT) "new" else "all"
 
     private fun whole(today: String, at: Int): Span? {
         val day = LocalDate.parse(today)
@@ -44,6 +44,7 @@ data class Period(val unit: String = "week", val offset: Int = 0) {
     }
 
     fun label(today: String): String {
+        if (unit == RECENT) return "${Dates.short(RECENT_FROM, today)} – ${Dates.short(today, today)}"
         val span = whole(today, offset) ?: return if (unit == "custom") "Custom dates" else "Everything"
         if (unit == "month") return LocalDate.parse(span.from).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
         if (unit == "year") return span.from.take(4)
@@ -55,6 +56,10 @@ data class Period(val unit: String = "week", val offset: Int = 0) {
         }
     }
 }
+
+/** Leaves out what was brought over from other apps. */
+const val RECENT = "after December 2026"
+const val RECENT_FROM = "2026-12-01"
 
 /** Far enough back to mean "everything" where an endpoint wants a start date. */
 const val FIRST_DATE = "2000-01-01"

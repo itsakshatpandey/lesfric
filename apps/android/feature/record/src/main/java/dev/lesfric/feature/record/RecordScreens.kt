@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 /** Study notes: the tree, one note, and turning a chat into notes. */
 @Composable
 fun RecordScreens(repo: RecordRepository) {
-    // "", "note/<id>", "new/<target id or nothing>" or "job/<id>".
+    // "", "note/<id>", "new/<target id or nothing>", "job/<id>", "revise" or "read/<id>".
     var route by rememberSaveable { mutableStateOf("") }
     val kind = route.substringBefore('/')
     val id = route.substringAfter('/', "")
@@ -19,7 +19,7 @@ fun RecordScreens(repo: RecordRepository) {
     val wanted by repo.openRequest.collectAsState()
     androidx.compose.runtime.LaunchedEffect(wanted) {
         wanted?.let {
-            route = "note/$it"
+            route = if (it == REVISE) REVISE else "note/$it"
             repo.requestOpen(null)
         }
     }
@@ -27,9 +27,11 @@ fun RecordScreens(repo: RecordRepository) {
     // The note screen handles Back itself, so that it saves on the way out.
     BackHandler(enabled = route != "" && kind != "note", onBack = list)
     when (kind) {
-        "note" -> NoteScreen(repo, id, onBack = list, onOpen = { route = "note/$it" }, onBuild = { route = "new/$it" })
+        "note" -> NoteScreen(repo, id, onBack = list, onOpen = { route = "note/$it" }, onBuild = { route = "new/$it" }, go = { route = it })
         "new" -> NewFromChatScreen(repo, id.ifEmpty { null }, onBack = list, onMade = { route = "job/$it" })
         "job" -> JobScreen(repo, id, onBack = list, onApplied = { route = if (it == null) "" else "note/$it" })
+        REVISE -> ReviseScreen(repo, onBack = list, onOpen = { route = "note/$it" })
+        "read" -> ReadScreen(repo, id, onBack = list, onOpen = { route = "note/$it" })
         else -> LibraryScreen(repo, open = { route = it })
     }
 }

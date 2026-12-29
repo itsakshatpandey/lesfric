@@ -1,4 +1,5 @@
 import type {
+  ConnectStatsQuery,
   ConnectStatsResponse,
   CreateInteractionRequest,
   CreatePersonRequest,
@@ -15,7 +16,7 @@ export type Person = PersonResponse;
 /** A standalone interaction, or a time entry with people on it. */
 export type Interaction = InteractionResponse;
 export type Stats = ConnectStatsResponse;
-export type StatsRange = 'week' | 'month' | 'year' | 'all';
+export type StatsRange = ConnectStatsQuery['range'];
 /** What Connect needs to know about a time entry, to offer linking to it. */
 export type TrackedEntry = Pick<EntryResponse, 'id' | 'title' | 'task' | 'start' | 'end'>;
 export type {

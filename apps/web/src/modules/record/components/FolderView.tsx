@@ -10,6 +10,7 @@ import { useNotes, useRefreshRecord } from '../hooks/queries';
 import { useRecordApi } from '../hooks/record-context';
 import s from '../record.module.css';
 import { DeleteNoteDialog } from './NoteDialogs';
+import { RevisionControls } from './RevisionControls';
 
 /** A folder: a name and what is inside it. It has no text of its own. */
 export function FolderView({ folder }: { folder: Note }) {
@@ -53,6 +54,7 @@ export function FolderView({ folder }: { folder: Note }) {
         >
           <FolderPlus size={16} /> Folder here
         </Button>
+        <RevisionControls noteId={folder.id} canAsk={false} />
         <Button
           icon
           aria-label="Delete folder"

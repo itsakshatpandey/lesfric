@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.ui.Markdown
 import dev.lesfric.core.ui.StatPanels
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.lesfric.core.ui.Choice
@@ -8,6 +10,8 @@ import kotlinx.serialization.json.JsonArray
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,7 +107,7 @@ internal fun PeopleList(repo: ConnectRepository, today: String, onOpen: (String)
                 (needle.isEmpty() || listOf(person.name, person.group, person.from, person.metAt).any { it?.contains(needle, true) == true })
         }.sortedWith(order).forEach { person ->
             Row(
-                Modifier.fillMaxWidth().card().clickable { onOpen(person.id) }
+                Modifier.fillMaxWidth().unsaved(person.id).card().clickable { onOpen(person.id) }
                     .semantics { contentDescription = "Open ${person.name}" }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,34 +143,46 @@ internal fun PersonSheet(repo: ConnectRepository, person: Person?, onDismiss: ()
         DateField("Birthday (optional)", dob) { dob = it }
         ErrorNote(action.error)
         SheetActions(if (person == null) "Add person" else "Save", {
-            var saved: Person? = null
-            action.run(then = {
+            val body = buildJsonObject {
+                put("name", name.trim())
+                put("group", JsonPrimitive(group.trim().ifEmpty { null }))
+                put("from", JsonPrimitive(from.trim().ifEmpty { null }))
+                put("metAt", JsonPrimitive(metAt.trim().ifEmpty { null }))
+                put("dob", JsonPrimitive(dob))
+            }
+            if (person != null) {
+                repo.editPersonSoon(person, body)
                 onDismiss()
-                saved?.let(onSaved)
-            }) {
-                saved = repo.savePerson(person?.id, buildJsonObject {
-                    put("name", name.trim())
-                    put("group", JsonPrimitive(group.trim().ifEmpty { null }))
-                    put("from", JsonPrimitive(from.trim().ifEmpty { null }))
-                    put("metAt", JsonPrimitive(metAt.trim().ifEmpty { null }))
-                    put("dob", JsonPrimitive(dob))
-                })
+            } else {
+                // Their page opens next, which needs them to be there.
+                var saved: Person? = null
+                action.run(then = {
+                    onDismiss()
+                    saved?.let(onSaved)
+                }) { saved = repo.savePerson(null, body) }
             }
         }, onDismiss, enabled = !action.busy && name.isNotBlank())
     }
 }
 
-/** A markdown document, written in place with the block editor. */
+/**
+ * A markdown document, written in place with the block editor. It can only be read until it is
+ * [ready]: writing on in an old copy would lose what was written since.
+ */
 @Composable
-internal fun DocumentCard(title: String, key: String, value: String, startFrom: String?, onSave: suspend (String) -> Unit) {
+internal fun DocumentCard(title: String, key: String, value: String, startFrom: String?, ready: Boolean, boxed: Boolean = false, onSave: suspend (String) -> Unit) {
     val action = rememberAction()
     Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = Type.heading)
-        if (value.isBlank() && !startFrom.isNullOrBlank()) {
+        if (ready && value.isBlank() && !startFrom.isNullOrBlank()) {
             LButton("Start from template", { action.run { onSave(startFrom) } }, enabled = !action.busy)
         }
         ErrorNote(action.error)
-        LocalDocumentSlots.current?.Editor(key, value, onSave)
+        // Where there is more on the page, a long text scrolls in a box of its own.
+        Box(if (boxed) Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()) else Modifier) {
+            if (ready) LocalDocumentSlots.current?.Editor(key, value, onSave)
+            else Markdown(value)
+        }
     }
 }
 
@@ -184,10 +200,8 @@ private fun BeforeYouMeet(repo: ConnectRepository, person: Person, today: String
     val talked = load(repo, "talked-${person.id}") { repo.interactionsWith(person.id) }.data.orEmpty()
         .filter { !it.topic.isNullOrBlank() || !it.summary.isNullOrBlank() }.take(3)
     var text by remember(person.id) { mutableStateOf("") }
-    val action = rememberAction()
-    fun save(items: List<String>, then: () -> Unit = {}) = action.run(then = then) {
-        repo.savePerson(person.id, buildJsonObject { put("askNext", JsonArray(items.map(::JsonPrimitive))) })
-    }
+    fun save(items: List<String>) =
+        repo.editPersonSoon(person, buildJsonObject { put("askNext", JsonArray(items.map(::JsonPrimitive))) })
     Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Last time", style = Type.heading)
         if (talked.isEmpty()) Text("Add a topic or summary to an interaction and it shows up here.", style = Type.bodySmall)
@@ -204,12 +218,14 @@ private fun BeforeYouMeet(repo: ConnectRepository, person: Person, today: String
         person.askNext.forEachIndexed { index, item ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item, style = Type.body, modifier = Modifier.weight(1f))
-                LButton("Done", { save(person.askNext.filterIndexed { i, _ -> i != index }) }, variant = Variant.Ghost, enabled = !action.busy)
+                LButton("Done", { save(person.askNext.filterIndexed { i, _ -> i != index }) }, variant = Variant.Ghost)
             }
         }
         LTextField("Something to bring up", text, { text = it.take(300) }, placeholder = "How did the move go?")
-        ErrorNote(action.error)
-        LButton("+  Add", { save(person.askNext + text.trim()) { text = "" } }, enabled = text.isNotBlank() && !action.busy)
+        LButton("+  Add", {
+            save(person.askNext + text.trim())
+            text = ""
+        }, enabled = text.isNotBlank())
     }
 }
 
@@ -282,7 +298,7 @@ internal fun PersonScreen(
             Tile("Last seen", person.lastSeen?.let { daysAgo(it, today) } ?: "Not yet", Modifier.weight(1f))
             Tile("Usually feels", usualFeeling(id), Modifier.weight(1f))
         }
-        DocumentCard("Notes", "person-$id", person.document, template.data) { text ->
+        DocumentCard("Notes", "person-$id", person.document, template.data, loaded.checked, boxed = true) { text ->
             repo.savePerson(id, buildJsonObject { put("document", text) })
         }
         LocalPhotoSlots.current?.Photos("person", id)

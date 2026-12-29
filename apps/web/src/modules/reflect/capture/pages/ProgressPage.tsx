@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { shortDate, todayIn } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { Progress } from '../api/capture-api';
 import { ProgressDialog } from '../components/ProgressDialog';
 import { useCaptureDeps } from '../hooks/capture-context';
@@ -12,6 +13,7 @@ import s from './capture-page.module.css';
 export function ProgressPage() {
   const { timezone } = useCaptureDeps();
   const notes = useProgressNotes();
+  const unsaved = useUnsaved();
   const goals = useGoalOptions();
   const [goalId, setGoalId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Progress | 'new' | null>(null);
@@ -75,7 +77,7 @@ export function ProgressPage() {
           <h3>{date === today ? 'Today' : shortDate(date, today)}</h3>
           <ul className={s.notes}>
             {rows.map((note) => (
-              <li key={note.id}>
+              <li key={note.id} {...unsaved(note.id)}>
                 <button
                   type="button"
                   onClick={() => {

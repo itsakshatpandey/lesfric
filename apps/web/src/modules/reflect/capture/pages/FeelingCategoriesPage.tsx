@@ -4,7 +4,7 @@ import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { FeelingType } from '../api/capture-api';
 import { FeelingTypeDialog } from '../components/FeelingTypeDialog';
-import { starterFeelings, toneLabel } from '../domain/feelings';
+import { starterFeelings, toneLabel, toneNumber } from '../domain/feelings';
 import { useDeleteFeelingType, useFeelingTypes, useSaveFeelingType } from '../hooks/queries';
 import s from './capture-page.module.css';
 import f from '../components/feelings.module.css';
@@ -13,26 +13,27 @@ import f from '../components/feelings.module.css';
 export function FeelingCategoriesPage() {
   const types = useFeelingTypes();
   const add = useSaveFeelingType();
-  const remove = useDeleteFeelingType();
+  const saver = useDeleteFeelingType();
   const [editing, setEditing] = useState<FeelingType | 'new' | null>(null);
 
   return (
     <>
       <h1 className={`${s.title ?? ''} rise`}>Feeling categories</h1>
-      <ErrorNote error={types.error ?? add.error ?? remove.error} />
+      <ErrorNote error={types.error ?? add.error} />
       {types.data && types.data.length > 0 && (
         <ul className={`${s.feelingList ?? ''} rise`}>
           {types.data.map((type) => (
             <li key={type.id} style={{ '--color': type.color } as CSSProperties}>
               <i />
               <b>{type.name}</b>
-              <small>{toneLabel(type.tone)}</small>
+              <small>
+                {toneLabel(type.tone)} · {toneNumber(type.tone)}
+              </small>
               <Button
                 icon
                 variant="ghost"
                 aria-label={`Edit ${type.name}`}
                 onClick={() => {
-                  remove.reset();
                   setEditing(type);
                 }}
               >
@@ -42,9 +43,8 @@ export function FeelingCategoriesPage() {
                 icon
                 variant="ghost"
                 aria-label={`Delete ${type.name}`}
-                disabled={remove.isPending}
                 onClick={() => {
-                  remove.mutate(type.id);
+                  saver.remove(type.id);
                 }}
               >
                 <Trash2 size={16} />

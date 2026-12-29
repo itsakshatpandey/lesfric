@@ -9,10 +9,9 @@ import * as chronicle from '../../chronicle';
 import * as commit from '../../commit';
 import * as connect from '../../connect';
 import { DidItComeTrue, OnThisDay } from '../components/LookBack';
-import { PaceCard } from '../components/Pace';
 import { PlannedActual } from '../components/PlannedActual';
-import { PlansCard } from '../components/Plans';
 import { Scene, skyAt, type Sky } from '../components/Scene';
+import { WeekBanner } from '../components/WeekBanner';
 import s from './reflect.module.css';
 
 const format = (options: Intl.DateTimeFormatOptions) =>
@@ -144,7 +143,14 @@ export function ReflectToday({ timezone }: { timezone: string }) {
   return <Navigate to={`/reflect/${todayIn(timezone)}`} replace />;
 }
 
-export function ReflectPage({ timezone }: { timezone: string }) {
+export function ReflectPage({
+  timezone,
+  notice,
+}: {
+  timezone: string;
+  /** Something waiting elsewhere in the app, shown on today. */
+  notice?: ReactNode;
+}) {
   const { date } = useParams();
   const today = todayIn(timezone);
   if (!isDate(date)) return <Navigate to="/reflect" replace />;
@@ -184,17 +190,22 @@ export function ReflectPage({ timezone }: { timezone: string }) {
         </div>
       </header>
       <aside className={s.side}>
+        {date === today && (
+          <div className={s.week}>
+            <WeekBanner today={today} />
+          </div>
+        )}
         <MonthPicker key={date.slice(0, 7)} date={date} today={today} />
-        {date === today && <PaceCard date={date} />}
-        {date >= today && <PlansCard />}
         {!future && <chronicle.DayTime date={date} />}
         {!future && <chronicle.FocusPanel from={date} to={date} />}
         <nav className={s.more} aria-label="Look back">
+          <Link to="/reflect/plan">This week</Link>
           <Link to={`/reflect/week/${date}`}>Your week</Link>
           <Link to="/reflect/insights">Insights</Link>
         </nav>
       </aside>
       <div className={s.main}>
+        {date === today && notice}
         {future && (
           <p className={s.ahead}>
             <Sparkles size={16} />

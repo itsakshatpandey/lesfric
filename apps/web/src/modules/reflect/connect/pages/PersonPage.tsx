@@ -149,6 +149,7 @@ function Profile({ person }: { person: Person }) {
           <DocumentEditor
             key={person.id}
             title="Notes"
+            boxed
             value={person.document}
             onSave={(document) => update.mutateAsync({ id: person.id, patch: { document } })}
             tools={(replace, text) =>

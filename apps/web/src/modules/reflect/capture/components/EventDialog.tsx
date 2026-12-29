@@ -12,7 +12,7 @@ import { TextArea } from '../../../../shared/ui/Field';
 import { DateField } from '../../../../shared/ui/DateField';
 import type { CaptureEvent } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
-import { useDeleteEvent, useSaveEvent } from '../hooks/queries';
+import { useDeleteEvent, useEventSaver, useSaveEvent } from '../hooks/queries';
 import s from './feelings.module.css';
 
 interface Props {
@@ -64,6 +64,7 @@ export function EventDialog(props: Props) {
 
 function EventForm({ event, onClose, onDeleted, preset }: Props) {
   const { timezone } = useCaptureDeps();
+  const saver = useEventSaver();
   const save = useSaveEvent();
   const remove = useDeleteEvent();
   const today = todayIn(timezone);
@@ -100,8 +101,13 @@ function EventForm({ event, onClose, onDeleted, preset }: Props) {
           ).toISOString(),
         };
     const fields = { description: description.trim(), ...at };
-    if (event) save.mutate({ id: event.id, patch: fields }, { onSuccess: onClose });
-    else void createWithPictures(fields);
+    if (event) {
+      saver.edit(event.id, fields);
+      onClose();
+    } else if (pictures.length === 0 && !createdId) {
+      saver.add(fields);
+      onClose();
+    } else void createWithPictures(fields);
   }
 
   async function createWithPictures(fields: { description: string; at?: string }) {

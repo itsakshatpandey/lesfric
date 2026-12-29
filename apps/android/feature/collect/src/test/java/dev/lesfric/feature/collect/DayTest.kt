@@ -15,6 +15,22 @@ class DayTest {
     }
 
     @Test
+    fun focusCountsTwoDevicesAtOnceOnce() {
+        val min = 60_000L
+        val entry = Affected(
+            "e", "Work", 0, 60 * min, null, 70,
+            listOf(
+                Distraction("Instagram", 600, 0, at = listOf(20 * min to 30 * min)),
+                Distraction("YouTube", 300, 0, at = listOf(40 * min to 45 * min)),
+                Distraction("Reddit", 360, 0, at = listOf(42 * min to 48 * min)),
+            ),
+        )
+        assertEquals(70, entry.focusWith(setOf("Instagram", "YouTube", "Reddit")))
+        assertEquals(73, entry.focusWith(setOf("Instagram", "Reddit")))
+        assertEquals(100, entry.focusWith(emptySet()))
+    }
+
+    @Test
     fun lengthsRead() {
         assertEquals("9m", length(540))
         assertEquals("1h 05m", length(3900))

@@ -12,6 +12,8 @@ export interface Note {
   parentNoteId: string | null;
   isFolder: boolean;
   goalIds: string[];
+  /** Null follows the note above; a top note with null is revised. */
+  revise: boolean | null;
   title: string;
   blocks: Block[];
   order: number;
@@ -40,9 +42,48 @@ export interface Asset {
   size: number;
 }
 
+export type CardType = 'recall' | 'why' | 'scenario' | 'compare' | 'cloze' | 'mcq' | 'order';
+
+/** A question as the chat wrote it. */
+export interface CardDraft {
+  type: CardType;
+  question: string;
+  answer: string;
+  /** For `mcq` the choices, the right one first. For `order` the steps in their order. */
+  options: string[];
+  /** The heading it is about. */
+  section: string | null;
+}
+
+export interface Card extends CardDraft {
+  id: string;
+  userId: string;
+  noteId: string;
+  blockId: string | null;
+  due: Date;
+  /** The scheduler's own record. Null until first answered. */
+  memory: CardMemory | null;
+  introducedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface CardMemory {
+  due: Date;
+  stability: number;
+  difficulty: number;
+  elapsed_days?: number | undefined;
+  scheduled_days: number;
+  learning_steps: number;
+  reps: number;
+  lapses: number;
+  /** New, learning, review or relearning, as the scheduler numbers them. */
+  state: number;
+  last_review?: Date | undefined;
+}
+
 export interface Change {
   id: string;
-  type: 'new' | 'add' | 'correct';
+  type: 'new' | 'add' | 'correct' | 'cards';
   title: string;
   noteId: string | null;
   parentNoteId: string | null;
@@ -51,6 +92,7 @@ export interface Change {
   sectionTitle: string | null;
   oldText: string | null;
   blocks: Block[];
+  cards: CardDraft[];
 }
 
 export interface Job {

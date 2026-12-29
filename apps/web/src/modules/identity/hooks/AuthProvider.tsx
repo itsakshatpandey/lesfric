@@ -3,7 +3,10 @@ import type { AuthApi } from '../api/auth-api';
 import { AuthContext, type AuthContextValue, type AuthState } from './auth-context';
 
 export function AuthProvider({ api, children }: { api: AuthApi; children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  const [state, setState] = useState<AuthState>(() => {
+    const user = api.remembered();
+    return user ? { status: 'signedIn', user } : { status: 'loading' };
+  });
 
   useEffect(() => {
     let cancelled = false;

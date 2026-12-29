@@ -3,7 +3,7 @@ import { Landscape, type Place } from '../shared/ui/Landscape';
 import s from './section-banner.module.css';
 
 const sections: { match: RegExp; place: Place; title: string; about: string }[] = [
-  // The goal tree needs the whole screen, and Reflect's day page draws its own sky.
+  // The goal tree and the week need the whole screen, and Reflect's day page draws its own sky.
   {
     match: /^\/(goals(\/[^/]+)?|commit\/.*)\/?$/,
     place: 'mountains',
@@ -20,7 +20,7 @@ const sections: { match: RegExp; place: Place; title: string; about: string }[] 
   { match: /^\/capture(\/|$)/, place: 'lake', title: 'Capture', about: 'What it was like' },
   { match: /^\/stats(\/|$)/, place: 'stars', title: 'Stats', about: 'What it all adds up to' },
   {
-    match: /^\/reflect\/(insights|week)(\/|$)/,
+    match: /^\/reflect\/insights(\/|$)/,
     place: 'stars',
     title: 'Looking back',
     about: 'What your days add up to',

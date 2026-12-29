@@ -6,7 +6,7 @@ import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextField } from '../../../../shared/ui/Field';
 import type { Category, CategoryColor } from '../api/chronicle-api';
 import { categoryColors } from '../domain/colors';
-import { useCreateCategory, useUpdateCategory } from '../hooks/queries';
+import { useCreateCategory, useCategorySaver } from '../hooks/queries';
 import s from './categories.module.css';
 
 const colors = Object.keys(categoryColors) as CategoryColor[];
@@ -23,7 +23,7 @@ interface Props {
 /** Name and colour of a category, for creating one or editing it. */
 export function CategoryDialog({ category, onClose, onSaved, initialName }: Props) {
   const create = useCreateCategory();
-  const update = useUpdateCategory();
+  const saver = useCategorySaver();
   const [name, setName] = useState(category?.name ?? initialName ?? '');
   const [color, setColor] = useState<CategoryColor>(category?.color ?? 'blue');
   const [autoJournal, setAutoJournal] = useState(category?.autoJournal ?? false);
@@ -42,8 +42,10 @@ export function CategoryDialog({ category, onClose, onSaved, initialName }: Prop
         onClose();
       },
     };
-    if (category) update.mutate({ id: category.id, patch: fields }, done);
-    else create.mutate(fields, done);
+    if (category) {
+      saver.edit(category.id, fields);
+      onClose();
+    } else create.mutate(fields, done);
   }
 
   return (
@@ -105,10 +107,10 @@ export function CategoryDialog({ category, onClose, onSaved, initialName }: Prop
             <small>Rest and fun. Its time is left out of focus figures.</small>
           </span>
         </label>
-        <ErrorNote error={create.error ?? update.error} />
+        <ErrorNote error={create.error} />
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={create.isPending || update.isPending}>
+          <Button type="submit" variant="primary" disabled={create.isPending}>
             {category ? 'Save' : 'Add category'}
           </Button>
         </DialogActions>

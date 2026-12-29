@@ -188,3 +188,31 @@ a {
     animation-delay: 0ms !important;
   }
 }
+
+/* On screen, but not on the server yet: see shared/lib/saving.ts. */
+:where([data-unsaved]) {
+  position: relative;
+}
+[data-unsaved] {
+  opacity: 0.62;
+}
+[data-unsaved]::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  background: var(--ink);
+  /* A cloud with an arrow going up. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 13v8M8 17l4-4 4 4M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  pointer-events: none;
+  animation: unsaved 1.2s ease-in-out infinite;
+}
+@keyframes unsaved {
+  50% {
+    opacity: 0.35;
+  }
+}

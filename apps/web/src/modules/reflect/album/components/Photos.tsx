@@ -124,7 +124,7 @@ function Viewer({
   );
 }
 
-function PendingThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
+function PendingThumb({ file, onRemove }: { file: File; onRemove?: () => void }) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     const next = URL.createObjectURL(file);
@@ -134,7 +134,13 @@ function PendingThumb({ file, onRemove }: { file: File; onRemove: () => void }) 
     };
   }, [file]);
   return (
-    <button type="button" className={s.thumb} onClick={onRemove} aria-label="Remove picture">
+    <button
+      type="button"
+      className={s.thumb}
+      onClick={onRemove}
+      aria-label={onRemove ? 'Remove picture' : 'Picture being sent'}
+      {...(!onRemove && { inert: true, 'data-unsaved': true })}
+    >
       {url && <img src={url} alt="" />}
     </button>
   );
@@ -256,6 +262,9 @@ export function Photos({ kind, targetId, plain }: Props) {
   const today = new Date().toLocaleDateString('en-CA');
   const [date, setDate] = useState(today);
 
+  // Shown from this device until the server has them.
+  const sending = add.isPending ? add.variables.files : [];
+
   const take = (files: FileList) => {
     const images = imagesIn(files);
     if (images.length > 0) add.mutate({ files: images, date: dated ? date || today : undefined });
@@ -266,9 +275,9 @@ export function Photos({ kind, targetId, plain }: Props) {
     <Frame plain={plain} busy={add.isPending} take={take}>
       {dated && <DateField label="Date of the pictures you add" value={date} onChange={setDate} />}
       <ErrorNote error={photos.error ?? add.error ?? remove.error} />
-      {photos.data?.length ? (
+      {photos.data?.length || sending.length ? (
         <div className={s.grid}>
-          {photos.data.map((photo, i) => (
+          {photos.data?.map((photo, i) => (
             <Thumb
               key={photo.id}
               photo={photo}
@@ -276,6 +285,9 @@ export function Photos({ kind, targetId, plain }: Props) {
                 setOpen(i);
               }}
             />
+          ))}
+          {sending.map((file, i) => (
+            <PendingThumb key={`${String(i)}-${file.name}`} file={file} />
           ))}
         </div>
       ) : (

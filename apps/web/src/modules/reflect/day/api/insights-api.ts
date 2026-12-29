@@ -1,9 +1,8 @@
 import type {
-  AimRequest,
-  Decision,
-  DecisionRequest,
   Plan,
   PlanRequest,
+  TargetRequest,
+  ThoughtResponse,
   WeekReview,
   CalendarResponse,
   CategoryResponse,
@@ -34,6 +33,7 @@ export interface Records {
   events: EventResponse[];
   plans: PlanResponse[];
   progress: ProgressResponse[];
+  thoughts: ThoughtResponse[];
 }
 
 /** Reads across Reflect's modules. Insights have no data of their own. */
@@ -46,18 +46,22 @@ export interface InsightsApi {
   worries(): Promise<WorriesResponse>;
   setOutcome(feelingId: string, outcome: string): Promise<void>;
 
-  /** Pace, aims and decisions for the week the date falls in. */
+  /** Targets, time and people for the week the date falls in. */
   week(date: string): Promise<WeekReview>;
-  setAim(goalId: string, week: string, aim: AimRequest): Promise<void>;
+  setTarget(id: string, week: string, target: TargetRequest): Promise<void>;
+  removeTarget(id: string, week: string): Promise<void>;
+  /** Saves a category's plan in words. An empty text takes it away. */
+  writePlan(categoryId: string, week: string, text: string): Promise<void>;
+  dismissOffer(id: string, week: string): Promise<void>;
+  finishReview(week: string): Promise<void>;
+  /** Time lost to each distraction, most first. */
+  distractions(from: string, to: string): Promise<{ label: string; minutes: number }[]>;
   plans(): Promise<Plan[]>;
   savePlan(plan: PlanRequest, id?: string): Promise<void>;
   deletePlan(id: string): Promise<void>;
-  decide(decision: DecisionRequest): Promise<void>;
-  judge(id: Decision['id'], verdict: 'keep' | 'undo'): Promise<void>;
   /** What a plan can be about. */
   entries(from: string, to: string): Promise<EntryResponse[]>;
   choices(): Promise<{ categories: CategoryResponse[]; tasks: TaskResponse[] }>;
-  pauseGoal(goalId: string): Promise<void>;
   putOnDay(taskId: string, date: string): Promise<void>;
   dropTask(taskId: string): Promise<void>;
 }

@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.core.network.keepShowing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -13,27 +14,22 @@ import androidx.compose.ui.graphics.Color
 import dev.lesfric.core.network.ApiError
 import dev.lesfric.core.network.displayMessage
 import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 internal class Loaded<T>(val data: T?, val error: String?, val retry: () -> Unit)
 
-/** Loads with [fetch], and again after every write. Old data stays on screen meanwhile. */
+/**
+ * Shows what [fetch] came to last time, then what it comes to now, and again after every write.
+ * [fresh] is for a form that must not start from an old copy: it waits for the server.
+ */
 @Composable
-internal fun <T> load(repo: ChronicleRepository, key: Any?, fetch: suspend () -> T): Loaded<T> {
+internal fun <T> load(repo: ChronicleRepository, key: Any?, fresh: Boolean = false, fetch: suspend () -> T): Loaded<T> {
     val revision by repo.revision.collectAsState()
     var data by remember(key) { mutableStateOf<T?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(key, revision, attempt) {
-        try {
-            data = fetch()
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.displayMessage()
-        }
+        keepShowing(fetch, { data = it }, { error = it }, fresh)
     }
     return Loaded(data, error) { attempt++ }
 }

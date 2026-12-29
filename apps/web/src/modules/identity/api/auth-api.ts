@@ -12,6 +12,8 @@ export type User = UserResponse;
 
 export interface AuthApi {
   readonly tokens: AccessTokens;
+  /** Who was signed in last on this device, known without asking the server. */
+  remembered(): User | null;
   /** Restores the signed-in user from a stored refresh token, or returns null. */
   restore(): Promise<User | null>;
   login(input: LoginRequest): Promise<User>;

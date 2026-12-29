@@ -10,9 +10,11 @@ import { DiskFileStore } from '../../shared/files/file-store.js';
 import { createRecordRouter } from './controllers/record.controller.js';
 import { createRecordModels } from './models/record.models.js';
 import {
+  MongoCardRepository,
   MongoJobRepository,
   MongoNoteRepository,
 } from './repositories/mongo/mongo-record.repositories.js';
+import { CardsService } from './services/cards.service.js';
 import { JobsService } from './services/jobs.service.js';
 import { NotesService } from './services/notes.service.js';
 
@@ -37,8 +39,14 @@ export async function createRecordModule({
 }> {
   const models = createRecordModels(conn);
   // Also creates the collections, which has to happen before the first transaction uses them.
-  const { notes: noteModel, versions, assets, jobs: jobModel } = models;
-  await Promise.all([noteModel.init(), versions.init(), assets.init(), jobModel.init()]);
+  const { notes: noteModel, versions, assets, jobs: jobModel, cards: cardModel } = models;
+  await Promise.all([
+    noteModel.init(),
+    versions.init(),
+    assets.init(),
+    jobModel.init(),
+    cardModel.init(),
+  ]);
   const noteRepository = new MongoNoteRepository(models);
   const jobRepository = new MongoJobRepository(models);
 
@@ -51,9 +59,10 @@ export async function createRecordModule({
     ids,
     clock,
   );
-  const jobs = new JobsService(jobRepository, noteRepository, notes, uow, ids);
+  const cards = new CardsService(new MongoCardRepository(models), noteRepository, ids, clock);
+  const jobs = new JobsService(jobRepository, noteRepository, notes, uow, ids, cards);
   return {
-    router: createRecordRouter(notes, jobs),
+    router: createRecordRouter(notes, jobs, cards),
     async notes(userId) {
       const heads = await noteRepository.listHeads(userId);
       return heads

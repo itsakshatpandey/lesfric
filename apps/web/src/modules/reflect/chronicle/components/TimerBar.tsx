@@ -1,5 +1,6 @@
 import { History, Play, Square, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Entry } from '../api/chronicle-api';
 import { zonedParts } from '../../../../shared/lib/dates';
@@ -8,11 +9,11 @@ import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useDiscardTimer,
   useEntries,
+  useEntrySaver,
   useNow,
   useStartTimer,
   useStopTimer,
   useTimer,
-  useUpdateEntry,
 } from '../hooks/queries';
 import { EntryDialog, type EntryDialogMode } from './EntryDialog';
 import { CategorySelect } from './CategorySelect';
@@ -23,16 +24,51 @@ import s from './timer-bar.module.css';
 /** The timer across the top of Chronicle: say what you're doing and press play. */
 export function TimerBar() {
   const timer = useTimer();
-  if (timer.data === undefined) return null;
-  // Re-keyed per timer, so the fields start from that timer's values.
-  return <Bar key={timer.data?.id ?? 'idle'} running={timer.data} />;
-}
-
-function Bar({ running }: { running: Entry | null }) {
   const start = useStartTimer();
   const stop = useStopTimer();
-  const update = useUpdateEntry();
   const discard = useDiscardTimer();
+  const [form, setForm] = useState<EntryDialogMode | null>(null);
+  if (timer.data === undefined) return null;
+  // Re-keyed per timer, so the fields start from that timer's values. What it asks for is kept
+  // out here, where it outlives the timer it was asked on.
+  return (
+    <>
+      <Bar
+        key={timer.data?.id ?? 'idle'}
+        running={timer.data}
+        start={start}
+        stop={stop}
+        discard={discard}
+        ask={setForm}
+      />
+      <ErrorNote error={start.error ?? discard.error} />
+      {form && (
+        <EntryDialog
+          mode={form}
+          onClose={() => {
+            setForm(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Bar({
+  running,
+  start,
+  stop,
+  discard,
+  ask,
+}: {
+  running: Entry | null;
+  start: ReturnType<typeof useStartTimer>;
+  stop: ReturnType<typeof useStopTimer>;
+  discard: ReturnType<typeof useDiscardTimer>;
+  ask: (form: EntryDialogMode) => void;
+}) {
+  const saver = useEntrySaver();
+  const unsaved = useUnsaved();
   const now = useNow(1000);
   const { timezone, people, TimerAction } = useChronicleDeps();
   const day = zonedParts(running ? new Date(running.start) : new Date(now), timezone).date;
@@ -57,7 +93,6 @@ function Bar({ running }: { running: Entry | null }) {
   const [draftTask, setDraftTask] = useState<TaskChoice>(NO_TASK);
   const [draftCategory, setDraftCategory] = useState('');
   const [draftPeople, setDraftPeople] = useState<string[]>([]);
-  const [form, setForm] = useState<EntryDialogMode | null>(null);
 
   const task = running ? choiceOfEntry(running) : draftTask;
   const categoryId = running ? (ownCategory(running) ?? '') : draftCategory;
@@ -67,7 +102,7 @@ function Bar({ running }: { running: Entry | null }) {
 
   function saveTitle() {
     if (running && name !== running.title) {
-      update.mutate({ id: running.id, patch: { title: name } });
+      saver.edit(running.id, { title: name });
     }
   }
 
@@ -77,20 +112,17 @@ function Bar({ running }: { running: Entry | null }) {
       return;
     }
     const taskIds = next.tasks.map((t) => t.id);
-    update.mutate({
-      id: running.id,
-      patch: { taskIds, ...(taskIds.length === 0 && { categoryId: null }) },
-    });
+    saver.edit(running.id, { taskIds, ...(taskIds.length === 0 && { categoryId: null }) });
   }
 
   function pickCategory(next: string) {
     if (!running) setDraftCategory(next);
-    else update.mutate({ id: running.id, patch: { categoryId: next || null } });
+    else saver.edit(running.id, { categoryId: next || null });
   }
 
   function pickPeople(next: string[]) {
     if (!running) setDraftPeople(next);
-    else update.mutate({ id: running.id, patch: { personIds: next } });
+    else saver.edit(running.id, { personIds: next });
   }
 
   function submit(e: SyntheticEvent) {
@@ -112,18 +144,23 @@ function Bar({ running }: { running: Entry | null }) {
         { title: name },
         {
           onError: () => {
-            setForm(stopping);
+            ask(stopping);
           },
         },
       );
     } else {
-      setForm(stopping);
+      ask(stopping);
     }
   }
 
   return (
     <>
-      <div className={s.bar} data-running={running !== null || undefined} data-testid="timer-bar">
+      <div
+        {...unsaved(running?.id ?? '')}
+        className={s.bar}
+        data-running={running !== null || undefined}
+        data-testid="timer-bar"
+      >
         <div className={s.main}>
           <input
             className={s.title}
@@ -193,23 +230,13 @@ function Bar({ running }: { running: Entry | null }) {
         <button
           type="button"
           className={s.prev}
-          disabled={update.isPending}
           onClick={() => {
-            update.mutate({ id: running.id, patch: { start: lastEnd } });
+            saver.edit(running.id, { start: lastEnd });
           }}
         >
           <History size={15} />
           Prev time · {clock(zonedParts(new Date(lastEnd), timezone).minutes)}
         </button>
-      )}
-      <ErrorNote error={start.error ?? update.error ?? discard.error} />
-      {form && (
-        <EntryDialog
-          mode={form}
-          onClose={() => {
-            setForm(null);
-          }}
-        />
       )}
     </>
   );

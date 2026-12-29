@@ -45,6 +45,8 @@ export interface ChronicleDeps {
   }>;
   /** An extra button on the timer bar. Capture puts "add an event" here. */
   TimerAction: ComponentType;
+  /** Told of every finished entry once it is saved. Collect asks what distracted from it. */
+  onSaved?: (entry: { id: string; start: string; end: string }) => void;
 }
 
 export const ChronicleContext = createContext<ChronicleDeps | null>(null);

@@ -34,3 +34,16 @@ export function below<T extends Node>(
 }
 
 export const noteName = (note: { title: string }) => note.title || 'Untitled';
+
+/** Whether a note is asked about: it follows the nearest switch at or above it, on by default. */
+export function isRevised(
+  notes: readonly { id: string; parentNoteId: string | null; revise: boolean | null }[],
+  id: string,
+): boolean {
+  let at = notes.find((n) => n.id === id);
+  while (at && at.revise === null) {
+    const parent: string | null = at.parentNoteId;
+    at = notes.find((n) => n.id === parent);
+  }
+  return at?.revise ?? true;
+}

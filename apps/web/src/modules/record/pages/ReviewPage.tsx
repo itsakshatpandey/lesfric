@@ -56,6 +56,8 @@ interface Choice {
   title: string;
   /** Undefined: where it was suggested. */
   parentNoteId?: string;
+  /** Positions of the questions left unticked. */
+  dropped?: number[];
 }
 
 function Review({ job }: { job: Job }) {
@@ -83,6 +85,7 @@ function Review({ job }: { job: Job }) {
             return {
               changeId: c.id,
               ...(c.type === 'new' && { title: choice?.title ?? c.title }),
+              cards: c.cards.map((_, i) => i).filter((i) => !choice?.dropped?.includes(i)),
               ...(choice?.parentNoteId !== undefined && {
                 parentNoteId: choice.parentNoteId || null,
               }),
@@ -112,7 +115,9 @@ function Review({ job }: { job: Job }) {
       ? 'New note'
       : c.type === 'correct'
         ? `Correction in ${c.title}`
-        : `Add to ${c.title} · ${c.sectionTitle ?? 'at the end'}`;
+        : c.type === 'cards'
+          ? `Questions on ${c.title}`
+          : `Add to ${c.title} · ${c.sectionTitle ?? 'at the end'}`;
 
   return (
     <>
@@ -159,6 +164,36 @@ function Review({ job }: { job: Job }) {
             )}
             {change.type === 'correct' && <del className={s.old}>{change.oldText}</del>}
             <BlockPreview blocks={change.blocks} />
+            {change.cards.length > 0 && (
+              <details className={s.cards} open={change.type === 'cards'}>
+                <summary>
+                  Questions ({change.cards.length - (choice?.dropped?.length ?? 0)})
+                </summary>
+                {change.cards.map((card, i) => (
+                  <label key={i} className={s.check}>
+                    <input
+                      type="checkbox"
+                      checked={!choice?.dropped?.includes(i)}
+                      onChange={(e) => {
+                        const rest = (choice?.dropped ?? []).filter((x) => x !== i);
+                        set(change.id, {
+                          accepted: choice?.accepted ?? true,
+                          title: choice?.title ?? change.title,
+                          dropped: e.target.checked ? rest : [...rest, i],
+                        });
+                      }}
+                    />
+                    <span>
+                      {card.question}
+                      <span className={s.quiet}>
+                        {' '}
+                        — {card.options.length > 0 ? card.options[0] : card.answer}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </details>
+            )}
           </section>
         );
       })}

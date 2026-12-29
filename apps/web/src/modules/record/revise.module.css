@@ -1,0 +1,93 @@
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  color: inherit;
+  text-decoration: none;
+  transition: transform var(--fast);
+}
+.notice:hover {
+  transform: translateY(-1px);
+}
+.notice > span {
+  flex: 1;
+}
+.card {
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.meta {
+  color: var(--text-2);
+  font-size: 13px;
+  margin: 0;
+}
+.question,
+.answer {
+  white-space: pre-wrap;
+  margin: 0;
+}
+.answer {
+  background: var(--raised);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.verdict {
+  font-weight: 700;
+  margin: 0;
+}
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.option {
+  text-align: left;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.option:disabled {
+  cursor: default;
+}
+.option[data-picked] {
+  background: var(--raised);
+}
+.option[data-right] {
+  border-color: var(--ink);
+  font-weight: 700;
+}
+.card form {
+  display: flex;
+  gap: 8px;
+}
+.typed,
+.card textarea {
+  flex: 1;
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--solid);
+  color: inherit;
+  font: inherit;
+}
+.actions,
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.actions small {
+  opacity: 0.65;
+}
+.foot {
+  margin-top: 18px;
+}

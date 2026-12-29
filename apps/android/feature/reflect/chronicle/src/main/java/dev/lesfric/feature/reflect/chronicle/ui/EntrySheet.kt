@@ -1,5 +1,9 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.feature.reflect.chronicle.domain.isStale
+import dev.lesfric.core.network.Remembered
+import dev.lesfric.core.network.isNew
+import dev.lesfric.feature.reflect.chronicle.data.EntryTask
 import dev.lesfric.core.ui.Fact
 import dev.lesfric.core.ui.Prose
 import dev.lesfric.core.ui.ViewSheet
@@ -33,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.DateField
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
@@ -255,14 +258,35 @@ private fun EntryForm(
         }
     }
 
+    /** The chosen tasks as an entry shows them. */
+    fun chosen() = task.tasks.map { t ->
+        entry?.tasks?.firstOrNull { it.id == t.id } ?: EntryTask(t.id, t.name, t.goalId, "", "started", t.categoryId)
+    }
+
+    /** What the server would refuse. Said here, since the form is gone by the time it does. */
+    fun problem(): String? {
+        val from = if (hasStart) startAt else initialStart
+        val to = if (hasEnd) endAt else null
+        val now = Instant.now().plusSeconds(60)
+        return when {
+            from != null && to != null && to <= from -> "The end has to be after the start"
+            to != null && to > now -> "An entry can't end in the future"
+            from != null && to != null && to.toEpochMilli() - from.toEpochMilli() > 24 * HOUR_MS -> "An entry can't be longer than 24 hours"
+            running && mode is EntryMode.Edit && from != null && from > now -> "A timer can't start in the future"
+            (mode is EntryMode.Create || mode is EntryMode.Stop || (mode is EntryMode.Edit && !running)) && title.isBlank() && task.isEmpty ->
+                "Give the entry a title or link it to a task"
+            else -> null
+        }
+    }
+
     fun save() {
         if ((hasStart && startAt == null) || (hasEnd && endAt == null)) {
             error = "Write times like 9:30 or 18:05"
             return
         }
         val (shares, problem) = task.shares()
-        if (problem != null) {
-            error = problem
+        (problem ?: problem())?.let {
+            error = it
             return
         }
         val body = buildJsonObject {
@@ -294,14 +318,16 @@ private fun EntryForm(
                 hasEnd -> put("end", endAt.toString())
             }
         }
-        run {
-            when (mode) {
-                is EntryMode.Create -> repo.createEntry(body)
-                is EntryMode.Edit -> repo.updateEntry(mode.entry.id, body)
-                EntryMode.Start -> repo.startTimer(body)
-                is EntryMode.Stop -> repo.stopTimer(body)
-            }
+        // The server won't stop a timer that is over a day old by itself: that has to be sorted out here.
+        val old = repo.timer.value
+        if (mode == EntryMode.Start && old != null && old.isStale()) return run { repo.startTimer(body) }
+        when (mode) {
+            is EntryMode.Create -> repo.addEntrySoon(body, chosen(), zone)
+            is EntryMode.Edit -> repo.editEntrySoon(mode.entry, body, chosen(), zone)
+            EntryMode.Start -> repo.startSoon(body, chosen(), zone)
+            is EntryMode.Stop -> repo.stopSoon(mode.entry, body, chosen())
         }
+        onDismiss()
     }
 
     val heading = when (mode) {
@@ -411,7 +437,7 @@ private fun EntryForm(
             { save() }, onDismiss, enabled = valid,
         )
         if (mode is EntryMode.Stop) {
-            LButton("Discard timer", { run { repo.discardTimer() } }, Modifier.fillMaxWidth(), variant = Variant.Ghost, enabled = !busy)
+            LButton("Discard timer", { repo.discardSoon(mode.entry); onDismiss() }, Modifier.fillMaxWidth(), variant = Variant.Ghost, enabled = !busy)
         }
         if (mode is EntryMode.Edit) {
             LButton("Split entry", { splitting = true }, Modifier.fillMaxWidth(), variant = Variant.Ghost, enabled = !busy)
@@ -423,7 +449,10 @@ private fun EntryForm(
                 },
                 {
                     if (!confirmDelete) confirmDelete = true
-                    else run { if (running) repo.discardTimer() else repo.deleteEntry(mode.entry.id) }
+                    else {
+                        if (running) repo.discardSoon(mode.entry) else repo.deleteEntrySoon(mode.entry.id)
+                        onDismiss()
+                    }
                 },
                 Modifier.fillMaxWidth(),
                 variant = if (confirmDelete) Variant.Danger else Variant.Ghost,
@@ -513,7 +542,7 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
         if (open) {
             val tasks = load(repo, "open-tasks") { repo.openTasks() }
             val needle = query.trim()
-            val all = tasks.data.orEmpty().map { Picked(it.id, it.name, it.goalId, it.categoryId) to it.goalName }
+            val all = tasks.data.orEmpty().filterNot { isNew(it.id) }.map { Picked(it.id, it.name, it.goalId, it.categoryId) to it.goalName }
             val goalOf = all.associate { it.first.id to it.second }
             // Ticked tasks stay on top, including ones that are no longer open.
             val shown = if (needle.isEmpty()) {
@@ -552,7 +581,7 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
     }
     value.newTask?.let { new ->
         LTextField("New task", new.name, { onChange(value.with(newTask = new.copy(name = it))) })
-        val options = listOf("" to "No goal") + goals.map { it.id to it.name }
+        val options = listOf("" to "No goal") + goals.filterNot { isNew(it.id) }.map { it.id to it.name }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         SearchChoice("In goal", options, new.goalId.orEmpty(), createLabel = "New goal", onCreate = { typed ->
             if (typed.isNotBlank()) scope.launch { runCatching { repo.createGoal(typed) }.onSuccess { onChange(value.with(newTask = new.copy(goalId = it.id))) } }
@@ -590,7 +619,10 @@ private fun PickRow(name: String, detail: String?, ticked: Boolean = false, onCl
 /** The editor for one existing time entry, for features that only know its id and a day it covers. */
 @Composable
 fun EntryEditor(repo: ChronicleRepository, timezone: String, id: String, date: String, onDismiss: () -> Unit) {
-    val loaded = load(repo, id) { repo.entries(date, date) }
+    val loaded = load(repo, id) {
+        // An old copy that doesn't have it says nothing about whether it exists.
+        repo.entries(date, date).also { list -> if (Remembered.isOn) check(list.any { it.id == id }) }
+    }
     val entries = loaded.data
     if (entries != null) {
         val entry = entries.firstOrNull { it.id == id }

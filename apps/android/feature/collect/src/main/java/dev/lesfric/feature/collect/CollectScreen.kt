@@ -200,7 +200,7 @@ private fun DistractionsTab(day: Day, date: LocalDate, act: Act) {
             }
             DistractionChoice(entry.by) { excluded ->
                 act {
-                    Collect.allow(entry.deviceId, entry.startIso, entry.endIso, excluded)
+                    Collect.allow(entry.deviceId, entry.startIso, entry.endIso, excluded, entry.by.map { it.label } - excluded.toSet())
                     Collect.applyFocus(date, listOf(entry.id))
                 }
             }

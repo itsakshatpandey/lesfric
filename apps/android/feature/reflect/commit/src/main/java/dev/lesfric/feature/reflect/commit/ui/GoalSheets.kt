@@ -76,6 +76,11 @@ internal fun GoalFormSheet(repo: CommitRepository, goal: Goal?, parent: Goal?, o
             if (goal != null && status != goal.status) put("status", status)
             if (goal == null && parent != null) put("parentGoalId", parent.id)
         }
+        // The server can refuse a deadline with a choice to make, which needs the form.
+        if (deadline == goal?.deadline || (goal == null && parent == null)) {
+            if (goal != null) repo.editGoalSoon(goal, body) else repo.addGoalSoon(body)
+            return onDismiss()
+        }
         busy = true
         scope.launch {
             try {
@@ -141,7 +146,8 @@ internal fun DeleteGoalSheet(
     onDismiss: () -> Unit,
     onDeleted: () -> Unit = {},
 ) {
-    val tree = load(repo, goal.id) { repo.tree(goal.id) }
+    // Not an old copy: what it says decides what is deleted.
+    val tree = load(repo, goal.id, fresh = true) { repo.tree(goal.id) }
     val keep = if (parentName == null) "promote" else "reparent"
     var strategy by remember { mutableStateOf(keep) }
     var error by remember { mutableStateOf<Throwable?>(null) }
@@ -171,10 +177,15 @@ internal fun DeleteGoalSheet(
         }
         WriteError(error)
         SheetActions("Delete", {
+            if (data != null && (children == 0 || strategy == "cascade")) {
+                repo.deleteGoalSoon(data)
+                onDismiss()
+                return@SheetActions onDeleted()
+            }
             busy = true
             scope.launch {
                 try {
-                    repo.deleteGoal(goal.id, if (children > 0) strategy else "cascade")
+                    repo.deleteGoal(goal.id, strategy)
                     onDismiss()
                     onDeleted()
                 } catch (e: Exception) {

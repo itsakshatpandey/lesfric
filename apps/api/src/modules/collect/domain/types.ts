@@ -80,6 +80,8 @@ export interface Piece {
 export interface Segment {
   start: number;
   end: number;
+  /** The key of its main activity. */
+  key: string;
   label: string;
   rule: Rule | null;
   match: Match;

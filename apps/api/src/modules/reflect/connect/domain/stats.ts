@@ -14,6 +14,8 @@ export interface CategoryColumn {
   color: 'slate' | 'blue' | 'teal' | 'green' | 'amber' | 'orange' | 'rose' | 'violet' | null;
 }
 
+type Drifter = Ref & { usualGapDays: number; daysSince: number };
+
 export interface ConnectStats {
   people: (Ref & { minutes: number; previousMinutes: number; interactions: number })[];
   mood: {
@@ -21,11 +23,14 @@ export interface ConnectStats {
     minSamples: number;
     people: (Ref & { average: number; samples: number })[];
   };
-  drifting: (Ref & { usualGapDays: number; daysSince: number })[];
+  drifting: Drifter[];
+  /** The same, judged only on what came after the import: from `recentFrom` on. */
+  driftingRecent: Drifter[];
   onYourMind: (Ref & { thoughts: number; feelings: number; minutes: number })[];
   together: {
     trackedMinutes: number;
     togetherMinutes: number;
+    /** Mood on days with over an hour of interaction, and on all other days. */
     moodWithPeople: { average: number | null; days: number };
     moodAlone: { average: number | null; days: number };
   };
@@ -60,6 +65,7 @@ export interface StatsInput {
   feelings: { at: Date; tone: number; personIds: string[] }[];
   thoughts: { at: Date; personIds: string[] }[];
   categories: CategoryColumn[];
+  recentFrom: DateString;
 }
 
 const MIN_MOOD_SAMPLES = 3;
@@ -101,6 +107,21 @@ function unionMs(spans: { start: Date; end: Date }[], from: Date, to: Date): num
   return total;
 }
 
+/** Someone it has been more than twice the usual gap since, judged on the days given. */
+function drift(days: DateString[], today: DateString) {
+  const seen = [...new Set(days)].filter((day) => day <= today).sort();
+  const last = seen.at(-1);
+  if (!last || seen.length < MIN_DAYS_FOR_GAP) return null;
+  const usual = median(seen.slice(1).map((day, i) => daysBetween(seen[i] ?? day, day)));
+  const since = daysBetween(last, today);
+  return since >= 7 && since > usual * 2
+    ? { usualGapDays: Math.round(usual), daysSince: since }
+    : null;
+}
+
+const furthestFirst = (list: Drifter[]) =>
+  list.sort((a, b) => b.daysSince / b.usualGapDays - a.daysSince / a.usualGapDays);
+
 export function computeStats(input: StatsInput): ConnectStats {
   const { today, firstDay, previous, timezone } = input;
   const from = startOfDayInZone(firstDay, timezone);
@@ -115,7 +136,8 @@ export function computeStats(input: StatsInput): ConnectStats {
 
   const people: ConnectStats['people'] = [];
   const mood: ConnectStats['mood']['people'] = [];
-  const drifting: ConnectStats['drifting'] = [];
+  const drifting: Drifter[] = [];
+  const driftingRecent: Drifter[] = [];
   const onYourMind: ConnectStats['onYourMind'] = [];
   const perCategory: { id: string; name: string; minutes: number[] }[] = [];
 
@@ -154,17 +176,17 @@ export function computeStats(input: StatsInput): ConnectStats {
     }
 
     // How often you usually see them is judged on the last year.
-    const seen = [...new Set(theirs.map((m) => m.day))]
-      .filter((day) => day <= today && day > addDays(today, -365))
-      .sort();
-    const last = seen.at(-1);
-    if (last && seen.length >= MIN_DAYS_FOR_GAP) {
-      const usual = median(seen.slice(1).map((day, i) => daysBetween(seen[i] ?? day, day)));
-      const since = daysBetween(last, today);
-      if (since >= 7 && since > usual * 2) {
-        drifting.push({ id, name, usualGapDays: Math.round(usual), daysSince: since });
-      }
-    }
+    const days = theirs.map((m) => m.day);
+    const yearly = drift(
+      days.filter((day) => day > addDays(today, -365)),
+      today,
+    );
+    if (yearly) drifting.push({ id, name, ...yearly });
+    const recent = drift(
+      days.filter((day) => day >= input.recentFrom && day > addDays(today, -365)),
+      today,
+    );
+    if (recent) driftingRecent.push({ id, name, ...recent });
 
     const thoughtCount = thoughts.filter((t) => t.personIds.includes(id)).length;
     if (thoughtCount + tones.length >= 2 && interactions <= 1) {
@@ -178,14 +200,23 @@ export function computeStats(input: StatsInput): ConnectStats {
     }
   }
 
-  const meetingDays = new Set(input.meetings.map((m) => m.day));
+  // Days with over an hour of interaction. One that lasted all day has no length, but counts.
+  const long = new Set<DateString>();
+  const spansByDay = new Map<DateString, { start: Date; end: Date }[]>();
+  for (const { day, span } of input.meetings) {
+    if (!span) long.add(day);
+    else spansByDay.set(day, [...(spansByDay.get(day) ?? []), span]);
+  }
+  for (const [day, spans] of spansByDay) {
+    if (unionMs(spans, new Date(0), input.now) > 60 * 60_000) long.add(day);
+  }
   const withPeople: number[] = [];
   const alone: number[] = [];
   const withDays = new Set<string>();
   const aloneDays = new Set<string>();
   for (const feeling of feelings) {
     const day = toDateStringInZone(feeling.at, timezone);
-    const together = meetingDays.has(day);
+    const together = long.has(day);
     (together ? withPeople : alone).push(feeling.tone);
     (together ? withDays : aloneDays).add(day);
   }
@@ -197,7 +228,8 @@ export function computeStats(input: StatsInput): ConnectStats {
       minSamples: MIN_MOOD_SAMPLES,
       people: mood.sort((a, b) => b.average - a.average),
     },
-    drifting: drifting.sort((a, b) => b.daysSince / b.usualGapDays - a.daysSince / a.usualGapDays),
+    drifting: furthestFirst(drifting),
+    driftingRecent: furthestFirst(driftingRecent),
     onYourMind: onYourMind.sort((a, b) => b.thoughts + b.feelings - (a.thoughts + a.feelings)),
     together: {
       trackedMinutes: minutes(unionMs(input.tracked, from, to)),

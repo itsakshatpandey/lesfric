@@ -3,59 +3,15 @@
   margin: 0 auto;
   padding: 26px 28px 90px;
 }
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 12px;
-}
-.head p {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.head h1 {
-  font-size: clamp(36px, 4.6vw, 54px);
-  line-height: 1.04;
-  font-weight: 600;
-  letter-spacing: -0.032em;
-}
-.nav {
-  display: flex;
-  gap: 8px;
-}
-.nav a {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  background: var(--surface);
-  border-radius: 50%;
-  box-shadow: var(--shadow);
-  transition: transform 340ms var(--spring);
-}
-.nav a:hover {
-  transform: translateY(-2px);
-}
 .letter {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  margin-top: 24px;
-  padding: 30px 32px;
+  padding: 28px 30px;
   background: var(--surface);
-  border-radius: 24px;
+  border-radius: 28px;
   box-shadow: var(--shadow);
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -83,5 +39,49 @@
     padding: 22px 20px;
     font-size: 16px;
     border-radius: 19px;
+  }
+}
+.page.wide {
+  max-width: 1440px;
+  padding-top: 14px;
+}
+.pair,
+.grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: start;
+  gap: 18px;
+  margin-top: 18px;
+}
+.pair > :only-child,
+.grid > section {
+  grid-column: 1 / -1;
+}
+.grid > * {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+/* Cards come up as they are scrolled to. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .grid > * > * {
+      animation: surface linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+}
+@keyframes surface {
+  from {
+    opacity: 0;
+    transform: translateY(46px);
+  }
+}
+@media (max-width: 860px) {
+  .pair,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

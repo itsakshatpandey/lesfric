@@ -4,7 +4,13 @@ import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { Select, TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Goal, GoalStatus, PatchGoalRequest } from '../api/commit-api';
-import { useCategories, useCreateGoal, useGoal, useUpdateGoal } from '../hooks/queries';
+import {
+  useCategories,
+  useCreateGoal,
+  useGoal,
+  useGoalSaver,
+  useUpdateGoal,
+} from '../hooks/queries';
 import { WriteError } from './DeadlineConflict';
 import s from './forms.module.css';
 
@@ -22,6 +28,7 @@ const statuses: GoalStatus[] = ['active', 'paused', 'achieved', 'abandoned'];
 export function GoalFormDialog({ goal, parent, onClose, onSaved, initialName }: Props) {
   const create = useCreateGoal();
   const update = useUpdateGoal();
+  const saver = useGoalSaver();
   const [name, setName] = useState(goal?.name ?? initialName ?? '');
   const [description, setDescription] = useState(goal?.description ?? '');
   const [deadline, setDeadline] = useState(goal?.deadline ?? '');
@@ -56,21 +63,31 @@ export function GoalFormDialog({ goal, parent, onClose, onSaved, initialName }: 
         ...(status !== goal.status && { status }),
         ...((categoryId || null) !== goal.categoryId && { categoryId: categoryId || null }),
       };
-      update.mutate({ id: goal.id, patch, clamp }, { onSuccess: onClose });
+      // Another deadline can clash with those around it, with a choice to make, so then it waits.
+      if (clamp || (deadline || null) !== goal.deadline) {
+        update.mutate({ id: goal.id, patch, clamp }, { onSuccess: onClose });
+      } else {
+        saver.edit(goal.id, patch);
+        onClose();
+      }
     } else {
-      create.mutate(
-        {
-          ...fields(),
-          ...(parent && { parentGoalId: parent.id }),
-          ...(categoryId && !inheritedId && { categoryId }),
-        },
-        {
-          onSuccess: (made) => {
-            onSaved?.(made);
+      const made = {
+        ...fields(),
+        ...(parent && { parentGoalId: parent.id }),
+        ...(categoryId && !inheritedId && { categoryId }),
+      };
+      // Whoever wants the saved goal needs its id, and a deadline can clash with the parent's.
+      if (onSaved || (deadline && parent)) {
+        create.mutate(made, {
+          onSuccess: (goal) => {
+            onSaved?.(goal);
             onClose();
           },
-        },
-      );
+        });
+      } else {
+        saver.add(made);
+        onClose();
+      }
     }
   }
 

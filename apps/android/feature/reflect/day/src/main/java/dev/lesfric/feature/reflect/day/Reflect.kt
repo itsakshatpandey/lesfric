@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 @Serializable internal data object DayRoute
 @Serializable internal data object InsightsRoute
 @Serializable internal data class WeekRoute(val date: String)
+@Serializable internal data object PlanRoute
 
 /** Reflect: the day page, with the week write-up and insights behind it. */
 @Composable
@@ -62,6 +63,8 @@ fun ReflectScreens(
     calendar: @Composable (date: String, today: String, version: Any?) -> Unit,
     /** Commit's description, status and actions for one task, shown under its name. */
     taskDetails: @Composable (taskId: String, today: String) -> Unit,
+    /** Something waiting elsewhere in the app, shown on today. */
+    notice: @Composable () -> Unit = {},
 ) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = DayRoute) {
@@ -70,13 +73,24 @@ fun ReflectScreens(
                 repo, timezone, Dates.today(timezone), onDate = {},
                 onWeek = { nav.navigate(WeekRoute(it)) },
                 onInsights = { nav.navigate(InsightsRoute) },
+                onPlan = { nav.navigate(PlanRoute) },
                 profile = profile,
                 calendar = calendar,
                 taskDetails = taskDetails,
+                notice = notice,
             )
         }
         composable<InsightsRoute> { InsightsScreen(repo, timezone) { nav.popBackStack() } }
-        composable<WeekRoute> { WeekScreen(repo, timezone, it.toRoute<WeekRoute>().date) { nav.popBackStack() } }
+        composable<WeekRoute> {
+            WeekScreen(
+                repo, timezone, it.toRoute<WeekRoute>().date,
+                onFinished = {
+                    nav.popBackStack()
+                    nav.navigate(PlanRoute)
+                },
+            ) { nav.popBackStack() }
+        }
+        composable<PlanRoute> { PlanScreen(repo, timezone) { nav.popBackStack() } }
     }
 }
 
@@ -259,7 +273,7 @@ private fun list(names: List<String>): String =
 
 /** A week, written up from what was recorded in it. */
 @Composable
-internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, onBack: () -> Unit) {
+internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, onFinished: () -> Unit, onBack: () -> Unit) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
     var date by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(initial) }
@@ -321,7 +335,30 @@ internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, 
                 style = Type.body,
             )
         }
-        FocusCard(r.entries, r.categories, monday, sunday, zone)
-        WeeklyReview(repo, timezone, monday)
+        val thoughts = load(repo, "thoughts-$monday") { repo.thoughts(monday, sunday) }.data.orEmpty()
+            .filter { inWeek(localDate(it.at, zone)) }
+        WeeklyReview(repo, timezone, monday, records = {
+            FocusCard(r.entries, r.categories, monday, sunday, zone)
+            val names = r.types.associate { it.id to it.name }
+            val felt = r.feelings.filter { inWeek(localDate(it.at, zone)) }
+                .mapNotNull { names[it.feelingTypeId] }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+            if (felt.isNotEmpty()) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Feelings", style = Type.heading)
+                felt.forEach { (name, n) -> Text("$name  ·  $n×", style = Type.body) }
+            }
+            if (thoughts.isNotEmpty()) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Thoughts", style = Type.heading)
+                thoughts.sortedBy { it.at }.forEach { Text("${Dates.short(localDate(it.at, zone), today)}  ·  ${it.text}", style = Type.body) }
+            }
+        }, onFinished = onFinished)
+    }
+}
+
+/** This week's targets, behind the banner on today's page. */
+@Composable
+internal fun PlanScreen(repo: DayRepository, timezone: String, onBack: () -> Unit) {
+    Page(onBack) {
+        Text("This week", style = Type.title, modifier = Modifier.padding(start = 6.dp))
+        PlanContent(repo, timezone)
     }
 }

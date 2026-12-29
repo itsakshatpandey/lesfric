@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { Thought } from '../api/capture-api';
 import { ThoughtCheck } from '../components/ThoughtCheck';
 import { ThoughtDialog } from '../components/ThoughtDialog';
@@ -15,9 +16,10 @@ import s from './capture-page.module.css';
 function Row({ thought, open }: { thought: Thought; open: (t: Thought) => void }) {
   const { timezone } = useCaptureDeps();
   const toTask = useThoughtToTask();
+  const unsaved = useUnsaved();
   const date = zonedParts(new Date(thought.at), timezone).date;
   return (
-    <li className={marks.line} data-testid="to-act">
+    <li {...unsaved(thought.id)} className={marks.line} data-testid="to-act">
       <ThoughtCheck thought={thought} />
       <div className={thought.doneAt ? marks.done : undefined}>
         <button

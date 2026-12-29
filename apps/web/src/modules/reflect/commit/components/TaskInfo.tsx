@@ -1,13 +1,12 @@
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { dueIn, shortDate } from '../../../../shared/lib/dates';
-import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Menu } from '../../../../shared/ui/Menu';
 import type { Task } from '../api/commit-api';
 import { plural } from '../domain/summary';
 import { describeRecurrence, statusMoves } from '../domain/task-status';
 import { useCommitDeps } from '../hooks/commit-context';
-import { useToday, useUpdateTask } from '../hooks/queries';
+import { useToday, useSetTaskStatus } from '../hooks/queries';
 import { TaskFormDialog } from './TaskFormDialog';
 import s from './task-info.module.css';
 
@@ -18,7 +17,7 @@ const LONG = 110;
 export function TaskInfo({ task }: { task: Task }) {
   const today = useToday();
   const { taskAction } = useCommitDeps();
-  const update = useUpdateTask();
+  const status = useSetTaskStatus();
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState(false);
   const due = task.effectiveDeadline;
@@ -69,7 +68,7 @@ export function TaskInfo({ task }: { task: Task }) {
               ...statusMoves(task.kind, task.status).map((move) => ({
                 label: move.label,
                 onSelect: () => {
-                  update.mutate({ id: task.id, patch: { status: move.to } });
+                  status.mutate({ id: task.id, status: move.to });
                 },
               })),
               {
@@ -83,7 +82,6 @@ export function TaskInfo({ task }: { task: Task }) {
           />
         </span>
       </div>
-      <ErrorNote error={update.error} />
       {editing && (
         <TaskFormDialog
           task={task}

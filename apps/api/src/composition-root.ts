@@ -5,6 +5,7 @@ import { createDocsRouter } from './docs/router.js';
 import { createCollectModule } from './modules/collect/index.js';
 import { createIdentityModule } from './modules/identity/index.js';
 import { createRecordModule } from './modules/record/index.js';
+import { createReachModule } from './modules/reach/index.js';
 import { createReflectModule } from './modules/reflect/index.js';
 import { createStatsModule, type StatsSources } from './modules/stats/index.js';
 import { closeMongo, connectMongo, pingMongo } from './shared/db/mongo.js';
@@ -49,6 +50,11 @@ export async function compose(config: Config): Promise<Composition> {
   const record = await createRecordModule({ conn, uow, ids, clock, config });
   const recordRouter = Router().use('/record', identity.api.authenticate, record.router);
 
+  const reach = await createReachModule({ conn, ids, clock, config });
+  const reachRouter = Router().use('/reach', identity.api.authenticate, reach.router);
+  // Its key-only paths come first, or the signed-in router would turn them away.
+  const reachOpenRouter = Router().use('/reach', reach.openRouter);
+
   const collectRouters: Router[] = [];
   let distraction: StatsSources['distraction'] = () => Promise.resolve([]);
   if (config.COLLECT_ENABLED) {
@@ -87,6 +93,8 @@ export async function compose(config: Config): Promise<Composition> {
       reflectRouter,
       recordRouter,
       statsRouter,
+      reachOpenRouter,
+      reachRouter,
       ...collectRouters,
     ],
     errorMiddleware: createErrorMiddleware(logger),

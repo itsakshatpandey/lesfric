@@ -2,8 +2,9 @@ import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { todayIn } from '../../../../shared/lib/dates';
-import { apiRange, THIS_WEEK, type Period } from '../../../../shared/lib/period';
+import { apiRange, RECENT, THIS_WEEK, type Period } from '../../../../shared/lib/period';
 import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
+import { Pills } from '../../../../shared/ui/Pills';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Stats } from '../api/connect-api';
 import { Avatar } from '../components/Avatar';
@@ -32,12 +33,13 @@ function Card({ title, hint, children }: { title: string; hint: string; children
 function YourPeople({ stats, period }: { stats: Stats; period: Period }) {
   const people = stats.people.filter((x) => x.minutes > 0).slice(0, 8);
   const max = Math.max(1, ...people.map((x) => x.minutes));
+  const compared = period.unit !== 'all time' && period.unit !== RECENT;
   return (
     <Card
       title="Your people"
       hint={
-        period.unit === 'all time'
-          ? 'Time together, over everything you have recorded'
+        !compared
+          ? `Time together, ${period.unit === RECENT ? 'since 1 December 2026' : 'over everything you have recorded'}`
           : `Time together, compared with the ${period.unit} before${period.offset === 0 ? ', up to the same day' : ''}`
       }
     >
@@ -60,7 +62,7 @@ function YourPeople({ stats, period }: { stats: Stats; period: Period }) {
                       <i style={{ width: `${String((x.minutes / max) * 100)}%` }} />
                     </span>
                   </span>
-                  {period.unit !== 'all time' && (
+                  {compared && (
                     <span className={`${s.delta ?? ''} mono`}>
                       {change > 0 && <ArrowUpRight size={14} />}
                       {change < 0 && <ArrowDownRight size={14} />}
@@ -77,14 +79,21 @@ function YourPeople({ stats, period }: { stats: Stats; period: Period }) {
   );
 }
 
+const driftRanges = ['After December 2026', 'Past year'] as const;
+
 function Drifting({ stats }: { stats: Stats }) {
+  const [range, setRange] = useState<(typeof driftRanges)[number]>('After December 2026');
+  const list = range === 'Past year' ? stats.drifting : stats.driftingRecent;
   return (
     <Card title="Drifting" hint="People it has been more than twice your usual gap since you saw">
-      {stats.drifting.length === 0 ? (
+      <div>
+        <Pills label="Judged on" options={driftRanges} value={range} onChange={setRange} small />
+      </div>
+      {list.length === 0 ? (
         <p className={p.muted}>Nobody right now.</p>
       ) : (
-        <ul className={s.rows}>
-          {stats.drifting.map((x) => (
+        <ul className={`${s.rows ?? ''} ${s.scrolls ?? ''}`}>
+          {list.map((x) => (
             <li key={x.id}>
               <Link to={person(x.id)} className={s.row}>
                 <Avatar name={x.name} size={32} />
@@ -179,8 +188,8 @@ function AloneVsTogether({ stats }: { stats: Stats }) {
         </>
       )}
       <div className={s.moods}>
-        {mood('Days with people', t.moodWithPeople)}
-        {mood('Days alone', t.moodAlone)}
+        {mood('Over 1h with people', t.moodWithPeople)}
+        {mood('1h or less', t.moodAlone)}
       </div>
     </Card>
   );
@@ -246,12 +255,12 @@ function WhoForWhat({ stats }: { stats: Stats }) {
 export function StatsPage() {
   const { timezone } = useConnectDeps();
   const [period, setPeriod] = useState<Period>(THIS_WEEK);
-  const stats = useStats(apiRange(period), period.offset);
+  const stats = useStats(period.unit === RECENT ? 'new' : apiRange(period), period.offset);
   return (
     <>
       <h1 className={`${p.title ?? ''} rise`}>Statistics</h1>
       <div className={p.toolbar}>
-        <PeriodPicker value={period} onChange={setPeriod} today={todayIn(timezone)} />
+        <PeriodPicker value={period} onChange={setPeriod} today={todayIn(timezone)} recent />
       </div>
       <ErrorNote error={stats.error} />
       {stats.data && (

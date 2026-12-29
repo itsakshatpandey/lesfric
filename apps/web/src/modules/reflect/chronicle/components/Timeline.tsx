@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { addDays, zonedInstant } from '../../../../shared/lib/dates';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { Category, Entry } from '../api/chronicle-api';
 import { categoryColors, NO_CATEGORY } from '../domain/colors';
 import {
@@ -72,6 +73,7 @@ export function Timeline({
     );
     return { date, start, minutes: (end - start) / 60_000, blocks };
   });
+  const unsaved = useUnsaved();
   const totalMin = Math.max(...days.map((d) => d.minutes));
   const many = dates.length > 1;
 
@@ -194,6 +196,7 @@ export function Timeline({
               {day.blocks.map(({ entry, ms, start, end, col, cols }) => (
                 <button
                   key={entry.id}
+                  {...unsaved(entry.id)}
                   type="button"
                   className={s.block}
                   data-running={entry.end === null || undefined}

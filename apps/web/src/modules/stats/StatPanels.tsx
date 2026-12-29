@@ -11,9 +11,9 @@ import { AS_OF_CHOICES, asOfDate, FADE_CHOICES, FADE_DAYS, useFade, useMinDays }
 import { useStatsApi } from './context';
 import s from './stats.module.css';
 
-const ranges = ['Since December', 'Last 90 days', 'Last year', 'All time'] as const;
+const ranges = ['After December 2026', 'Last 90 days', 'Last year', 'All time'] as const;
 const values: Record<(typeof ranges)[number], StatRange> = {
-  'Since December': 'new',
+  'After December 2026': 'new',
   'All time': 'all',
   'Last year': 'year',
   'Last 90 days': 'quarter',
@@ -136,7 +136,7 @@ function Panels({
   full: boolean;
   title?: ReactNode;
 }) {
-  const [range, setRange] = useState<(typeof ranges)[number]>('Since December');
+  const [range, setRange] = useState<(typeof ranges)[number]>('After December 2026');
   const [min, setMin] = useMinDays();
   const [fade, setFade] = useFade();
   const [when, setWhen] = useState<(typeof AS_OF_CHOICES)[number]>('Now');

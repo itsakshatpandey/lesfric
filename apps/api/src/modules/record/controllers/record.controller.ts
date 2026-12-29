@@ -7,6 +7,8 @@ import {
   JobReplyRequestSchema,
   NoteIdParamsSchema,
   PatchNoteRequestSchema,
+  PatchCardRequestSchema,
+  ReviewCardRequestSchema,
   type JobResponse,
   type NoteResponse,
   type NoteSummary,
@@ -15,7 +17,8 @@ import express, { Router } from 'express';
 import { ValidationError } from '../../../shared/errors/app-error.js';
 import { requireCtx } from '../../../shared/http/request-context.js';
 import { parseBody, parseParams, parseQuery } from '../../../shared/http/validate.js';
-import type { Job, Note, NoteHead } from '../domain/types.js';
+import type { Change, Job, Note, NoteHead } from '../domain/types.js';
+import type { CardsService } from '../services/cards.service.js';
 import type { JobsService } from '../services/jobs.service.js';
 import type { NotesService } from '../services/notes.service.js';
 
@@ -26,6 +29,7 @@ const summary = (n: NoteHead): NoteSummary => ({
   parentNoteId: n.parentNoteId,
   isFolder: n.isFolder,
   goalIds: n.goalIds,
+  revise: n.revise,
   title: n.title,
   order: n.order,
   updatedAt: n.updatedAt.toISOString(),
@@ -36,7 +40,11 @@ const noteResponse = (n: Note): NoteResponse => ({
   revision: n.revision,
 });
 
-export function createRecordRouter(notes: NotesService, jobs: JobsService): Router {
+export function createRecordRouter(
+  notes: NotesService,
+  jobs: JobsService,
+  cards: CardsService,
+): Router {
   const router = Router();
   const id = (req: express.Request) => parseParams(NoteIdParamsSchema, req).id;
 
@@ -46,7 +54,8 @@ export function createRecordRouter(notes: NotesService, jobs: JobsService): Rout
     targetNoteId: j.targetNoteId,
     status: j.status,
     prompt: j.prompt,
-    changes: j.changes,
+    // Replies read before there were questions have none.
+    changes: j.changes.map((c) => ({ ...c, cards: (c as Partial<Change>).cards ?? [] })),
     createdAt: j.createdAt.toISOString(),
   });
 
@@ -105,6 +114,27 @@ export function createRecordRouter(notes: NotesService, jobs: JobsService): Rout
       .set('Cache-Control', 'private, max-age=31536000, immutable')
       .type(image.mimeType)
       .send(Buffer.from(image.bytes));
+  });
+
+  router.get('/cards/session', async (req, res) => {
+    res.json(await cards.session(requireCtx(req)));
+  });
+  router.post('/cards/:id/review', async (req, res) => {
+    const { rating } = parseBody(ReviewCardRequestSchema, req);
+    await cards.review(requireCtx(req), id(req), rating);
+    res.status(204).end();
+  });
+  router.patch('/cards/:id', async (req, res) => {
+    const body = parseBody(PatchCardRequestSchema, req);
+    await cards.edit(requireCtx(req), id(req), body);
+    res.status(204).end();
+  });
+  router.delete('/cards/:id', async (req, res) => {
+    await cards.remove(requireCtx(req), id(req));
+    res.status(204).end();
+  });
+  router.get('/notes/:id/revision', async (req, res) => {
+    res.json(await cards.revision(requireCtx(req), id(req)));
   });
 
   router.get('/jobs', async (req, res) => {

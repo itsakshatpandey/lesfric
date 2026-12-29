@@ -26,31 +26,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.lesfric.core.network.Dates
-import dev.lesfric.core.ui.DateField
 import dev.lesfric.core.ui.ErrorNote
-import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Label
-import dev.lesfric.core.ui.LocalPeopleSlots
 import dev.lesfric.core.ui.Pill
 import dev.lesfric.core.ui.Sheet
 import dev.lesfric.core.ui.SheetActions
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
-import dev.lesfric.core.ui.Variant
 import dev.lesfric.feature.reflect.capture.data.CaptureRepository
-import dev.lesfric.feature.reflect.capture.data.Feeling
 import dev.lesfric.feature.reflect.capture.data.FeelingType
-import dev.lesfric.feature.reflect.capture.data.Thought
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 @Composable
 internal fun Chip(text: String, on: Boolean, onClick: () -> Unit, color: String? = null) {
@@ -102,22 +90,27 @@ internal fun FeelingTypeSheet(
         }
         Label("How does it usually feel?")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            tones.forEach { (value, label) -> Chip(label, value == tone, { tone = value }) }
+            tones.forEach { (value, label) -> Chip("$label ${toneNumber(value)}", value == tone, { tone = value }) }
         }
         ErrorNote(action.error)
         SheetActions(
             if (type == null) "Add feeling" else "Save",
             {
-                var saved: FeelingType? = null
-                action.run(then = {
-                    saved?.let(onSaved)
+                val body = buildJsonObject {
+                    put("name", name.trim())
+                    put("color", color)
+                    put("tone", tone)
+                }
+                if (type != null && type.name == name.trim()) {
+                    repo.editFeelingTypeSoon(type, body)
                     onDismiss()
-                }) {
-                    saved = repo.saveFeelingType(type?.id, buildJsonObject {
-                        put("name", name.trim())
-                        put("color", color)
-                        put("tone", tone)
-                    })
+                } else {
+                    // The name can be taken already.
+                    var saved: FeelingType? = null
+                    action.run(then = {
+                        saved?.let(onSaved)
+                        onDismiss()
+                    }) { saved = repo.saveFeelingType(type?.id, body) }
                 }
             },
             onDismiss, enabled = !action.busy && name.isNotBlank(),

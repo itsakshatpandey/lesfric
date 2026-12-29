@@ -25,6 +25,11 @@ export const tones = [
   { value: 4, label: 'Amazing' },
 ];
 
+/** A tone as a number: +2, 0, −3. */
+export function toneNumber(tone: number): string {
+  return tone > 0 ? `+${String(tone)}` : String(tone).replace('-', '−');
+}
+
 /** The nearest word for an average tone. */
 export function toneLabel(average: number): string {
   return tones.find((t) => t.value === Math.round(average))?.label ?? 'Neutral';

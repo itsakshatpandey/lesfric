@@ -26,6 +26,12 @@ internal object BatchedReads : Interceptor {
     private const val WAIT_MS = 15L
     private val JSON_TYPE = "application/json".toMediaType()
 
+    /**
+     * Lists that seldom change. They are asked for one by one, so that the client can say which
+     * copy it has and be told "304, unchanged" instead of being sent it again.
+     */
+    private val REVALIDATED = Regex(".*/api/v1/reflect/(commit/(tasks|goals)|chronicle/categories|capture/feeling-types)")
+
     private class Answer(val status: Int, val body: String, val from: Response)
     private class Queued(val path: String) {
         val answer = CompletableFuture<Answer?>()
@@ -39,7 +45,9 @@ internal object BatchedReads : Interceptor {
         val url = request.url.toString()
         val at = url.indexOf(MARK)
         // Pictures are bytes, which the JSON batch can't carry.
-        if (request.method != "GET" || at < 0 || url.endsWith("/file")) return chain.proceed(request)
+        if (request.method != "GET" || at < 0 || url.endsWith("/file") || REVALIDATED.matches(request.url.encodedPath)) {
+            return chain.proceed(request)
+        }
 
         val api = url.substring(0, at) + "/api/v1"
         val key = api + "\n" + request.header("Authorization")

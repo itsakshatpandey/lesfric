@@ -1,8 +1,32 @@
 package dev.lesfric.feature.reflect.chronicle.data
 
+import dev.lesfric.core.network.Change
+import dev.lesfric.core.network.Remembered
+import dev.lesfric.core.network.Unsaved
+import dev.lesfric.core.network.changedFrom
+import dev.lesfric.core.network.draft
+import dev.lesfric.core.network.isNew
+import dev.lesfric.core.network.joins
+import dev.lesfric.core.network.json
+import dev.lesfric.core.network.noChange
+import dev.lesfric.core.network.plus
+import dev.lesfric.core.network.replaces
+import dev.lesfric.core.network.taskStatus
+import dev.lesfric.core.network.text
+import dev.lesfric.core.network.with
+import dev.lesfric.core.network.withFields
+import dev.lesfric.core.network.without
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import java.time.ZoneId
 import dev.lesfric.core.network.api
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
@@ -145,8 +169,21 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     /** The running timer as of the last [refreshTimer] or write. */
     val timer: StateFlow<Entry?> = _timer.asStateFlow()
 
+    private val _saved = MutableSharedFlow<Entry>(extraBufferCapacity = 8)
+    /** Every finished entry as it is saved. Collect asks what distracted from it. */
+    val saved: SharedFlow<Entry> = _saved.asSharedFlow()
+
+    private fun tell(entry: Entry) {
+        if (entry.end != null) _saved.tryEmit(entry)
+    }
+
     /** Something outside Chronicle changed; reload what is on screen. */
     fun invalidate() = _revision.update { it + 1 }
+
+    /** The timer as it was when it was last read, until [refreshTimer] is back. */
+    suspend fun recallTimer() {
+        if (_timer.value == null) Remembered.recall { service.timer() }?.let { _timer.value = it.entry }
+    }
 
     suspend fun refreshTimer(): Entry? = api { service.timer() }.entry.also { _timer.value = it }
 
@@ -176,9 +213,9 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     suspend fun deleteCategory(id: String) = writeUnit { service.deleteCategory(id) }
 
     suspend fun entries(from: String, to: String) = api { service.entries(from, to) }
-    suspend fun createEntry(body: JsonObject) = write { service.createEntry(body) }
+    suspend fun createEntry(body: JsonObject) = write { service.createEntry(body) }.also(::tell)
     suspend fun updateEntry(id: String, body: JsonObject) = write { service.updateEntry(id, body) }
-        .also { if (it.end == null) _timer.value = it }
+        .also { if (it.end == null) _timer.value = it else tell(it) }
     suspend fun deleteEntry(id: String) = writeUnit { service.deleteEntry(id) }
     /** Cuts an entry in two. If it was running, the second half is the timer from now on. */
     suspend fun splitEntry(id: String, at: String) {
@@ -188,9 +225,19 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     suspend fun resolveOverlaps(id: String) = write { service.resolveOverlaps(id) }
     suspend fun undo(id: String) = writeUnit { service.undo(id) }
 
-    suspend fun startTimer(body: JsonObject) = write { service.startTimer(body) }.also { _timer.value = it }
+    suspend fun startTimer(body: JsonObject): Entry {
+        val before = _timer.value?.takeUnless { isNew(it.id) }
+        return write { service.startTimer(body) }.also {
+            _timer.value = it
+            // Starting one timer stops the one that was running.
+            if (before != null) tell(before.copy(end = it.start))
+        }
+    }
     suspend fun stopTimer(body: JsonObject = JsonObject(emptyMap())) =
-        write { service.stopTimer(body) }.also { _timer.value = null }
+        write { service.stopTimer(body) }.also {
+            _timer.value = null
+            tell(it)
+        }
     suspend fun discardTimer() {
         writeUnit { service.discardTimer() }
         _timer.value = null
@@ -206,4 +253,107 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     suspend fun setGoalCategory(goalId: String, categoryId: String?) {
         write { service.patchGoal(goalId, buildJsonObject { put("categoryId", JsonPrimitive(categoryId)) }) }
     }
+
+    // From here on nothing waits: these show at once and are sent in the background, see [Unsaved].
+
+    /** [body] is what the form would send, about [tasks]. */
+    fun startSoon(body: JsonObject, tasks: List<EntryTask>, zone: ZoneId) {
+        val at = Instant.now().toString()
+        val before = _timer.value
+        fun entry(id: String) = Entry(id, start = at).edited(body, tasks)
+        var id = ""
+        id = Unsaved.add(
+            entry("").shownAs("Timer"),
+            { real ->
+                val ended = before?.let { withFields(it.id, mapOf("end" to JsonPrimitive(at))) }
+                val started = timerIs(entry(real)) + joinsDay(entry(real), zone)
+                if (ended == null) started else ended + started
+            },
+            // The timer goes in the order it was pressed.
+            turn = TIMER, stays = false,
+            failed = { timerBack(before) { it?.id == id } },
+        ) { startTimer(body).id }
+        _timer.value = entry(id)
+    }
+
+    fun stopSoon(running: Entry, body: JsonObject = JsonObject(emptyMap()), tasks: List<EntryTask> = running.tasks) {
+        val entry = running.edited(body, tasks).copy(end = body.text("at") ?: Instant.now().toString())
+        val change = timerIs(null) + fieldsOf(entry) + completed(body)
+        Unsaved.change("Stopping ${entry.shownAs("the timer")}", running.id, change, TIMER, { timerBack(running) { it == null } }) { stopTimer(body) }
+        _timer.value = null
+    }
+
+    fun discardSoon(running: Entry) {
+        val change = timerIs(null) + without(running.id)
+        Unsaved.change("Discarding the timer", running.id, change, TIMER, { timerBack(running) { it == null } }) { discardTimer() }
+        _timer.value = null
+    }
+
+    /** The server said no: back to how it was, unless something else was pressed since. */
+    private fun timerBack(to: Entry?, stillShows: (Entry?) -> Boolean) {
+        if (stillShows(_timer.value)) _timer.value = to
+        invalidate()
+    }
+
+    fun addEntrySoon(body: JsonObject, tasks: List<EntryTask>, zone: ZoneId) {
+        fun entry(id: String) = Entry(id, start = body.text("start").orEmpty()).edited(body, tasks)
+        Unsaved.add(entry("").shownAs("Time entry"), { joinsDay(entry(it), zone) + completed(body) }) { createEntry(body).id }
+    }
+
+    fun editEntrySoon(before: Entry, body: JsonObject, tasks: List<EntryTask>, zone: ZoneId) {
+        val entry = before.edited(body, tasks)
+        val sent = body.changedFrom(draft(Entry.serializer(), before), "categoryId")
+        val running = before.end == null
+        Unsaved.change(
+            entry.shownAs("Time entry"), before.id, fieldsOf(entry) + joinsDay(entry, zone) + completed(body),
+            turn = if (running) TIMER else before.id,
+            failed = { if (running) timerBack(before) { it == entry } },
+        ) { updateEntry(before.id, sent) }
+        if (running) _timer.value = entry
+    }
+
+    fun deleteEntrySoon(id: String) = Unsaved.change("Deleting a time entry", id, without(id)) { deleteEntry(id) }
+
+    fun editCategorySoon(id: String, body: JsonObject) =
+        Unsaved.change(body.text("name") ?: "Changing a category", id, withFields(id, body)) { updateCategory(id, body) }
+
+    fun deleteCategorySoon(id: String) = Unsaved.change("Deleting a category", id, without(id)) { deleteCategory(id) }
+
+    fun setGoalCategorySoon(goalId: String, categoryId: String?) =
+        Unsaved.change("Linking a goal", goalId, withFields(goalId, mapOf("categoryId" to JsonPrimitive(categoryId)))) { setGoalCategory(goalId, categoryId) }
 }
+
+private const val TIMER = "timer"
+
+private fun Entry.shownAs(otherwise: String) = title ?: tasks.joinToString(", ") { it.name }.ifEmpty { otherwise }
+
+/** This entry with what a form sends about it. */
+private fun Entry.edited(body: JsonObject, tasks: List<EntryTask>): Entry {
+    val shares = (body["taskShares"] as? JsonArray)?.map { it.jsonPrimitive.double }
+    val chosen = tasks.mapIndexed { i, t -> t.copy(share = shares?.getOrNull(i) ?: (1.0 / tasks.size), shareCategoryId = t.shareCategoryId ?: t.categoryId ?: body.text("categoryId")) }
+    val known = draft(Entry.serializer(), this)
+    val new = json.decodeFromJsonElement(Entry.serializer(), known.with(body.filterKeys { it in known }))
+    return new.copy(
+        // A new task has no id to show yet, only its name.
+        title = new.title ?: (body["newTask"] as? JsonObject)?.text("name"),
+        task = chosen.firstOrNull(), tasks = chosen, customShares = shares != null,
+        categoryId = chosen.firstOrNull()?.shareCategoryId ?: new.categoryId,
+    )
+}
+
+private fun fieldsOf(entry: Entry): Change = withFields(entry.id, draft(Entry.serializer(), entry) - "id")
+
+private fun timerIs(entry: Entry?): Change = replaces(draft(TimerResponse.serializer(), TimerResponse(entry))) { it.path == "$H/timer" }
+
+/** [entry] is among the entries of the days it covers, newest first. */
+private fun joinsDay(entry: Entry, zone: ZoneId): Change {
+    fun day(iso: String) = Instant.parse(iso).atZone(zone).toLocalDate().toString()
+    val first = day(entry.start)
+    val last = day(entry.end ?: Instant.now().toString())
+    return joins(draft(Entry.serializer(), entry), { it.text("start").orEmpty() <= entry.start }) { it.path == "$H/entries" && it.meets(first, last) }
+}
+
+/** The tasks that are done with this entry. */
+private fun completed(body: JsonObject): Change =
+    (body["completeTaskIds"] as? JsonArray).orEmpty().map { taskStatus(it.jsonPrimitive.content, "completed") }.fold(noChange, Change::plus)
+

@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.ui.unsaved
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,24 +43,23 @@ import java.time.ZoneId
 @Composable
 internal fun ToActList(repo: CaptureRepository, zone: ZoneId) {
     val loaded = load(repo, "to-act") { repo.actionable() }
-    val action = rememberAction()
     var editing by remember { mutableStateOf<Thought?>(null) }
     var adding by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
-    val all = loaded.data.orEmpty()
+    val all = loaded.data.orEmpty().filter { it.actionable }
     val (done, open) = all.partition { it.doneAt != null }
 
     @Composable
     fun Item(thought: Thought) {
         val finished = thought.doneAt != null
         Row(
-            Modifier.fillMaxWidth().card().padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().unsaved(thought.id).card().padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
                 Modifier.size(44.dp)
-                    .clickable { action.run { repo.setThoughtDone(thought.id, !finished) } }
+                    .clickable { repo.setThoughtDoneSoon(thought.id, !finished) }
                     .semantics { contentDescription = "${if (finished) "Not done" else "Done"}: ${thought.text.take(80)}" },
                 contentAlignment = Alignment.Center,
             ) {
@@ -79,12 +79,12 @@ internal fun ToActList(repo: CaptureRepository, zone: ZoneId) {
                 )
                 if (thought.taskId != null) Text("Made into a task", style = Type.label)
             }
-            if (thought.taskId == null && !finished) LButton("Task", { action.run { repo.makeTask(thought) } }, variant = Variant.Ghost)
+            if (thought.taskId == null && !finished) LButton("Task", { repo.makeTaskSoon(thought) }, variant = Variant.Ghost)
         }
     }
 
     LButton("+  New thing to act on", { adding = true }, Modifier.fillMaxWidth(), variant = Variant.Primary)
-    ErrorNote(loaded.error ?: action.error)
+    ErrorNote(loaded.error)
     if (loaded.data != null && open.isEmpty()) Text("Nothing waiting. Mark a thought to act on and it shows up here.", style = Type.bodySmall)
     open.forEach { key(it.id) { Item(it) } }
     if (done.isNotEmpty()) {

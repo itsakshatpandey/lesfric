@@ -1,35 +1,19 @@
 package dev.lesfric.feature.reflect.commit.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.CircleShape
+import dev.lesfric.core.network.keepShowing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import dev.lesfric.core.ui.bouncy
 import dev.lesfric.core.ui.IconTap
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,47 +22,34 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.ApiError
 import dev.lesfric.core.network.displayMessage
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
-import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.Shape
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
-import dev.lesfric.core.ui.Variant
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 internal class Loaded<T>(val data: T?, val error: String?, val retry: () -> Unit)
 
-/** Loads with [fetch], and again after every write. Old data stays on screen meanwhile. */
+/**
+ * Shows what [fetch] came to last time, then what it comes to now, and again after every write.
+ * [fresh] is for a form that must not start from an old copy: it waits for the server.
+ */
 @Composable
-internal fun <T> load(repo: CommitRepository, key: Any?, fetch: suspend () -> T): Loaded<T> {
+internal fun <T> load(repo: CommitRepository, key: Any?, fresh: Boolean = false, fetch: suspend () -> T): Loaded<T> {
     val revision by repo.revision.collectAsState()
     var data by remember(key) { mutableStateOf<T?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(key, revision, attempt) {
-        try {
-            data = fetch()
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.displayMessage()
-        }
+        keepShowing(fetch, { data = it }, { error = it }, fresh)
     }
     return Loaded(data, error) { attempt++ }
 }

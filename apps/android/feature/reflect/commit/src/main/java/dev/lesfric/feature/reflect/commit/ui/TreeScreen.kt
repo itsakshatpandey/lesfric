@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.core.ui.unsaved
 import dev.lesfric.core.ui.IconTap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -112,7 +113,6 @@ internal fun TreeScreen(repo: CommitRepository, timeStats: TimeStatsSource, id: 
     var toggled by remember { mutableStateOf(emptySet<String>()) }
     val collapsed = remember(tree.data, toggled) { tree.data?.let { collapsedIds(it, toggled) }.orEmpty() }
     var moveError by remember { mutableStateOf<Throwable?>(null) }
-    var pinError by remember { mutableStateOf<Throwable?>(null) }
     var pendingMove by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -153,13 +153,7 @@ internal fun TreeScreen(repo: CommitRepository, timeStats: TimeStatsSource, id: 
             LButton("Add sub-goal", { sheet = TreeSheet.Add(s.node) }, Modifier.fillMaxWidth())
             LButton(if (s.node.isFocused) "Unpin from focus" else "Pin to focus", {
                 dismiss()
-                scope.launch {
-                    try {
-                        repo.updateGoal(s.node.id, buildJsonObject { put("isFocused", !s.node.isFocused) })
-                    } catch (e: Exception) {
-                        pinError = e
-                    }
-                }
+                repo.pinSoon(s.node.id, !s.node.isFocused)
             }, Modifier.fillMaxWidth())
             LButton("Edit", { sheet = TreeSheet.Edit(s.node) }, Modifier.fillMaxWidth())
             if (s.node.children.isNotEmpty()) {
@@ -181,9 +175,6 @@ internal fun TreeScreen(repo: CommitRepository, timeStats: TimeStatsSource, id: 
             }
         }
         null -> Unit
-    }
-    pinError?.let { error ->
-        Sheet("Couldn't change the focus", { pinError = null }) { WriteError(error) }
     }
     moveError?.let { error ->
         Sheet("Couldn't move that goal", { moveError = null }) {
@@ -405,6 +396,7 @@ private fun NodeCard(
                 scaleX = pop
                 scaleY = pop
             }
+            .unsaved(node.id)
             .card(if (isRoot) Tokens.signal else if (targeted) Tokens.line else Tokens.surface)
             .border(2.dp, border, Shape)
             .semantics { contentDescription = "Goal ${node.name}" },

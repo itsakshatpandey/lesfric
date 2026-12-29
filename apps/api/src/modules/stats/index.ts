@@ -1,3 +1,4 @@
+import { NEW_SINCE } from '../../shared/time/new-since.js';
 import {
   IdSchema,
   StatParamsSchema,
@@ -39,9 +40,6 @@ export interface StatsSources {
   notes(userId: string): Promise<NoteInfo[]>;
 }
 
-/** Earlier records were brought over from other apps to be kept, and would skew what is new. */
-const NEW_SINCE = '2026-12-01';
-
 function sinceDate(range: StatQuery['range'], today: string): string | null {
   switch (range) {
     // Looking back to before it began, there is only the older record.
@@ -57,6 +55,8 @@ function sinceDate(range: StatQuery['range'], today: string): string | null {
 }
 
 /** Patterns across everything recorded, one set of panels for each part of the app. */
+const DistractionQuery = z.object({ from: z.iso.date(), to: z.iso.date() });
+
 export function createStatsModule({ clock, sources }: { clock: Clock; sources: StatsSources }): {
   router: Router;
 } {
@@ -105,6 +105,20 @@ export function createStatsModule({ clock, sources }: { clock: Clock; sources: S
   }
 
   const router = Router();
+  router.get('/distractions', async (req, res) => {
+    const { from, to } = parseQuery(DistractionQuery, req);
+    const days = await sources.distraction(requireCtx(req), from, to);
+    const lost = new Map<string, number>();
+    for (const v of days.flatMap((d) => d.visits)) {
+      lost.set(v.label, (lost.get(v.label) ?? 0) + (v.end.getTime() - v.start.getTime()));
+    }
+    res.json(
+      [...lost]
+        .map(([label, ms]) => ({ label, minutes: Math.round(ms / 60_000) }))
+        .filter((x) => x.minutes > 0)
+        .sort((a, b) => b.minutes - a.minutes),
+    );
+  });
   router.get('/person/:id', async (req, res) => {
     const { id } = parseParams(z.object({ id: IdSchema }), req);
     const query = parseQuery(StatQuerySchema, req);

@@ -27,7 +27,7 @@ internal fun remindersOf(
     val active = plans.filter { it.active && (it.taskId == null || it.taskId !in running) }
 
     val timed = active.filter { it.trigger == "time" && it.minute != null }.flatMap { plan ->
-        days.filter { it.dayOfWeek.value in plan.days }.map { date ->
+        days.filter { it.dayOfWeek.value in plan.days && (plan.until == null || it.toString() <= plan.until) }.map { date ->
             Reminder("plan:${plan.id}:$date", at(date, plan.minute!!), plan.label, "You planned this for ${clockOfMinute(plan.minute)}", plan.taskId)
         }
     }
@@ -49,3 +49,15 @@ fun dueNow(reminders: List<Reminder>, sent: Set<String>, now: Long): List<Remind
 /** When to look again: at the next one still to come, and at least every [every] regardless. */
 fun nextCheck(reminders: List<Reminder>, now: Long, every: Long): Long =
     minOf(reminders.firstOrNull { it.at > now }?.at ?: Long.MAX_VALUE, now + every)
+
+/** When the week just gone is asked about, on a Monday. */
+private const val REVIEW_MINUTE = 9 * 60
+
+/** Monday morning's nudge, if today or tomorrow is one. [pending] is whether the week before today's is unreviewed. */
+internal fun reviewReminder(today: String, pending: Boolean, zone: ZoneId): Reminder? {
+    val date = listOf(LocalDate.parse(today), LocalDate.parse(today).plusDays(1)).firstOrNull { it.dayOfWeek.value == 1 } ?: return null
+    // Tomorrow's is only there to set the alarm: it is asked again on the day.
+    if (date.toString() == today && !pending) return null
+    val at = date.atStartOfDay(zone).plusMinutes(REVIEW_MINUTE.toLong()).toInstant().toEpochMilli()
+    return Reminder("review:$date", at, "Review last week", "See how it went and set this week’s targets.", null)
+}

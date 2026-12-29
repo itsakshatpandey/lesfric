@@ -1,6 +1,6 @@
 /**
- * How one part of a day leads to the next: what comes before social media, how long focus lasts,
- * what breaks it, and what that costs.
+ * How one part of a day leads to the next: late nights, what comes before social media, how long
+ * work and focus last, what breaks focus, and what that costs.
  */
 import { addDays, daysBetween } from '../../../shared/time/dates.js';
 import type { DistractionDay } from './data.js';
@@ -25,6 +25,10 @@ const MINUTE = 60_000;
 const DAY_STARTS = 4;
 /** Up past this hour counts as a late night. */
 const LATE = 26;
+/** Days with less tracked than this say little about how the day went. */
+const FULL_DAY = 4 * HOUR;
+/** A long stretch of work. */
+const LONG = 90 * MINUTE;
 /** Two entries further apart than this don't lead into each other. */
 const NEXT_WITHIN = 20 * MINUTE;
 /** Work this close to the last of it carries straight on. */
@@ -48,18 +52,13 @@ interface Entry {
 
 /** The finished entries of the range, oldest first, and what counts as work among them. */
 export function timeline(model: Model) {
-  const { categories, goals, tasks } = model.data;
+  const { categories, tasks } = model.data;
   const named = (test: RegExp) =>
     new Set(categories.filter((c) => test.test(c.name)).map((c) => c.id));
   const social = named(/^social media$/i);
   const sleep = named(/^sleep/i);
-  const leisure = new Set(categories.filter((c) => c.leisure).map((c) => c.id));
-  // Work is what goals are made of.
-  const work = new Set(
-    goals.flatMap((g) =>
-      g.categoryId && !leisure.has(g.categoryId) && !social.has(g.categoryId) ? [g.categoryId] : [],
-    ),
-  );
+  // The user's own list of what is work. Having a goal under a category doesn't make it one.
+  const work = named(/^(upskilling|work|job search|ai driven development)$/i);
   const task = new Map(tasks.map((t) => [t.id, t]));
   const clock = new Intl.DateTimeFormat('en-GB', {
     timeZone: model.timezone,
@@ -111,6 +110,38 @@ export function timeline(model: Model) {
 }
 
 type Timeline = ReturnType<typeof timeline>;
+
+const clockTime = (hour: number) => {
+  const minutes = Math.round((hour % 24) * 60);
+  return `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+};
+
+function lateNights(model: Model, t: Timeline): StatRow[] {
+  const kinds = [
+    { id: 'late', label: 'After a late night', late: true },
+    { id: 'other', label: 'After other nights', late: false },
+  ];
+  return kinds.flatMap(({ id, label, late }) => {
+    const days = [...t.days].filter(
+      ([day, list]) =>
+        t.lateBefore(day) === late && sum(list.map((e) => e.end - e.start)) >= FULL_DAY,
+    );
+    if (days.length === 0) return [];
+    const worked = days.map(([, list]) => sum(list.filter(t.isWork).map((e) => e.end - e.start)));
+    const starts = days.flatMap(([, list]) => list.find(t.isWork)?.from ?? []);
+    return [
+      row(id, label, `${hours(mean(worked) ?? 0)} of work`, {
+        note: [
+          starts.length > 0 && `starting around ${clockTime(median(starts))}`,
+          count(days.length, 'day'),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        thin: days.length < model.enough,
+      }),
+    ];
+  });
+}
 
 function beforeSocial(model: Model, t: Timeline): StatRow[] {
   const led = new Map<string | null, { n: number; hits: number }>();
@@ -169,6 +200,35 @@ const parts = [
   { id: 'evening', label: '17 to 21', from: 17, to: 21 },
   { id: 'night', label: 'After 21', from: 21, to: DAY_STARTS + 24 },
 ];
+
+/** Work entries, with those that carry straight on joined into one stretch. */
+function stretches(t: Timeline): Entry[] {
+  const out: Entry[] = [];
+  for (const e of t.entries) {
+    if (!t.isWork(e)) continue;
+    const last = out.at(-1);
+    if (last?.categoryId === e.categoryId && e.start - last.end <= JOINED_WITHIN) {
+      last.end = Math.max(last.end, e.end);
+    } else out.push({ ...e });
+  }
+  return out;
+}
+
+function longWork(model: Model, t: Timeline): StatRow[] {
+  const all = stretches(t);
+  return parts.flatMap(({ id, label, from, to }) => {
+    const list = all.filter((e) => e.from >= from && e.from < to);
+    if (list.length === 0) return [];
+    const long = list.filter((e) => e.end - e.start >= LONG).length;
+    return [
+      row(id, `Started ${label.toLowerCase()}`, percent(long / list.length), {
+        note: `${count(list.length, 'stretch', 'stretches')} · typically ${hours(median(list.map((e) => e.end - e.start)))}`,
+        score: long / list.length,
+        thin: list.length < model.enough,
+      }),
+    ];
+  });
+}
 
 /** Fewer week-to-week moves than this and any two things look linked. */
 const MIN_MOVES = 8;
@@ -239,11 +299,24 @@ export function flowPanels(model: Model): StatPanel[] {
   const t = timeline(model);
   return [
     panel(
+      'late',
+      'What a late night costs',
+      'The day after being up past 2am, against other days.',
+      lateNights(model, t),
+    ),
+    panel(
       'before-social',
       'What leads you to social media',
       'How often it was the next thing you did, by what came before.',
       beforeSocial(model, t),
       'Shows up once social media follows something you tracked.',
+    ),
+    panel(
+      'long',
+      'When long work happens',
+      'How many stretches of work lasted 90 minutes or more, by when they began.',
+      longWork(model, t),
+      'Track time under Upskilling, Work, Job search or AI Driven Development.',
     ),
     panel(
       'squeezed',

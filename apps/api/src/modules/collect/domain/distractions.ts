@@ -46,6 +46,64 @@ export function visits(
   return out;
 }
 
+/** Visits of several devices on one line: a moment that two of them claim goes to the earlier. */
+export function inOneLine(list: readonly Visit[]): Visit[] {
+  const out: Visit[] = [];
+  let taken = -Infinity;
+  for (const v of [...list].sort((a, b) => a.start - b.start)) {
+    const start = Math.max(v.start, taken);
+    if (v.end - start >= 1000) out.push({ ...v, start });
+    taken = Math.max(taken, v.end);
+  }
+  return out;
+}
+
+/** A stretch in which something pulled attention away, on any device. */
+export interface Pull {
+  start: number;
+  end: number;
+  label: string;
+  /** False once it was chosen not to count. */
+  counted: boolean;
+}
+
+export const pullOf = (p: Piece): Pull => ({
+  start: p.start,
+  end: p.end,
+  label: p.source ?? p.label,
+  counted: !p.allowed,
+});
+
+/** Overlapping stretches joined, oldest first, so that no moment is in two of them. */
+function joined(list: readonly { start: number; end: number }[]) {
+  const out: { start: number; end: number }[] = [];
+  for (const { start, end } of [...list].sort((a, b) => a.start - b.start)) {
+    const last = out.at(-1);
+    if (last && start <= last.end) last.end = Math.max(last.end, end);
+    else out.push({ start, end });
+  }
+  return out;
+}
+
+const lengthOf = (list: readonly { start: number; end: number }[]) =>
+  list.reduce((sum, x) => sum + x.end - x.start, 0);
+
+/**
+ * What the pulls come to: per app or site, longest first, and altogether. Two devices at the
+ * same moment cost that moment once.
+ */
+export function chargeOf(pulls: readonly Pull[]) {
+  const byLabel = new Map<string, Pull[]>();
+  for (const p of pulls) byLabel.set(p.label, [...(byLabel.get(p.label) ?? []), p]);
+  const by = [...byLabel]
+    .map(([label, list]) => {
+      const at = joined(list);
+      return { label, at, ms: lengthOf(at), counted: list.some((p) => p.counted) };
+    })
+    .sort((a, b) => b.ms - a.ms);
+  return { by, lost: lengthOf(joined(pulls.filter((p) => p.counted))) };
+}
+
 /** A day's visits as they are kept. */
 export interface DistractionLog {
   date: string;

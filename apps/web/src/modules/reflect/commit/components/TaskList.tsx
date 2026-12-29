@@ -3,6 +3,7 @@ import { useCallback, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { addDays, dueIn, shortDate } from '../../../../shared/lib/dates';
 import { matches } from '../../../../shared/lib/search';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import { useHotkey } from '../../../../shared/lib/use-hotkey';
 import { Burst } from '../../../../shared/ui/Burst';
 import { Button } from '../../../../shared/ui/Button';
@@ -19,15 +20,15 @@ import {
   useAllTasks,
   useCompletions,
   useConvertTaskToGoal,
-  useDeleteTask,
+  useSetTaskStatus,
   useSubtreeTasks,
   useTasks,
+  useTaskSaver,
   useTaskTotals,
   useTimeNotes,
   useToday,
   useToggleCompletion,
   useTree,
-  useUpdateTask,
 } from '../hooks/queries';
 import { useCommitDeps } from '../hooks/commit-context';
 import { canChangeKind, TaskFormDialog } from './TaskFormDialog';
@@ -82,7 +83,8 @@ function Row({
 }) {
   const today = useToday();
   const { taskAction } = useCommitDeps();
-  const update = useUpdateTask();
+  const status = useSetTaskStatus();
+  const unsaved = useUnsaved();
   const toggle = useToggleCompletion();
   const convert = useConvertTaskToGoal();
   const recurring = task.kind === 'recurring';
@@ -90,7 +92,7 @@ function Row({
   // Ticking a repeating task marks today, until the whole task is completed.
   const daily = recurring && task.status !== 'completed';
   const on = daily ? task.isDoneToday === true : task.status === 'completed';
-  const error = update.error ?? toggle.error ?? convert.error;
+  const { error } = convert;
   // Bumped on every tick, so the sparks play again each time.
   const [bursts, setBursts] = useState(0);
   const [showNotes, setShowNotes] = useState(false);
@@ -101,14 +103,14 @@ function Row({
       if (!daily) onFinish(task.id);
     }
     if (daily) toggle.mutate({ taskId: task.id, date: today, done: on });
-    else update.mutate({ id: task.id, patch: { status: on ? 'started' : 'completed' } });
+    else status.mutate({ id: task.id, status: on ? 'started' : 'completed' });
   }
 
   const items: MenuItem[] = [
     ...statusMoves(task.kind, task.status).map((move) => ({
       label: move.label,
       onSelect: () => {
-        update.mutate({ id: task.id, patch: { status: move.to } });
+        status.mutate({ id: task.id, status: move.to });
       },
     })),
     {
@@ -150,6 +152,7 @@ function Row({
   const action = daily ? (on ? 'Undo today' : 'Mark done today') : on ? 'Reopen' : 'Mark done';
   return (
     <li
+      {...unsaved(task.id)}
       className={`${s.row} rise`}
       style={{ '--i': index } as CSSProperties}
       data-testid="task-row"
@@ -160,7 +163,7 @@ function Row({
         className={s.check}
         data-on={on || undefined}
         data-recurring={recurring || undefined}
-        disabled={task.status === 'cancelled' || update.isPending || toggle.isPending}
+        disabled={task.status === 'cancelled' || status.isPending || toggle.isPending}
         aria-label={`${action}: ${task.name}`}
         title={action}
         onClick={check}
@@ -225,7 +228,7 @@ function isShown(task: Task, filter: Filter, kept: ReadonlySet<string>) {
 }
 
 function DeleteTaskDialog({ task, onClose }: { task: Task; onClose: () => void }) {
-  const remove = useDeleteTask();
+  const saver = useTaskSaver();
   return (
     <Dialog title={`Delete “${task.name}”`} onClose={onClose}>
       <p>
@@ -234,14 +237,13 @@ function DeleteTaskDialog({ task, onClose }: { task: Task; onClose: () => void }
           : ''}
         This can't be undone.
       </p>
-      <ErrorNote error={remove.error} />
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
         <Button
           variant="danger"
-          disabled={remove.isPending}
           onClick={() => {
-            remove.mutate(task.id, { onSuccess: onClose });
+            saver.remove(task.id);
+            onClose();
           }}
         >
           Delete

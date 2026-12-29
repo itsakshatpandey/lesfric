@@ -53,7 +53,14 @@ fun IconTap(icon: ImageVector, description: String, onClick: () -> Unit, modifie
 
 /** A row of exclusive options. */
 @Composable
-fun Choice(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+fun Choice(
+    label: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    /** Shown greyed out, and can't be picked. */
+    disabled: Set<String> = emptySet(),
+    onSelect: (String) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Label(label)
         var open by remember { mutableStateOf(false) }
@@ -63,15 +70,20 @@ fun Choice(label: String, options: List<Pair<String, String>>, selected: String,
                     .clickable { open = true }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(options.first { it.first == selected }.second, style = Type.body, modifier = Modifier.weight(1f))
+                Text(options.first { it.first == selected }.second.trimStart { it == '\u00A0' }, style = Type.body, modifier = Modifier.weight(1f))
                 Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Tokens.text2)
             }
             DropdownMenu(open, { open = false }, shape = Shape, containerColor = Tokens.raised) {
                 options.forEach { (value, text) ->
-                    DropdownMenuItem(text = { Text(text, style = Type.body) }, onClick = {
-                        open = false
-                        onSelect(value)
-                    })
+                    val off = value in disabled
+                    DropdownMenuItem(
+                        text = { Text(text, style = if (off) Type.body.copy(color = Tokens.text2.copy(alpha = 0.5f)) else Type.body) },
+                        enabled = !off,
+                        onClick = {
+                            open = false
+                            onSelect(value)
+                        },
+                    )
                 }
             }
         }

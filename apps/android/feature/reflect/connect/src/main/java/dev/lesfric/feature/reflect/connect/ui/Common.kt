@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.network.keepShowing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,26 +38,32 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal class Loaded<T>(val data: T?, val error: String?, val retry: () -> Unit)
+internal class Loaded<T>(
+    val data: T?,
+    val error: String?,
+    /** Whether [data] is what the server says now, not only what it said last time. */
+    val checked: Boolean,
+    val retry: () -> Unit,
+)
 
-/** Loads with [fetch], and again after every write. Old data stays on screen meanwhile. */
+/**
+ * Shows what [fetch] came to last time, then what it comes to now, and again after every write.
+ * [fresh] is for a form that must not start from an old copy: it waits for the server.
+ */
 @Composable
-internal fun <T> load(repo: ConnectRepository, key: Any?, fetch: suspend () -> T): Loaded<T> {
+internal fun <T> load(repo: ConnectRepository, key: Any?, fresh: Boolean = false, fetch: suspend () -> T): Loaded<T> {
     val revision by repo.revision.collectAsState()
     var data by remember(key) { mutableStateOf<T?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
+    var checked by remember(key) { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(key, revision, attempt) {
-        try {
-            data = fetch()
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.displayMessage()
-        }
+        keepShowing(fetch, { data = it }, {
+            error = it
+            if (it == null) checked = true
+        }, fresh)
     }
-    return Loaded(data, error) { attempt++ }
+    return Loaded(data, error, checked) { attempt++ }
 }
 
 /** One write at a time, with its error kept for the form to show. */

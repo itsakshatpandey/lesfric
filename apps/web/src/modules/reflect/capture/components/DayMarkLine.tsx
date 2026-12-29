@@ -2,7 +2,6 @@ import { PencilLine } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
-import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextField } from '../../../../shared/ui/Field';
 import type { DayMark } from '../api/capture-api';
 import { useDayMark, useSaveDayMark } from '../hooks/queries';
@@ -61,10 +60,12 @@ function DayMarkDialog({
 
   function submit(e: SyntheticEvent) {
     e.preventDefault();
-    save.mutate(
-      { date, title: title.trim() || null, rating: rating === '' ? null : Number(rating) },
-      { onSuccess: onClose },
-    );
+    save.mutate({
+      date,
+      title: title.trim() || null,
+      rating: rating === '' ? null : Number(rating),
+    });
+    onClose();
   }
 
   return (
@@ -90,10 +91,9 @@ function DayMarkDialog({
             setRating(e.target.value);
           }}
         />
-        <ErrorNote error={save.error} />
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
+          <Button type="submit" variant="primary">
             Save
           </Button>
         </DialogActions>

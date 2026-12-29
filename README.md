@@ -38,6 +38,20 @@ ChatGPT, and no model API or key is used. PDF export uses your installed Google 
 
 Images are kept in `apps/api/data/record/`, which is gitignored.
 
+## Reach
+
+Finds jobs, tailors your resume to each without making anything up, and tracks applications.
+Open **Reach**, add your resume under **My Resume**, then press **Check now**. The first look at
+every company takes several checks.
+
+- The AI parts (fit notes, tailored resumes, reading a pasted resume) are off unless
+  `REACH_AI_ENABLED=true`. They run the `claude` CLI on your own Claude login, so no API key.
+- `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` (free at developer.adzuna.com) add one more job source.
+- [apps/extension](apps/extension) fills application forms for you. It never submits.
+- [apps/mail-script](apps/mail-script) is optional: status suggestions from your Gmail.
+
+Local checks happen only when you press the button. For checks by themselves, see `DEPLOY.md`.
+
 ## Android app
 
 The same app for Android, in [apps/android](apps/android) (Kotlin, Jetpack Compose). It talks to

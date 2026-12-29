@@ -1,0 +1,209 @@
+.card {
+  composes: night from './palette.module.css';
+  padding: 26px 28px;
+  border-radius: 28px;
+}
+.card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+}
+.card h3 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.card header span {
+  font-size: 13px;
+  color: var(--dim);
+}
+.scroll {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+.scroll svg {
+  display: block;
+  width: 100%;
+  min-width: 720px;
+}
+.card text {
+  fill: var(--ink-on);
+  font: 600 12px var(--font-ui);
+  text-anchor: middle;
+  pointer-events: none;
+}
+.column text {
+  fill: var(--dim);
+}
+.column line,
+.level {
+  stroke: rgb(255 255 255 / 0.05);
+}
+.level {
+  stroke: rgb(255 255 255 / 0.16);
+  stroke-dasharray: 2 7;
+}
+.card text.side {
+  fill: #6d737f;
+  font-size: 11px;
+  font-weight: 500;
+  text-anchor: start;
+}
+.mood,
+.moodGlow {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+}
+.moodGlow {
+  stroke-width: 34;
+  opacity: 0.045;
+}
+.mood {
+  stroke-width: 1.6;
+  opacity: 0.4;
+  stroke-dasharray: 1;
+  animation: draw 1.8s var(--ease) both;
+}
+.thread {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 1;
+  opacity: 0.55;
+  animation: draw 1.4s var(--ease) 300ms both;
+  transition: opacity 260ms ease;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.tie {
+  fill: none;
+  stroke-width: 1.2;
+  opacity: 0.22;
+  transition: opacity 260ms ease;
+}
+.tie[data-lit],
+.thread[data-lit] {
+  stroke-width: 2.6;
+  opacity: 1;
+}
+.tie[data-dim],
+.thread[data-dim] {
+  opacity: 0.05;
+}
+.bubble,
+.person {
+  outline: none;
+  transition:
+    transform 380ms var(--spring),
+    opacity 260ms ease;
+}
+.bubble {
+  cursor: pointer;
+  animation: bloom 620ms var(--spring) calc(var(--i) * 60ms) backwards;
+}
+@keyframes bloom {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+.bubble:hover,
+.bubble[data-open] {
+  transform: scale(1.16);
+}
+.bubble[data-dim],
+.person[data-dim] {
+  opacity: 0.16;
+}
+.aura {
+  fill: var(--tone);
+  opacity: 0.2;
+}
+.core {
+  fill: var(--tone);
+  stroke: rgb(255 255 255 / 0.4);
+}
+.bubble:focus-visible .core,
+.bubble[data-open] .core {
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+.card text.name {
+  font-size: 11px;
+  font-weight: 500;
+  paint-order: stroke;
+  stroke: var(--night);
+  stroke-width: 4px;
+}
+.name[data-quiet] {
+  opacity: 0;
+}
+.bubble:hover .name,
+.bubble:focus-visible .name,
+.bubble[data-open] .name {
+  opacity: 1;
+}
+.person circle {
+  fill: var(--card);
+  stroke: #4b4f5a;
+}
+.person:hover circle {
+  stroke: #fff;
+}
+.detail {
+  margin-top: 14px;
+  padding: 16px 18px;
+  background: var(--card);
+  border-radius: 20px;
+  font-size: 14px;
+  animation: open 360ms var(--ease);
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.detail b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.detail i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.detail ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.detail small {
+  margin-left: 8px;
+  color: var(--dim);
+}
+@media (max-width: 720px) {
+  .card {
+    padding: 20px 16px;
+    border-radius: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

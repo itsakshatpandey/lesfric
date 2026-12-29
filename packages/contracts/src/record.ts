@@ -30,6 +30,8 @@ export const NoteSummarySchema = z.object({
   isFolder: z.boolean(),
   /** The goals this note is about, so each goal can show its notes. */
   goalIds: z.array(IdSchema),
+  /** Null follows the note above; a top note with null is revised. */
+  revise: z.boolean().nullable(),
   title: z.string(),
   order: z.number(),
   updatedAt: z.string(),
@@ -61,6 +63,8 @@ export const PatchNoteRequestSchema = z.strictObject({
   blocks: Blocks.optional(),
   parentNoteId: IdSchema.nullable().optional(),
   goalIds: z.array(IdSchema).max(50).optional(),
+  /** Whether this note and everything under it is asked about. */
+  revise: z.boolean().optional(),
   /** Keep what is there now as a version, however recent the last one is. */
   keepVersion: z.boolean().optional(),
 });
@@ -78,6 +82,8 @@ export const CreateJobRequestSchema = z.strictObject({
   startFrom: z.string().trim().max(300).nullable().default(null),
   /** A conversation to put in the prompt, when it isn't pasted into the chat that had it. */
   conversation: z.string().trim().max(100_000).nullable().default(null),
+  /** Ask for questions on the target note, with nothing added to it. */
+  cardsOnly: z.boolean().default(false),
 });
 export type CreateJobRequest = z.input<typeof CreateJobRequestSchema>;
 
@@ -86,9 +92,54 @@ export const JobReplyRequestSchema = z.strictObject({
 });
 export type JobReplyRequest = z.infer<typeof JobReplyRequestSchema>;
 
+export type CardType = 'recall' | 'why' | 'scenario' | 'compare' | 'cloze' | 'mcq' | 'order';
+
+export interface CardDraft {
+  type: CardType;
+  question: string;
+  answer: string;
+  /** For `mcq` the choices, the right one first. For `order` the steps in their order. */
+  options: string[];
+  section: string | null;
+}
+
+export const RatingSchema = z.enum(['again', 'hard', 'good']);
+export type Rating = z.infer<typeof RatingSchema>;
+export const ReviewCardRequestSchema = z.strictObject({ rating: RatingSchema });
+export const PatchCardRequestSchema = z.strictObject({
+  question: z.string().trim().min(1).max(2000).optional(),
+  answer: z.string().trim().max(4000).optional(),
+});
+export type PatchCardRequest = z.infer<typeof PatchCardRequestSchema>;
+
+export interface SessionCard {
+  id: string;
+  type: CardType;
+  question: string;
+  answer: string;
+  options: string[];
+  noteId: string;
+  noteTitle: string;
+  blockId: string | null;
+  /** Days until it comes back, for each way of answering. */
+  days: Record<Rating, number>;
+}
+
+export interface CardSessionResponse {
+  cards: SessionCard[];
+  /** Everything due now, which may be more than one session holds. */
+  due: number;
+}
+
+export interface RevisionPage {
+  noteId: string;
+  title: string;
+  blocks: NoteBlock[];
+}
+
 export interface NoteChange {
   id: string;
-  type: 'new' | 'add' | 'correct';
+  type: 'new' | 'add' | 'correct' | 'cards';
   /** The new note's title, or the title of the note that changes. */
   title: string;
   noteId: string | null;
@@ -100,6 +151,7 @@ export interface NoteChange {
   sectionTitle: string | null;
   oldText: string | null;
   blocks: NoteBlock[];
+  cards: CardDraft[];
 }
 
 export interface JobResponse {
@@ -121,6 +173,8 @@ export const ApplyJobRequestSchema = z.strictObject({
         /** For a new note, where you want it instead of what was suggested. */
         parentNoteId: IdSchema.nullable().optional(),
         title: Title.optional(),
+        /** Which of its questions to keep, by position. Left out: all. */
+        cards: z.array(z.int().min(0)).max(200).optional(),
       }),
     )
     .max(200),

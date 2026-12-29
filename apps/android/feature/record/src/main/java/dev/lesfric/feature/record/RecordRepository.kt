@@ -31,7 +31,7 @@ import retrofit2.http.Query
 import retrofit2.http.Streaming
 
 @Serializable
-data class NoteSummary(val id: String, val parentNoteId: String?, val title: String, val order: Double, val isFolder: Boolean = false, val goalIds: List<String> = emptyList())
+data class NoteSummary(val id: String, val parentNoteId: String?, val title: String, val order: Double, val isFolder: Boolean = false, val goalIds: List<String> = emptyList(), val revise: Boolean? = null)
 
 /** [blocks] stay as the editor's own JSON; only the editor and the preview look inside. */
 @Serializable
@@ -46,7 +46,7 @@ data class NoteVersion(val id: String, val title: String, val blocks: JsonArray,
 @Serializable
 data class NoteChange(
     val id: String,
-    /** "new", "add" or "correct". */
+    /** "new", "add", "correct" or "cards". */
     val type: String,
     val title: String,
     val parentNoteId: String? = null,
@@ -54,7 +54,32 @@ data class NoteChange(
     val sectionTitle: String? = null,
     val oldText: String? = null,
     val blocks: JsonArray,
+    val cards: List<CardDraft> = emptyList(),
 )
+
+@Serializable
+data class CardDraft(val type: String, val question: String, val answer: String, val options: List<String> = emptyList())
+
+@Serializable
+data class Days(val again: Int, val hard: Int, val good: Int)
+
+@Serializable
+data class SessionCard(
+    val id: String,
+    val type: String,
+    val question: String,
+    val answer: String,
+    val options: List<String> = emptyList(),
+    val noteId: String,
+    val noteTitle: String,
+    val days: Days,
+)
+
+@Serializable
+data class CardSession(val cards: List<SessionCard>, val due: Int)
+
+@Serializable
+data class RevisionPage(val noteId: String, val title: String, val blocks: JsonArray)
 
 @Serializable
 data class Job(
@@ -126,7 +151,24 @@ private interface RecordApi {
 
     @DELETE("record/jobs/{id}")
     suspend fun discard(@Path("id") id: String)
+
+    @GET("record/cards/session")
+    suspend fun cardSession(): CardSession
+
+    @POST("record/cards/{id}/review")
+    suspend fun reviewCard(@Path("id") id: String, @Body body: JsonObject)
+
+    @PATCH("record/cards/{id}")
+    suspend fun editCard(@Path("id") id: String, @Body body: JsonObject)
+
+    @DELETE("record/cards/{id}")
+    suspend fun deleteCard(@Path("id") id: String)
+
+    @GET("record/notes/{id}/revision")
+    suspend fun revisionPages(@Path("id") id: String): List<RevisionPage>
 }
+
+internal const val REVISE = "revise"
 
 class RecordRepository(retrofit: Retrofit) {
     private val service = retrofit.create<RecordApi>()
@@ -151,6 +193,8 @@ class RecordRepository(retrofit: Retrofit) {
     /** A note another screen wants shown, such as one linked from a goal. */
     val openRequest = asked.asStateFlow()
     fun requestOpen(id: String?) { asked.value = id }
+    /** Asks for the revision session, from outside Record. */
+    fun requestRevise() { asked.value = REVISE }
     suspend fun note(id: String) = api { service.note(id) }
 
     suspend fun createNote(parentNoteId: String?, folder: Boolean = false) =
@@ -216,6 +260,25 @@ class RecordRepository(retrofit: Retrofit) {
     internal fun forget(noteId: String) {
         savers.remove(noteId)
     }
+
+    suspend fun cardSession() = api { service.cardSession() }
+    suspend fun revisionPages(noteId: String) = api { service.revisionPages(noteId) }
+
+    suspend fun reviewCard(id: String, rating: String) =
+        api { service.reviewCard(id, buildJsonObject { put("rating", rating) }) }.changed()
+
+    suspend fun editCard(id: String, question: String, answer: String) =
+        api { service.editCard(id, buildJsonObject { put("question", question); put("answer", answer) }) }
+
+    suspend fun deleteCard(id: String) = api { service.deleteCard(id) }.changed()
+
+    suspend fun setRevise(noteId: String, on: Boolean) {
+        patch(noteId, buildJsonObject { put("revise", on) }).changed()
+    }
+
+    suspend fun askQuestions(noteId: String) = api {
+        service.createJob(buildJsonObject { put("targetNoteId", noteId); put("cardsOnly", true) })
+    }.changed()
 
     internal fun titleSaved() {
         changes.update { it + 1 }

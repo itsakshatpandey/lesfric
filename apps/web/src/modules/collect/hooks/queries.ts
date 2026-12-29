@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '../../../shared/lib/cache';
+import { useInstant } from '../../../shared/lib/saving';
 import { useCollectDeps } from './collect-context';
 
 export function useDay(date: string, live: boolean) {
@@ -46,5 +48,22 @@ export function useChoices() {
 /** An approval makes time entries, so everything that shows time is stale after a write. */
 export function useWrite<T>(run: (input: T) => Promise<unknown>) {
   const client = useQueryClient();
-  return useMutation({ mutationFn: run, onSettled: () => client.invalidateQueries() });
+  return useMutation({
+    mutationFn: run,
+    onSettled: () => {
+      refresh(client);
+    },
+  });
+}
+
+type Span = { start: string; end: string; deviceId: string };
+
+/** Deals with drafts, which leave the list at once. */
+export function useClear<T>(label: string, drafts: Span[], run: (input: T) => Promise<unknown>) {
+  const mine = (d: Span) =>
+    drafts.some((x) => x.start === d.start && x.end === d.end && x.deviceId === d.deviceId);
+  return useInstant(label, run, () => (item) => {
+    if (!Array.isArray(item['drafts'])) return item;
+    return { ...item, drafts: (item['drafts'] as Span[]).filter((d) => !mine(d)) };
+  });
 }

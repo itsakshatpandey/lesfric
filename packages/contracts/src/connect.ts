@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CategoryColorSchema } from './chronicle.js';
+import { CategoryColorSchema, StatsQuerySchema } from './chronicle.js';
 import { DateStringSchema, IdSchema, IsoDateTimeSchema } from './common.js';
 import { interactionDetails, MediumSchema, PersonIdsSchema } from './people-links.js';
 
@@ -136,6 +136,12 @@ export const InteractionIdParamsSchema = z.object({ id: IdSchema });
 
 const personRef = { id: IdSchema, name: z.string() };
 
+export const ConnectStatsQuerySchema = StatsQuerySchema.extend({
+  /** `new` leaves out what was imported: December 2026 onwards. */
+  range: z.enum(['week', 'month', 'year', 'all', 'new']).default('week'),
+});
+export type ConnectStatsQuery = z.infer<typeof ConnectStatsQuerySchema>;
+
 export const ConnectStatsResponseSchema = z.object({
   /** Who got the time, with the same-length period before for comparison. */
   people: z.array(
@@ -154,6 +160,10 @@ export const ConnectStatsResponseSchema = z.object({
     people: z.array(z.object({ ...personRef, average: z.number(), samples: z.number() })),
   }),
   drifting: z.array(z.object({ ...personRef, usualGapDays: z.number(), daysSince: z.number() })),
+  /** The same, judged only on December 2026 onwards. */
+  driftingRecent: z.array(
+    z.object({ ...personRef, usualGapDays: z.number(), daysSince: z.number() }),
+  ),
   onYourMind: z.array(
     z.object({ ...personRef, thoughts: z.number(), feelings: z.number(), minutes: z.number() }),
   ),

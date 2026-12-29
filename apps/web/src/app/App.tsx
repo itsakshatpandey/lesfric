@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, LoginPage, RegisterPage, useAuth, type AuthApi } from '../modules/identity';
 import * as collect from '../modules/collect';
 import * as record from '../modules/record';
+import * as reach from '../modules/reach';
 import { StatsContext, StatsPage, type StatsApi } from '../modules/stats';
 import { album, capture, chronicle, commit, connect, day } from '../modules/reflect';
+import { forget, persist } from '../shared/lib/persist';
 import { Button } from '../shared/ui/Button';
 import { ErrorNote } from '../shared/ui/ErrorNote';
 import { Shell } from './Shell';
@@ -20,6 +22,7 @@ type Modules = {
   capture: Pick<capture.CaptureDeps, 'api' | 'categories' | 'goals'>;
   day: Pick<day.InsightsDeps, 'api'>;
   record: Pick<record.RecordDeps, 'api'>;
+  reach: Pick<reach.ReachDeps, 'api'>;
   collect: Omit<collect.CollectDeps, 'timezone' | 'PeoplePicker'>;
 };
 
@@ -52,6 +55,24 @@ function NewGoalSlot({
   );
 }
 
+/** Chronicle, with Collect asking what distracted from each entry it saves. */
+function ChronicleProvider({
+  deps,
+  children,
+}: {
+  deps: chronicle.ChronicleDeps;
+  children: ReactNode;
+}) {
+  const { check, dialog } = collect.useEntryCheck();
+  const value = useMemo(() => ({ ...deps, onSaved: check }), [deps, check]);
+  return (
+    <chronicle.ChronicleContext value={value}>
+      {children}
+      {dialog}
+    </chronicle.ChronicleContext>
+  );
+}
+
 function AppRoutes({ modules }: { modules: Modules }) {
   const { state } = useAuth();
   const timezone = state.status === 'signedIn' ? state.user.timezone : 'UTC';
@@ -62,7 +83,6 @@ function AppRoutes({ modules }: { modules: Modules }) {
       taskAction: (task: { id: string; name: string }) => <chronicle.StartTaskTimer task={task} />,
       goalInsights: (goalId: string) => (
         <>
-          <day.GoalPaceCard goalId={goalId} />
           <day.GoalFeeling goalId={goalId} />
         </>
       ),
@@ -116,6 +136,16 @@ function AppRoutes({ modules }: { modules: Modules }) {
     }),
     [modules.record, modules.capture.goals, modules.commit.api],
   );
+  const reachDeps = useMemo(
+    () => ({
+      ...modules.reach,
+      createGoal: async (name: string) => {
+        const made = await modules.commit.api.createGoal({ name });
+        return { id: made.id };
+      },
+    }),
+    [modules.reach, modules.commit.api],
+  );
   const collectDeps = useMemo(
     () => ({ ...modules.collect, timezone, PeoplePicker: connect.PeoplePicker }),
     [modules.collect, timezone],
@@ -129,6 +159,8 @@ function AppRoutes({ modules }: { modules: Modules }) {
           queries: {
             retry: false,
             staleTime: 10_000,
+            // What isn't on screen is kept for the day, to be shown while it is read again.
+            gcTime: 24 * 3600_000,
             // Nothing is fetched in the background: a reload, or opening a page, gets what is new.
             refetchOnWindowFocus: false,
             refetchOnReconnect: false,
@@ -136,6 +168,9 @@ function AppRoutes({ modules }: { modules: Modules }) {
         },
       }),
   );
+
+  const userId = state.status === 'signedIn' ? state.user.id : null;
+  useEffect(() => (userId ? persist(queries, userId) : undefined), [queries, userId]);
 
   if (state.status === 'loading') return null;
   if (state.status === 'error') {
@@ -154,6 +189,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
   }
   if (state.status === 'signedOut') {
     queries.clear();
+    forget();
     return (
       <Routes>
         <Route path="/login" element={<LoginPage />} />
@@ -170,50 +206,62 @@ function AppRoutes({ modules }: { modules: Modules }) {
             <day.InsightsContext value={insightsDeps}>
               <capture.CaptureContext value={captureDeps}>
                 <connect.ConnectContext value={connectDeps}>
-                  <chronicle.ChronicleContext value={chronicleDeps}>
+                  <ChronicleProvider deps={chronicleDeps}>
                     <commit.CommitContext value={commitDeps}>
                       <record.RecordContext value={recordDeps}>
-                        <Routes>
-                          <Route element={<Shell actions={<chronicle.TimerWidget />} />}>
-                            <Route
-                              path="/collect"
-                              element={<Navigate to="/chronicle/collect" replace />}
-                            />
-                            <Route path="/stats" element={<StatsPage />} />
-                            <Route path="/stats/:topic" element={<StatsPage />} />
-                            <Route path="/goals" element={<commit.GoalsPage />} />
-                            <Route path="/goals/:id" element={<commit.GoalPage />} />
-                            <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
-                            <Route path="/commit/calendar" element={<commit.CalendarPage />} />
-                            <Route path="/commit/focus" element={<commit.FocusPage />} />
-                            <Route path="/commit/tasks" element={<commit.TasksPage />} />
-                            <Route
-                              path="/chronicle/*"
-                              element={
-                                <chronicle.ChroniclePage
-                                  collect={{ Link: collect.CollectLink, Page: collect.CollectPage }}
-                                />
-                              }
-                            />
-                            <Route path="/connect/*" element={<connect.ConnectPage />} />
-                            <Route path="/capture/*" element={<capture.CapturePage />} />
-                            <Route
-                              path="/reflect"
-                              element={<day.ReflectToday timezone={timezone} />}
-                            />
-                            <Route path="/reflect/insights" element={<day.InsightsPage />} />
-                            <Route path="/reflect/week/:date" element={<day.WeekPage />} />
-                            <Route
-                              path="/reflect/:date"
-                              element={<day.ReflectPage timezone={timezone} />}
-                            />
-                            <Route path="/record/*" element={<record.RecordPage />} />
-                            <Route path="*" element={<Navigate to="/chronicle" replace />} />
-                          </Route>
-                        </Routes>
+                        <reach.ReachContext value={reachDeps}>
+                          <Routes>
+                            <Route element={<Shell actions={<chronicle.TimerWidget />} />}>
+                              <Route
+                                path="/collect"
+                                element={<Navigate to="/chronicle/collect" replace />}
+                              />
+                              <Route path="/stats" element={<StatsPage />} />
+                              <Route path="/stats/:topic" element={<StatsPage />} />
+                              <Route path="/goals" element={<commit.GoalsPage />} />
+                              <Route path="/goals/:id" element={<commit.GoalPage />} />
+                              <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
+                              <Route path="/commit/calendar" element={<commit.CalendarPage />} />
+                              <Route path="/commit/focus" element={<commit.FocusPage />} />
+                              <Route path="/commit/tasks" element={<commit.TasksPage />} />
+                              <Route
+                                path="/chronicle/*"
+                                element={
+                                  <chronicle.ChroniclePage
+                                    collect={{
+                                      Link: collect.CollectLink,
+                                      Page: collect.CollectPage,
+                                    }}
+                                  />
+                                }
+                              />
+                              <Route path="/connect/*" element={<connect.ConnectPage />} />
+                              <Route path="/capture/*" element={<capture.CapturePage />} />
+                              <Route
+                                path="/reflect"
+                                element={<day.ReflectToday timezone={timezone} />}
+                              />
+                              <Route path="/reflect/insights" element={<day.InsightsPage />} />
+                              <Route path="/reflect/plan" element={<day.PlanPage />} />
+                              <Route path="/reflect/week/:date" element={<day.WeekPage />} />
+                              <Route
+                                path="/reflect/:date"
+                                element={
+                                  <day.ReflectPage
+                                    timezone={timezone}
+                                    notice={<record.ReviseNotice />}
+                                  />
+                                }
+                              />
+                              <Route path="/record/*" element={<record.RecordPage />} />
+                              <Route path="/reach/*" element={<reach.ReachPage />} />
+                              <Route path="*" element={<Navigate to="/chronicle" replace />} />
+                            </Route>
+                          </Routes>
+                        </reach.ReachContext>
                       </record.RecordContext>
                     </commit.CommitContext>
-                  </chronicle.ChronicleContext>
+                  </ChronicleProvider>
                 </connect.ConnectContext>
               </capture.CaptureContext>
             </day.InsightsContext>

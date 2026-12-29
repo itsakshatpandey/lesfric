@@ -5,6 +5,16 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { refresh, withFields } from '../../../../shared/lib/cache';
+import {
+  isNew,
+  useInstant,
+  useNew,
+  useSaver,
+  useWithNew,
+  type New,
+} from '../../../../shared/lib/saving';
+import { useMemo } from 'react';
 import { addDays, todayIn } from '../../../../shared/lib/dates';
 import type {
   CreateGoalRequest,
@@ -15,6 +25,11 @@ import type {
   PatchScheduledTaskRequest,
   PatchTaskRequest,
   WriteOptions,
+  Goal,
+  GoalTree,
+  ScheduledTask,
+  Task,
+  TaskStatus,
 } from '../api/commit-api';
 import type { TimeRange } from '../api/time-stats';
 import { useCommitDeps } from './commit-context';
@@ -34,7 +49,10 @@ export function useToday(): string {
 
 export function useRootGoals() {
   const { api } = useCommitDeps();
-  return useQuery({ queryKey: keys.roots, queryFn: () => api.listGoals({ isRoot: true }) });
+  const query = useQuery({ queryKey: keys.roots, queryFn: () => api.listGoals({ isRoot: true }) });
+  return useWithNew<CreateGoalRequest, Goal>(query, 'goal', (input, id, at) =>
+    input.isRoot || !input.parentGoalId ? draftGoal(input, id, at) : null,
+  );
 }
 
 export function useAllGoals() {
@@ -53,24 +71,47 @@ export function useGoal(id: string | null) {
 
 export function useTree(id: string | null) {
   const { api } = useCommitDeps();
-  return useQuery({
+  const query = useQuery({
     queryKey: keys.tree(id ?? ''),
     queryFn: () => api.getTree(id ?? ''),
     enabled: id !== null,
   });
+  const added = useNew<CreateGoalRequest>('goal');
+  return {
+    error: query.error,
+    data: useMemo(() => query.data && withNewGoals(query.data, added), [query.data, added]),
+  };
+}
+
+/** The tree with the goals that aren't saved yet in their places. */
+function withNewGoals(node: GoalTree, added: New<CreateGoalRequest>[]): GoalTree {
+  if (added.length === 0) return node;
+  const children = node.children.map((c) => withNewGoals(c, added));
+  const mine = added.filter(
+    (a) => a.input.parentGoalId === node.id && !children.some((c) => c.id === a.sent?.id),
+  );
+  return { ...node, children: [...children, ...mine.map((a) => draftGoal(a.input, a.id, a.at))] };
 }
 
 /** Several trees at once, sharing the cache with `useTree`. */
 export function useTrees(ids: string[]) {
   const { api } = useCommitDeps();
   return useQueries({
-    queries: ids.map((id) => ({ queryKey: keys.tree(id), queryFn: () => api.getTree(id) })),
+    queries: ids
+      .filter((id) => !isNew(id))
+      .map((id) => ({ queryKey: keys.tree(id), queryFn: () => api.getTree(id) })),
   });
 }
 
 export function useTasks(goalId: string | null) {
   const { api } = useCommitDeps();
-  return useQuery({ queryKey: keys.tasks(goalId), queryFn: () => api.listTasks(goalId) });
+  const query = useQuery({
+    queryKey: keys.tasks(goalId),
+    queryFn: () => api.listTasks(goalId),
+  });
+  return useWithNew<NewTask, Task>(query, 'task', (v, id, at) =>
+    v.goalId === goalId ? draftTask(v, id, at, '') : null,
+  );
 }
 
 /** The tasks of a goal together with those of every goal under it. */
@@ -99,6 +140,7 @@ export function useCompletions(taskId: string, days: number) {
   const from = addDays(to, 1 - days);
   return useQuery({
     queryKey: keys.completions(taskId, from),
+    enabled: !isNew(taskId),
     queryFn: () => api.listCompletions(taskId, from, to),
   });
 }
@@ -140,13 +182,20 @@ function useWrite<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResul
   const client = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => {
+      refresh(client);
+    },
   });
 }
 
 export function useCreateGoal() {
   const { api } = useCommitDeps();
-  return useWrite((input: CreateGoalRequest) => api.createGoal(input));
+  const client = useQueryClient();
+  // Waits for the reads: whoever asked for the goal picks it straight away.
+  return useMutation({
+    mutationFn: (input: CreateGoalRequest) => api.createGoal(input),
+    onSuccess: () => client.invalidateQueries(),
+  });
 }
 
 export function useUpdateGoal() {
@@ -154,6 +203,59 @@ export function useUpdateGoal() {
   return useWrite((v: { id: string; patch: PatchGoalRequest } & WriteOptions) =>
     api.updateGoal(v.id, v.patch, v),
   );
+}
+
+/** Pins a goal to the focus page, or unpins it. */
+export function usePinGoal() {
+  const { api } = useCommitDeps();
+  return useInstant(
+    'Pinning a goal',
+    ({ id, isFocused }: { id: string; isFocused: boolean }) => api.updateGoal(id, { isFocused }),
+    ({ id, isFocused }) => withFields(id, { isFocused }),
+  );
+}
+
+/** Adds and edits goals without waiting, where the server has no reason to refuse. */
+export function useGoalSaver() {
+  const { api } = useCommitDeps();
+  return useSaver<CreateGoalRequest, PatchGoalRequest, Goal>({
+    kind: 'goal',
+    label: 'Goal',
+    nameOf: (v) => v.name,
+    create: (input) => api.createGoal(input),
+    update: (id, patch) => api.updateGoal(id, patch),
+  });
+}
+
+/** What a goal looks like until the server has made it. */
+function draftGoal(input: CreateGoalRequest, id: string, at: string): GoalTree {
+  const deadline = input.deadline ?? null;
+  return {
+    id,
+    name: input.name,
+    description: input.description ?? null,
+    priority: 0,
+    isRoot: input.isRoot ?? !input.parentGoalId,
+    isFocused: input.isFocused ?? false,
+    parentGoalId: input.parentGoalId ?? null,
+    categoryId: input.categoryId ?? null,
+    deadline,
+    status: 'active',
+    autoPauseMode: input.autoPauseMode ?? 'inherit',
+    autoPauseAfterDays: input.autoPauseAfterDays ?? null,
+    statusChangedAt: at,
+    statusChangedBy: 'user',
+    lastActivityAt: at,
+    createdAt: at,
+    updatedAt: at,
+    effectiveDeadline: deadline,
+    deadlineInheritedFrom: null,
+    isOverdue: false,
+    effectiveAutoPause: { enabled: false, afterDays: null, inheritedFrom: null },
+    children: [],
+    hasMoreChildren: false,
+    tasks: [],
+  };
 }
 
 export function useDeleteGoal() {
@@ -168,11 +270,14 @@ export function useConvertGoalToTask() {
   return useWrite((id: string) => api.convertGoalToTask(id));
 }
 
+export interface NewTask {
+  goalId: string | null;
+  input: CreateTaskRequest;
+}
+
 export function useCreateTask() {
   const { api } = useCommitDeps();
-  return useWrite((v: { goalId: string | null; input: CreateTaskRequest }) =>
-    api.createTask(v.goalId, v.input),
-  );
+  return useWrite((v: NewTask) => api.createTask(v.goalId, v.input));
 }
 
 export function useUpdateTask() {
@@ -182,9 +287,66 @@ export function useUpdateTask() {
   );
 }
 
-export function useDeleteTask() {
+/** Ticks a task off, or moves it to another status. */
+export function useSetTaskStatus() {
   const { api } = useCommitDeps();
-  return useWrite((id: string) => api.deleteTask(id));
+  return useInstant(
+    'Changing a task',
+    ({ id, status }: { id: string; status: TaskStatus }) => api.updateTask(id, { status }),
+    ({ id, status }) =>
+      (item) => {
+        if (item['id'] === id && 'status' in item && 'kind' in item) return { ...item, status };
+        const task = item['task'] as { id?: string; kind?: string } | undefined;
+        if (task?.id === id && task.kind === 'one_off' && 'done' in item) {
+          return { ...item, done: status === 'completed' };
+        }
+        return item;
+      },
+  );
+}
+
+/** Adds, edits and deletes tasks without waiting. A change of deadline or goal can be refused
+ * with a choice to make, so the form uses `useCreateTask` and `useUpdateTask` for those. */
+export function useTaskSaver() {
+  const { api } = useCommitDeps();
+  return useSaver<NewTask, PatchTaskRequest, Task>({
+    kind: 'task',
+    label: 'Task',
+    nameOf: (v) => ('input' in v ? v.input.name : v.name),
+    create: (v) => api.createTask(v.goalId, v.input),
+    update: (id, patch) => api.updateTask(id, patch),
+    remove: (id) => api.deleteTask(id),
+  });
+}
+
+/** What a task looks like until the server has made it. */
+function draftTask({ goalId, input }: NewTask, id: string, at: string, goalName: string): Task {
+  const recurring = input.kind === 'recurring';
+  const deadline = ('deadline' in input ? input.deadline : null) ?? null;
+  return {
+    id,
+    goalId,
+    goalName,
+    categoryId: (input as { categoryId?: string | null }).categoryId ?? null,
+    name: input.name,
+    description: input.description ?? null,
+    kind: recurring ? 'recurring' : 'one_off',
+    status: 'not_started',
+    completedAt: null,
+    recurrence: recurring ? input.recurrence : null,
+    startsOn: (recurring ? input.startsOn : null) ?? null,
+    completionCount: 0,
+    lastCompletedOn: null,
+    priority: 0,
+    deadline,
+    createdAt: at,
+    updatedAt: at,
+    effectiveDeadline: deadline,
+    deadlineInheritedFrom: null,
+    isOverdue: false,
+    isScheduledToday: null,
+    isDoneToday: recurring ? false : null,
+  };
 }
 
 export function useConvertTaskToGoal() {
@@ -194,10 +356,25 @@ export function useConvertTaskToGoal() {
 
 export function useToggleCompletion() {
   const { api } = useCommitDeps();
-  return useWrite(async (v: { taskId: string; date: string; done: boolean }) => {
-    if (v.done) await api.uncomplete(v.taskId, v.date);
-    else await api.complete(v.taskId, v.date);
-  });
+  const today = useToday();
+  return useInstant(
+    'Ticking off a task',
+    async (v: { taskId: string; date: string; done: boolean }) => {
+      if (v.done) await api.uncomplete(v.taskId, v.date);
+      else await api.complete(v.taskId, v.date);
+    },
+    ({ taskId, date, done }) =>
+      (item) => {
+        if (date === today && item['id'] === taskId && 'isDoneToday' in item) {
+          return { ...item, isDoneToday: !done };
+        }
+        const task = item['task'] as { id?: string } | undefined;
+        if (task?.id === taskId && item['date'] === date && 'done' in item) {
+          return { ...item, done: !done };
+        }
+        return item;
+      },
+  );
 }
 
 export function useOpenTasks() {
@@ -215,28 +392,70 @@ export function useCompletedOn(date: string) {
 
 export function useCalendar(from: string, to: string) {
   const { api } = useCommitDeps();
-  return useQuery({
+  const client = useQueryClient();
+  const { data, error } = useQuery({
     queryKey: ['commit', 'calendar', from, to],
     queryFn: () => api.calendar(from, to),
     placeholderData: keepPreviousData,
   });
+  const added = useNew<NewItem>('schedule').flatMap(({ id, input, at, sent }) => {
+    if (input.date < from || input.date > to || data?.scheduled.some((i) => i.id === sent?.id)) {
+      return [];
+    }
+    const known =
+      'taskId' in input &&
+      client
+        .getQueriesData<Task[]>({ queryKey: ['commit'] })
+        .flatMap(([, list]) => (Array.isArray(list) ? list : []))
+        .find((t) => t.id === input.taskId && 'kind' in t);
+    const task = 'newTask' in input ? draftTask(input.newTask, id, at, '') : known;
+    if (!task) return [];
+    const { start = null, end = null, date } = input;
+    const item: ScheduledTask = {
+      id,
+      date,
+      start,
+      end,
+      source: 'app',
+      task,
+      done: false,
+      createdAt: at,
+      updatedAt: at,
+    };
+    return [item];
+  });
+  return {
+    error,
+    data: data && added.length > 0 ? { ...data, scheduled: [...data.scheduled, ...added] } : data,
+  };
 }
 
-export function useSchedule() {
-  const { api } = useCommitDeps();
-  return useWrite((input: CreateScheduledTaskRequest) => api.schedule(input));
-}
+/** A task to put on a day, which may have to be made first. */
+export type NewItem = Omit<CreateScheduledTaskRequest, 'taskId'> &
+  ({ taskId: string } | { newTask: NewTask });
 
-export function useReschedule() {
-  const { api } = useCommitDeps();
-  return useWrite((v: { id: string; patch: PatchScheduledTaskRequest }) =>
-    api.reschedule(v.id, v.patch),
-  );
-}
+/** Tasks already made for an item, so that trying it again doesn't make a second one. */
+const made = new WeakMap<object, string>();
 
-export function useUnschedule() {
+/** Puts tasks on days, moves them and takes them off, without waiting. */
+export function useScheduleSaver() {
   const { api } = useCommitDeps();
-  return useWrite((id: string) => api.unschedule(id));
+  return useSaver<NewItem, PatchScheduledTaskRequest, ScheduledTask>({
+    kind: 'schedule',
+    label: 'Task on a day',
+    nameOf: (v) => ('newTask' in v ? v.newTask.input.name : null),
+    create: async (input) => {
+      const { date, start, end } = input;
+      let taskId = 'taskId' in input ? input.taskId : made.get(input);
+      if (!taskId && 'newTask' in input) {
+        taskId = (await api.createTask(input.newTask.goalId, input.newTask.input)).id;
+        made.set(input, taskId);
+      }
+      return api.schedule({ taskId: taskId ?? '', date, start, end });
+    },
+    update: (id, patch) => api.reschedule(id, patch),
+    remove: (id) => api.unschedule(id),
+  });
 }
 
 /** All the time tracked on each task, in minutes, by task id. */
@@ -250,7 +469,15 @@ export function useTaskTotals() {
 
 export function useAllTasks() {
   const { api } = useCommitDeps();
-  return useQuery({ queryKey: ['commit', 'every-task'], queryFn: () => api.listAllTasks() });
+  const query = useQuery({
+    queryKey: ['commit', 'every-task'],
+    queryFn: () => api.listAllTasks(),
+  });
+  return useWithNew<NewTask, Task>(query, 'task', (v, id, at) => {
+    // Named as its neighbours are; a goal without any other task gets its name when it is read.
+    const goalName = query.data?.find((t) => t.goalId === v.goalId)?.goalName ?? '';
+    return draftTask(v, id, at, goalName);
+  });
 }
 
 /** Open tasks that can still be planned: none under an achieved or abandoned goal. */

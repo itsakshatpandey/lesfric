@@ -13,7 +13,7 @@ import {
 } from '../domain/drafts';
 import { dayBlocks, DayCalendar } from './DayCalendar';
 import { useCollectDeps } from '../hooks/collect-context';
-import { useDay, useRules, useWrite } from '../hooks/queries';
+import { useDay, useRules, useClear, useWrite } from '../hooks/queries';
 import { length } from '../domain/duration';
 import { DraftCard, useClock } from './DraftCard';
 import { DayStats, Distractions, LiveTimer } from './Overview';
@@ -36,7 +36,7 @@ export function Review() {
   const clear = drafts.filter(
     (d) => !d.existing.length && !d.unmapped && !d.mixed && !rivals(drafts, d).length,
   );
-  const approveAll = useWrite(async () => {
+  const approveAll = useClear<undefined>('Approving time', clear, async () => {
     for (const d of clear) {
       await api.approve({
         start: d.start,
@@ -93,7 +93,7 @@ export function Review() {
           </Button>
         )}
       </div>
-      <ErrorNote error={day.error ?? approveAll.error ?? restore.error} />
+      <ErrorNote error={day.error ?? restore.error} />
 
       {day.data && (
         <>

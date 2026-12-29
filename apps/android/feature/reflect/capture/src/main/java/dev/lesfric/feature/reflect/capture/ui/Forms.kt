@@ -2,6 +2,8 @@
 
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.network.Remembered
+import dev.lesfric.core.network.isNew
 import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.matches
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +54,7 @@ import java.time.format.DateTimeFormatter
 private fun ids(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
 private val clockFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val moments = listOf("start" to "Start of day", "day" to "During the day", "end" to "End of day")
-private val usualTime = mapOf("start" to "08:00", "day" to "13:00", "end" to "21:00")
+private val usualTime = mapOf("start" to "08:00", "day" to "13:00", "end" to "23:59")
 
 /** The date and time of a record, as two editable fields. */
 private class When(private val zone: ZoneId, private val original: String?, date: String?, moment: String) {
@@ -102,6 +104,23 @@ private fun DeleteButton(what: String, action: Action, onDismiss: () -> Unit, de
     )
 }
 
+/** For what goes at once: the form closes, and the rest happens behind it. */
+@Composable
+private fun DeleteButton(what: String, onDismiss: () -> Unit, delete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    LButton(
+        if (confirm) "Tap again to delete for good" else "Delete $what",
+        {
+            if (!confirm) confirm = true
+            else {
+                delete()
+                onDismiss()
+            }
+        },
+        variant = if (confirm) Variant.Danger else Variant.Ghost,
+    )
+}
+
 /** How many of the latest events are offered, besides those already chosen. */
 private const val OFFERED_EVENTS = 12
 
@@ -110,7 +129,7 @@ private const val OFFERED_EVENTS = 12
 private fun EventChips(repo: CaptureRepository, zone: ZoneId, value: List<String>, onChange: (List<String>) -> Unit) {
     val today = remember { LocalDate.now(zone).toString() }
     val events = load(repo, "events-recent") { repo.events(Dates.addDays(today, -365), today).sortedByDescending { Instant.parse(it.at) } }
-    val shown = events.data.orEmpty().filterIndexed { i, e -> i < OFFERED_EVENTS || e.id in value }
+    val shown = events.data.orEmpty().filterNot { isNew(it.id) }.filterIndexed { i, e -> i < OFFERED_EVENTS || e.id in value }
     if (shown.isEmpty()) return
     Label("About an event (optional)")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,11 +186,15 @@ private fun FeelingForm(
             action.error = problem
             return
         }
-        var saved: Feeling? = null
-        action.run(then = {
-            val bad = (types.data?.firstOrNull { it.id == id }?.tone ?: 0) < 0
-            if (feeling == null && bad) logged = saved else onDismiss()
-        }) { saved = repo.saveFeeling(feeling?.id, body) }
+        // After a difficult one there is more to show, once it is saved.
+        val bad = (types.data?.firstOrNull { it.id == id }?.tone ?: 0) < 0
+        if (feeling == null && bad) {
+            var saved: Feeling? = null
+            action.run(then = { logged = saved }) { saved = repo.saveFeeling(null, body) }
+        } else {
+            repo.saveFeelingSoon(feeling, body, zone)
+            onDismiss()
+        }
     }
 
     logged?.let {
@@ -181,7 +204,7 @@ private fun FeelingForm(
     Sheet(if (feeling == null) "How do you feel?" else "Edit feeling", onDismiss) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             types.data.orEmpty().forEach { type ->
-                Chip(type.name, type.id == typeId, {
+                Chip("${type.name} ${toneNumber(type.tone)}", type.id == typeId, {
                     typeId = type.id
                     action.error = null
                 }, type.color)
@@ -192,7 +215,7 @@ private fun FeelingForm(
             Text("You have no feeling categories yet. Tap any of these to add it, or make your own.", style = Type.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 starterFeelings.forEach { starter ->
-                    Chip(starter.name, false, { action.run { repo.saveFeelingType(null, starter.body()) } }, starter.color)
+                    Chip("${starter.name} ${toneNumber(starter.tone)}", false, { action.run { repo.saveFeelingType(null, starter.body()) } }, starter.color)
                 }
             }
         }
@@ -209,7 +232,7 @@ private fun FeelingForm(
         }
         ErrorNote(action.error ?: types.error)
         SheetActions("Save", { save() }, onDismiss, enabled = !action.busy)
-        if (feeling != null) DeleteButton("feeling", action, onDismiss) { repo.deleteFeeling(feeling.id) }
+        if (feeling != null) DeleteButton("feeling", onDismiss) { repo.deleteFeelingSoon(feeling.id) }
     }
     if (creating) FeelingTypeSheet(repo, null, { creating = false }, onSaved = { typeId = it.id })
 }
@@ -218,7 +241,7 @@ private fun FeelingForm(
 @Composable
 private fun Nudge(repo: CaptureRepository, zone: ZoneId, feeling: Feeling, onDismiss: () -> Unit) {
     val today = remember { LocalDate.now(zone).toString() }
-    val past = load(repo, "nudge-${feeling.id}") {
+    val past = load(repo, "nudge-${feeling.id}", fresh = true) {
         repo.feelingsIn(Dates.addDays(today, -364), today)
             .filter { it.feelingTypeId == feeling.feelingTypeId && it.id != feeling.id }
             .sortedByDescending { Instant.parse(it.at) }.take(3)
@@ -289,9 +312,12 @@ private fun ThoughtForm(
                 problem = time.put(this)
             }
             if (problem != null) action.error = problem
-            else action.run(then = onDismiss) { repo.saveThought(thought?.id, body) }
-        }, onDismiss, enabled = !action.busy && text.isNotBlank())
-        if (thought != null) DeleteButton("thought", action, onDismiss) { repo.deleteThought(thought.id) }
+            else {
+                repo.saveThoughtSoon(thought, body, zone)
+                onDismiss()
+            }
+        }, onDismiss, enabled = text.isNotBlank())
+        if (thought != null) DeleteButton("thought", onDismiss) { repo.deleteThoughtSoon(thought.id) }
     }
 }
 
@@ -322,22 +348,24 @@ private fun EventForm(repo: CaptureRepository, zone: ZoneId, event: Event?, date
                 }
             }
             if (day > today) action.error = "That hasn’t happened yet"
-            else action.run(then = onDismiss) {
-                val saved = repo.saveEvent(event?.id ?: createdId, body)
-                if (event == null) {
-                    createdId = saved.id
-                    draft?.upload("event", saved.id)
-                }
+            else if (event != null || (createdId == null && draft?.isEmpty != false)) {
+                repo.saveEventSoon(event, body, zone)
+                onDismiss()
+            } else action.run(then = onDismiss) {
+                // The pictures need an event to go to.
+                val saved = repo.saveEvent(createdId, body)
+                createdId = saved.id
+                draft?.upload("event", saved.id)
             }
         }, onDismiss, enabled = !action.busy && text.isNotBlank())
-        if (event != null) DeleteButton("event", action, onDismiss) { repo.deleteEvent(event.id) }
+        if (event != null) DeleteButton("event", onDismiss) { repo.deleteEventSoon(event.id) }
     }
 }
 
 @Composable
 internal fun PlanSheet(repo: CaptureRepository, zone: ZoneId, date: String?, onDismiss: () -> Unit) {
     var day by remember { mutableStateOf(date ?: LocalDate.now(zone).toString()) }
-    val existing = load(repo, "plan-$day") { repo.plans(day, day) }
+    val existing = load(repo, "plan-$day", fresh = true) { repo.plans(day, day) }
     var text by remember(day, existing.data) { mutableStateOf(existing.data?.firstOrNull()?.text ?: "") }
     val action = rememberAction()
     Sheet("Plan for the day", onDismiss) {
@@ -357,7 +385,7 @@ internal fun JournalSheet(repo: CaptureRepository, zone: ZoneId, categoryId: Str
     var day by remember { mutableStateOf(date ?: LocalDate.now(zone).toString()) }
     var category by remember { mutableStateOf(categoryId) }
     val categories = load(repo, "categories") { repo.categories() }
-    val pages = load(repo, "journals-$day") { repo.journals(day, day) }
+    val pages = load(repo, "journals-$day", fresh = true) { repo.journals(day, day) }
     val existing = pages.data?.firstOrNull { it.categoryId == category }
     var text by remember(day, category, pages.data) { mutableStateOf(existing?.text ?: "") }
     val action = rememberAction()
@@ -395,7 +423,6 @@ private fun ProgressForm(repo: CaptureRepository, zone: ZoneId, note: ProgressNo
     var goalIds by remember { mutableStateOf(note?.goalIds ?: emptyList()) }
     val goals = load(repo, "goals") { repo.goals() }
     var query by remember { mutableStateOf("") }
-    val action = rememberAction()
     Sheet(if (note == null) "What moved forward?" else "Edit progress", onDismiss) {
         LTextField("Progress", text, { text = it }, singleLine = false, minLines = 3)
         DateField("On", day) { if (it != null) day = it }
@@ -411,16 +438,17 @@ private fun ProgressForm(repo: CaptureRepository, zone: ZoneId, note: ProgressNo
                 }
             }
         }
-        ErrorNote(action.error ?: goals.error)
+        ErrorNote(goals.error)
         SheetActions("Save", {
             val body = buildJsonObject {
                 put("date", day)
                 put("text", text.trim())
                 put("goalIds", ids(goalIds))
             }
-            action.run(then = onDismiss) { repo.saveProgress(note?.id, body) }
-        }, onDismiss, enabled = !action.busy && text.isNotBlank())
-        if (note != null) DeleteButton("entry", action, onDismiss) { repo.deleteProgress(note.id) }
+            repo.saveProgressSoon(note, body)
+            onDismiss()
+        }, onDismiss, enabled = text.isNotBlank())
+        if (note != null) DeleteButton("entry", onDismiss) { repo.deleteProgressSoon(note.id) }
     }
 }
 
@@ -463,17 +491,21 @@ internal fun ThoughtSheet(
         ThoughtForm(repo, zone, thought, initialPeople, date, initialMoment, onDismiss, initialEvents, initialInteractions, initialActionable)
         return
     }
-    val action = rememberAction()
     ViewSheet("Thought", { editing = true }, onDismiss) {
         Fact("When", whenLabel(thought.at, zone) + (momentLabel(thought.moment)?.let { " · $it" } ?: ""))
         Prose("Thought", thought.text)
         LocalPeopleSlots.current?.Names("About", thought.personIds)
-        ErrorNote(action.error)
         if (thought.actionable) Fact("To act on", if (thought.doneAt != null) "Done" else "Open")
         // Closed after either, since what is shown here is from before the change.
-        if (!thought.actionable) LButton("Mark to act on", { action.run(then = onDismiss) { repo.markActionable(thought.id) } })
+        if (!thought.actionable) LButton("Mark to act on", {
+            repo.markActionableSoon(thought)
+            onDismiss()
+        })
         else if (thought.taskId != null) Text("Made into a task", style = Type.bodySmall)
-        else LButton("Make it a task", { action.run(then = onDismiss) { repo.makeTask(thought) } })
+        else LButton("Make it a task", {
+            repo.makeTaskSoon(thought)
+            onDismiss()
+        })
     }
 }
 
@@ -542,7 +574,7 @@ fun captureSlots(repo: CaptureRepository, timezone: String): CaptureSlots = obje
     @Composable
     private fun <T : Any> Existing(id: String, fetch: suspend () -> T?, form: @Composable (T) -> Unit) {
         var found by remember(id) { mutableStateOf<T?>(null) }
-        androidx.compose.runtime.LaunchedEffect(id) { found = runCatching { fetch() }.getOrNull() }
+        androidx.compose.runtime.LaunchedEffect(id) { found = Remembered.recall(fetch) ?: runCatching { fetch() }.getOrNull() }
         found?.let { form(it) }
     }
 }

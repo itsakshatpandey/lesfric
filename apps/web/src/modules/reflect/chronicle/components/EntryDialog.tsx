@@ -12,13 +12,11 @@ import type { Entry } from '../api/chronicle-api';
 import { clock, duration, ownCategory, parseClock } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
-  useCreateEntry,
-  useDeleteEntry,
   useDiscardTimer,
   useEntries,
+  useEntrySaver,
   useStartTimer,
   useStopTimer,
-  useUpdateEntry,
 } from '../hooks/queries';
 import { CategorySelect } from './CategorySelect';
 import { EntryView } from './EntryView';
@@ -72,12 +70,10 @@ export function EntryDialog({ mode, onClose }: { mode: EntryDialogMode; onClose:
 
 function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => void }) {
   const { timezone, people } = useChronicleDeps();
-  const create = useCreateEntry();
-  const update = useUpdateEntry();
+  const saver = useEntrySaver();
   const start = useStartTimer();
   const stop = useStopTimer();
   const discard = useDiscardTimer();
-  const remove = useDeleteEntry();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [splitting, setSplitting] = useState(false);
 
@@ -200,6 +196,10 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
       setTimeError('Write times like 9:30 or 18:05');
       return;
     }
+    if (hasStart && startAt && hasEnd && endAt && endAt <= startAt) {
+      setTimeError('The end has to be after the start');
+      return;
+    }
     if (sharesOf(task).error) return;
     const done = { onSuccess: onClose };
     const completeTaskIds = task.tasks.map((t) => t.id).filter((id) => complete.has(id));
@@ -219,25 +219,24 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
         break;
       case 'create':
         if (!startAt || !endAt) return;
-        create.mutate(
-          { ...links(), ...completing, start: startAt.toISOString(), end: endAt.toISOString() },
-          done,
-        );
+        // These close at once: the entry shows as unsaved until the server has it.
+        saver.add({
+          ...links(),
+          ...completing,
+          start: startAt.toISOString(),
+          end: endAt.toISOString(),
+        });
+        onClose();
         break;
       case 'edit':
         if (!startAt) return;
-        update.mutate(
-          {
-            id: mode.entry.id,
-            patch: {
-              ...links(),
-              ...completing,
-              start: startAt.toISOString(),
-              ...(!running && endAt && { end: endAt.toISOString() }),
-            },
-          },
-          done,
-        );
+        saver.edit(mode.entry.id, {
+          ...links(),
+          ...completing,
+          start: startAt.toISOString(),
+          ...(!running && endAt && { end: endAt.toISOString() }),
+        });
+        onClose();
         break;
     }
   }
@@ -248,19 +247,13 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
     } else if (running) {
       discard.mutate(undefined, { onSuccess: onClose });
     } else if (entry) {
-      remove.mutate(entry.id, { onSuccess: onClose });
+      saver.remove(entry.id);
+      onClose();
     }
   }
 
-  const error =
-    create.error ?? update.error ?? start.error ?? stop.error ?? discard.error ?? remove.error;
-  const pending =
-    create.isPending ||
-    update.isPending ||
-    start.isPending ||
-    stop.isPending ||
-    discard.isPending ||
-    remove.isPending;
+  const error = start.error ?? stop.error ?? discard.error;
+  const pending = start.isPending || stop.isPending || discard.isPending;
   const reason = error instanceof ApiError ? (error.details as { reason?: string }).reason : null;
 
   if (splitting && entry) {

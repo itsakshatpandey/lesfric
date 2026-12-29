@@ -6,7 +6,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Authenticator
@@ -82,9 +81,12 @@ fun createRetrofit(baseUrl: String, tokens: AccessTokens? = null): Retrofit {
     val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .addInterceptor(ServerAddress.interceptor)
         .dispatcher(dispatcher)
+        .cache(Remembered.http.takeIf { tokens != null })
     if (tokens != null) {
+        // Before the token, which there may not be one of yet, or no way to get one.
+        client.addInterceptor(Remembered.interceptor)
         client.addInterceptor { chain ->
-            val token = tokens.current() ?: runBlocking { tokens.refresh() }
+            val token = tokens.current() ?: tokens.refreshNow()
             val request = chain.request().newBuilder()
             if (token != null) request.header("Authorization", "Bearer $token")
             chain.proceed(request.build())
@@ -93,11 +95,21 @@ fun createRetrofit(baseUrl: String, tokens: AccessTokens? = null): Retrofit {
         client.addInterceptor(BatchedReads)
         client.authenticator(RefreshAuthenticator(tokens))
     }
-    return Retrofit.Builder()
-        .baseUrl(baseUrl.trimEnd('/') + "/")
-        .client(client.build())
-        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
-        .build()
+    return retrofitOver(client.build(), baseUrl)
+}
+
+internal fun retrofitOver(client: OkHttpClient, baseUrl: String): Retrofit = Retrofit.Builder()
+    .baseUrl(baseUrl.trimEnd('/') + "/")
+    // Called on the thread that asks, which is what tells whether to only look at what is remembered.
+    .callFactory { client.newCall(Remembered.mark(it)) }
+    .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+    .build()
+
+/** OkHttp passes on only an [IOException]: anything else brings the app down. */
+private fun AccessTokens.refreshNow(): String? = try {
+    runBlocking { refresh() }
+} catch (e: ApiError) {
+    throw IOException(e.message, e)
 }
 
 private class RefreshAuthenticator(private val tokens: AccessTokens) : Authenticator {
@@ -105,7 +117,7 @@ private class RefreshAuthenticator(private val tokens: AccessTokens) : Authentic
         if (response.priorResponse != null) return null // already retried once
         val sent = response.request.header("Authorization")?.removePrefix("Bearer ")
         // Another request may have refreshed while this one was in flight.
-        val fresh = tokens.current()?.takeIf { it != sent } ?: runBlocking { tokens.refresh() } ?: return null
+        val fresh = tokens.current()?.takeIf { it != sent } ?: tokens.refreshNow() ?: return null
         return response.request.newBuilder().header("Authorization", "Bearer $fresh").build()
     }
 }

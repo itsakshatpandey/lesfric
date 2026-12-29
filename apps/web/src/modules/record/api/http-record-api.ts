@@ -57,5 +57,11 @@ export function createHttpRecordApi(
     applyJob: (id, input) => http.post(`${R}/jobs/${id}/apply`, input),
     replyToJob: (id, reply) => http.post(`${R}/jobs/${id}/reply`, { reply }),
     discardJob: (id) => http.delete(`${R}/jobs/${id}`),
+
+    cardSession: () => http.get(`${R}/cards/session`),
+    reviewCard: (id, rating) => http.post(`${R}/cards/${id}/review`, { rating }),
+    editCard: (id, patch) => http.patch(`${R}/cards/${id}`, patch),
+    deleteCard: (id) => http.delete(`${R}/cards/${id}`),
+    revision: (id) => http.get(`${R}/notes/${id}/revision`),
   };
 }

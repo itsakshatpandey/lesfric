@@ -376,3 +376,12 @@
   border: 0;
   cursor: pointer;
 }
+.cards summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 8px 0;
+}
+.cards label {
+  align-items: flex-start;
+  margin: 8px 0;
+}

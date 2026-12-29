@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.ui.unsaved
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,7 @@ internal fun LinkedRecords(
             val day = item.at.atZone(zone).toLocalDate().toString()
             Column(
                 Modifier.fillMaxWidth()
+                    .unsaved(item.thought?.id ?: item.feeling?.id.orEmpty())
                     .clickable {
                         editingThought = item.thought
                         editingFeeling = item.feeling

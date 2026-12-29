@@ -3,6 +3,7 @@ package dev.lesfric.feature.collect
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import kotlin.math.roundToInt
 
 data class Live(
     val label: String,
@@ -24,7 +25,14 @@ data class Live(
 }
 
 /** [counted] is false for one chosen not to count as distraction. */
-data class Distraction(val label: String, val seconds: Long, val visits: Int, val counted: Boolean = true)
+data class Distraction(
+    val label: String,
+    val seconds: Long,
+    val visits: Int,
+    val counted: Boolean = true,
+    /** When it was open, on any device, from and to. Only sent for a time entry. */
+    val at: List<Pair<Long, Long>> = emptyList(),
+)
 
 /** [upTo] is how far the server has heard from it. */
 data class Device(val id: String, val name: String, val upTo: Long = 0)
@@ -60,7 +68,19 @@ data class Affected(
     val deviceId: String? = null,
     val startIso: String = "",
     val endIso: String = "",
-)
+) {
+    /** The focus left when only [ticked] apps count. Two devices at once cost a moment once. */
+    fun focusWith(ticked: Set<String>): Int {
+        var lost = 0L
+        var upTo = Long.MIN_VALUE
+        by.filter { it.label in ticked }.flatMap { it.at }.sortedBy { it.first }.forEach { (from, to) ->
+            lost += (to - maxOf(from, upTo)).coerceAtLeast(0)
+            upTo = maxOf(upTo, to)
+        }
+        val all = (end - start).coerceAtLeast(1)
+        return ((all - lost).coerceAtLeast(0) * 100.0 / all).roundToInt()
+    }
+}
 
 /** A stretch waiting to be approved. The times stay as the server sent them. */
 data class Draft(
@@ -165,7 +185,10 @@ data class Day(
 private fun JSONArray?.objects() = (0 until (this?.length() ?: 0)).map { this!!.getJSONObject(it) }
 
 private fun detoursOf(list: JSONArray?) = list.objects().map {
-    Distraction(it.getString("label"), it.getLong("seconds"), 0, it.optBoolean("counted", true))
+    Distraction(
+        it.getString("label"), it.getLong("seconds"), 0, it.optBoolean("counted", true),
+        it.optJSONArray("at").objects().map { x -> x.time("start") to x.time("end") },
+    )
 }
 
 fun liveOf(it: JSONObject) = Live(

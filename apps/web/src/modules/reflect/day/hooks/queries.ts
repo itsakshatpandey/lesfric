@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '../../../../shared/lib/cache';
 import { addDays, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { buildDays, rootsOf, type Names } from '../domain/insights';
 import { useInsightsDeps } from './insights-context';
@@ -77,7 +78,9 @@ export function useSetOutcome() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (v: { id: string; outcome: string }) => api.setOutcome(v.id, v.outcome),
-    onSuccess: () => client.invalidateQueries(),
+    onSuccess: () => {
+      refresh(client);
+    },
   });
 }
 

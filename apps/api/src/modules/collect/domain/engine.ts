@@ -79,6 +79,7 @@ function segment(current: Current): Segment {
   return {
     start,
     end,
+    key: main.key,
     label: main.label,
     rule: main.rule,
     match: main.match,

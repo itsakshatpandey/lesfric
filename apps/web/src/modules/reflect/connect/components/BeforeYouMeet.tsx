@@ -2,11 +2,10 @@ import { Check, Plus } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { shortDate, zonedParts } from '../../../../shared/lib/dates';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
-import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextField } from '../../../../shared/ui/Field';
 import type { Interaction, Person } from '../api/connect-api';
 import { useConnectDeps } from '../hooks/connect-context';
-import { useUpdatePerson } from '../hooks/queries';
+import { usePersonSaver } from '../hooks/queries';
 import s from './before.module.css';
 
 /** What you last talked about with someone, and what you want to bring up next time. */
@@ -20,19 +19,18 @@ export function BeforeYouMeet({
   today: string;
 }) {
   const { timezone } = useConnectDeps();
-  const update = useUpdatePerson();
+  const saver = usePersonSaver();
   const [text, setText] = useState('');
   const talked = interactions.filter((i) => i.topic || i.summary).slice(0, 3);
-  const save = (askNext: string[], done?: () => void) => {
-    update.mutate({ id: person.id, patch: { askNext } }, { onSuccess: () => done?.() });
+  const save = (askNext: string[]) => {
+    saver.edit(person.id, { askNext });
   };
 
   function add(e: SyntheticEvent) {
     e.preventDefault();
-    if (!text.trim() || update.isPending) return;
-    save([...person.askNext, text.trim()], () => {
-      setText('');
-    });
+    if (!text.trim()) return;
+    save([...person.askNext, text.trim()]);
+    setText('');
   }
 
   return (
@@ -67,7 +65,6 @@ export function BeforeYouMeet({
                 type="button"
                 className={s.tick}
                 aria-label={`Done: ${item}`}
-                disabled={update.isPending}
                 onClick={() => {
                   save(person.askNext.filter((_, i) => i !== index));
                 }}
@@ -88,12 +85,11 @@ export function BeforeYouMeet({
               setText(e.target.value);
             }}
           />
-          <button type="submit" className={d.add} disabled={!text.trim() || update.isPending}>
+          <button type="submit" className={d.add} disabled={!text.trim()}>
             <Plus size={14} />
             Add
           </button>
         </form>
-        <ErrorNote error={update.error} />
       </DayCard>
     </div>
   );

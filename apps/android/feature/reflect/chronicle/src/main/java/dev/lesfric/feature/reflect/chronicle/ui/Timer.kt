@@ -1,5 +1,9 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.isNew
+import dev.lesfric.feature.reflect.chronicle.data.EntryTask
+import dev.lesfric.feature.reflect.chronicle.domain.isStale
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -11,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -25,7 +28,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.BasicTextField
@@ -43,7 +45,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.ui.IconTap
-import dev.lesfric.core.ui.Pill
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.bouncy
@@ -51,13 +52,10 @@ import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.chronicle.domain.elapsed
 import dev.lesfric.feature.reflect.chronicle.domain.label
 import dev.lesfric.feature.reflect.chronicle.domain.startMs
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.ZoneId
 import java.time.Instant
-import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.feature.reflect.chronicle.data.Entry
 import dev.lesfric.feature.reflect.chronicle.domain.clock
@@ -70,8 +68,6 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val running by repo.timer.collectAsState()
     var sheet by remember { mutableStateOf<EntryMode?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val entry = running
     val now = rememberNow(1000, active = entry != null)
 
@@ -79,27 +75,14 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
         modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (entry != null) PrevTime(repo, zone, entry)
+        if (entry != null && !isNew(entry.id)) PrevTime(repo, zone, entry)
         if (entry == null) {
             var draft by rememberSaveable { mutableStateOf("") }
             val focus = LocalFocusManager.current
             fun start() {
-                if (busy) return
-                busy = true
                 focus.clearFocus()
-                scope.launch {
-                    try {
-                        repo.startTimer(buildJsonObject { if (draft.isNotBlank()) put("title", draft.trim()) })
-                        draft = ""
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // The full form has room to say what went wrong.
-                        sheet = EntryMode.Start
-                    } finally {
-                        busy = false
-                    }
-                }
+                repo.startSoon(buildJsonObject { if (draft.isNotBlank()) put("title", draft.trim()) }, emptyList(), zone)
+                draft = ""
             }
             Row(
                 Modifier.fillMaxWidth().card(Tokens.surface, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -125,7 +108,7 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
                 val source = remember { MutableInteractionSource() }
                 Box(
                     Modifier.size(48.dp).bouncy(source).background(Tokens.signal, CircleShape)
-                        .clickable(source, indication = null, enabled = !busy) { start() }
+                        .clickable(source, indication = null) { start() }
                         .semantics { contentDescription = "Start timer" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -138,7 +121,7 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    Modifier.weight(1f).clickable { sheet = EntryMode.Edit(entry) }
+                    Modifier.weight(1f).unsaved(entry.id, Tokens.onSignal).clickable { sheet = EntryMode.Edit(entry) }
                         .semantics { contentDescription = "Edit the running timer" },
                 ) {
                     Text(elapsed(now - entry.startMs()), style = Type.heading.copy(color = Tokens.onSignal, fontFeatureSettings = "tnum"))
@@ -151,25 +134,10 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
                 val source = remember { MutableInteractionSource() }
                 Box(
                     Modifier.size(48.dp).bouncy(source).background(Tokens.onSignal, CircleShape)
-                        .clickable(source, indication = null, enabled = !busy) {
-                            val stale = now - entry.startMs() > 24 * 3_600_000L
+                        .clickable(source, indication = null) {
                             // With a name and no task there is nothing to ask, so it stops in one tap.
-                            if (entry.title != null && entry.tasks.isEmpty() && !stale) {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        repo.stopTimer()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        sheet = EntryMode.Stop(entry)
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            } else {
-                                sheet = EntryMode.Stop(entry)
-                            }
+                            if (entry.title != null && entry.tasks.isEmpty() && !entry.isStale()) repo.stopSoon(entry)
+                            else sheet = EntryMode.Stop(entry)
                         }
                         .semantics { contentDescription = "Stop timer" },
                     contentAlignment = Alignment.Center,
@@ -188,20 +156,13 @@ fun StartTaskTimer(repo: ChronicleRepository, timezone: String, taskId: String, 
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val running by repo.timer.collectAsState()
     var sheet by remember { mutableStateOf<EntryMode?>(null) }
-    val scope = rememberCoroutineScope()
     val active = running?.tasks?.any { it.id == taskId } == true
     if (active) return
     IconTap(Icons.Rounded.PlayArrow, "Start timer: $taskName", {
-        scope.launch {
-            try {
-                repo.startTimer(buildJsonObject { put("taskId", taskId) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The running timer may need attention first (it is over a day old).
-                repo.timer.value?.let { sheet = EntryMode.Stop(it) }
-            }
-        }
+        val old = running
+        // One that is over a day old needs attention first.
+        if (old != null && old.isStale()) sheet = EntryMode.Stop(old)
+        else repo.startSoon(buildJsonObject { put("taskId", taskId) }, listOf(EntryTask(taskId, taskName, null, "", "started")), zone)
     })
     sheet?.let { EntrySheet(repo, zone, it, { sheet = null }) }
 }
@@ -215,19 +176,7 @@ private fun PrevTime(repo: ChronicleRepository, zone: ZoneId, running: Entry) {
         .filter { dateOf(it, zone) == day }
         .maxOrNull()
     if (lastEnd == null || lastEnd == Instant.parse(running.start)) return
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
     LButton("Prev time · ${clock(minutesOf(lastEnd, zone))}", {
-        error = null
-        scope.launch {
-            try {
-                repo.updateEntry(running.id, buildJsonObject { put("start", lastEnd.toString()) })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = describe(e)
-            }
-        }
+        repo.editEntrySoon(running, buildJsonObject { put("start", lastEnd.toString()) }, running.tasks, zone)
     })
-    ErrorNote(error)
 }

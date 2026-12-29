@@ -1,4 +1,5 @@
 import { addDays, shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
+import { isNew } from '../../../../shared/lib/saving';
 import { nameList } from '../domain/format';
 import { useConnectDeps } from '../hooks/connect-context';
 import { useInteractions, usePeople } from '../hooks/queries';
@@ -23,7 +24,8 @@ export function InteractionPicker({
   const today = todayIn(timezone);
   const feed = useInteractions(addDays(today, -365), today);
   const people = usePeople();
-  const all = feed.data ?? [];
+  // One that isn't saved yet has no id to link to.
+  const all = (feed.data ?? []).filter((i) => !isNew(i.id));
   const latest = new Set(
     all
       .filter((i) => personIds.length === 0 || i.personIds.some((id) => personIds.includes(id)))

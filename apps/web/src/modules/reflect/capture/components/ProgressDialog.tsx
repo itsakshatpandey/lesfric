@@ -10,7 +10,7 @@ import { SearchBox } from '../../../../shared/ui/SearchBox';
 import { TextArea } from '../../../../shared/ui/Field';
 import type { Progress } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
-import { useDeleteProgress, useGoalOptions, useSaveProgress } from '../hooks/queries';
+import { useGoalOptions, useProgressSaver } from '../hooks/queries';
 import { ProgressView } from './Views';
 import f from './forms.module.css';
 import s from './feelings.module.css';
@@ -43,8 +43,7 @@ export function ProgressDialog(props: Props) {
 function ProgressForm({ note, date: initialDate, onClose }: Props) {
   const { timezone } = useCaptureDeps();
   const goals = useGoalOptions();
-  const save = useSaveProgress();
-  const remove = useDeleteProgress();
+  const saver = useProgressSaver();
   const today = todayIn(timezone);
   const [date, setDate] = useState(note?.date ?? initialDate ?? today);
   const [text, setText] = useState(note?.text ?? '');
@@ -69,7 +68,9 @@ function ProgressForm({ note, date: initialDate, onClose }: Props) {
     }
     setProblem(null);
     const fields = { date, text: text.trim(), goalIds };
-    save.mutate(note ? { id: note.id, patch: fields } : { input: fields }, { onSuccess: onClose });
+    if (note) saver.edit(note.id, fields);
+    else saver.add(fields);
+    onClose();
   }
 
   return (
@@ -118,13 +119,16 @@ function ProgressForm({ note, date: initialDate, onClose }: Props) {
             {problem}
           </p>
         )}
-        <ErrorNote error={save.error ?? remove.error ?? goals.error} />
+        <ErrorNote error={goals.error} />
         {note && (
           <Button
             variant={confirmingDelete ? 'danger' : 'ghost'}
             onClick={() => {
               if (!confirmingDelete) setConfirmingDelete(true);
-              else remove.mutate(note.id, { onSuccess: onClose });
+              else {
+                saver.remove(note.id);
+                onClose();
+              }
             }}
           >
             <Trash2 size={16} />
@@ -133,7 +137,7 @@ function ProgressForm({ note, date: initialDate, onClose }: Props) {
         )}
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
+          <Button type="submit" variant="primary">
             Save
           </Button>
         </DialogActions>

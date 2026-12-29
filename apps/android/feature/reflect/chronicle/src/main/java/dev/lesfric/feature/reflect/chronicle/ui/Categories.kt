@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.isNew
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -79,26 +81,12 @@ internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: Stri
     val goals = load(repo, "goals") { repo.goals() }
     /** Open sheet: `Result(null)` creates a category, `Result(c)` edits c. */
     var sheet by remember { mutableStateOf<Editing?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-
-    fun link(goalId: String, categoryId: String?) {
-        error = null
-        scope.launch {
-            try {
-                repo.setGoalCategory(goalId, categoryId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = describe(e)
-            }
-        }
-    }
+    fun link(goalId: String, categoryId: String?) = repo.setGoalCategorySoon(goalId, categoryId)
 
     val all = goals.data.orEmpty()
     val byId = all.associateBy { it.id }
     // A category covers a whole subtree, so only a goal with no categorised parent can change it.
-    val free = all.filter { byId[it.parentGoalId]?.categoryId == null }
+    val free = all.filter { !isNew(it.id) }.filter { byId[it.parentGoalId]?.categoryId == null }
     fun below(goal: GoalOption): Int = all.filter { it.parentGoalId == goal.id }.sumOf { 1 + below(it) }
 
     LazyColumn(
@@ -110,7 +98,7 @@ internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: Stri
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Link a goal to a category and its sub-goals, tasks and tracked time come with it.", style = Type.bodySmall)
                 LButton("+  New category", { sheet = Editing(null) }, Modifier.fillMaxWidth())
-                ErrorNote(error ?: categories.error ?: goals.error)
+                ErrorNote(categories.error ?: goals.error)
             }
         }
         item {
@@ -121,7 +109,7 @@ internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: Stri
             }
         }
         items(categories.data.orEmpty(), key = { it.id }) { category ->
-            Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().unsaved(category.id).card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(26.dp).background(categoryColors[category.color] ?: noCategory, CircleShape))
                     Column(Modifier.weight(1f)) {
@@ -136,7 +124,7 @@ internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: Stri
                 if (linked.isEmpty()) Text("No goals linked yet.", style = Type.bodySmall)
                 linked.forEach { goal ->
                     Row(
-                        Modifier.fillMaxWidth().background(Tokens.raised, Pill).padding(start = 16.dp),
+                        Modifier.fillMaxWidth().unsaved(goal.id).background(Tokens.raised, Pill).padding(start = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -223,10 +211,15 @@ internal fun CategorySheet(
         LButton(
             if (category == null) "Add category" else "Save",
             {
-                run {
+                val body = buildJsonObject { put("name", name.trim()); put("color", color); put("autoJournal", autoJournal); put("leisure", leisure) }
+                // A name can be taken already, which the form has to say.
+                if (category != null && name.trim() == category.name) {
+                    repo.editCategorySoon(category.id, body)
+                    onDismiss()
+                } else run {
                     onSaved(
                         if (category == null) repo.createCategory(name.trim(), color, autoJournal, leisure)
-                        else repo.updateCategory(category.id, buildJsonObject { put("name", name.trim()); put("color", color); put("autoJournal", autoJournal); put("leisure", leisure) }),
+                        else repo.updateCategory(category.id, body),
                     )
                 }
             },
@@ -235,12 +228,12 @@ internal fun CategorySheet(
         if (category != null) {
             LButton(
                 if (category.archived) "Unarchive" else "Archive",
-                { run { repo.updateCategory(category.id, buildJsonObject { put("archived", !category.archived) }) } },
+                { repo.editCategorySoon(category.id, buildJsonObject { put("archived", !category.archived) }); onDismiss() },
                 Modifier.fillMaxWidth(), enabled = !busy,
             )
             LButton(
                 if (confirmDelete) "Tap again to delete. Goals and entries lose it." else "Delete category",
-                { if (!confirmDelete) confirmDelete = true else run { repo.deleteCategory(category.id) } },
+                { if (!confirmDelete) confirmDelete = true else { repo.deleteCategorySoon(category.id); onDismiss() } },
                 Modifier.fillMaxWidth(), variant = if (confirmDelete) Variant.Danger else Variant.Ghost, enabled = !busy,
             )
         }

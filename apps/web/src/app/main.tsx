@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHttpAuthApi } from '../modules/identity';
 import * as collect from '../modules/collect';
+import * as reach from '../modules/reach';
 import * as record from '../modules/record';
 import { createHttpStatsApi } from '../modules/stats';
 import { album, capture, chronicle, commit, connect, day } from '../modules/reflect';
@@ -24,6 +25,7 @@ const modules = {
   },
   chronicle: { api: chronicleApi },
   record: { api: record.createHttpRecordApi(http, auth.tokens) },
+  reach: { api: reach.createHttpReachApi(http, auth.tokens) },
   collect: {
     api: collect.createHttpCollectApi(http),
     categories: () => chronicleApi.listCategories(),

@@ -236,31 +236,27 @@ export function buildModel(
   }
 
   /**
-   * How things went after seeing someone on a day, against the week before. A feeling logged
-   * about them or about the meeting is used first, then the closest one after it, then the
-   * day's.
+   * How things went after seeing someone on a day, against the week before. Only the closest
+   * feeling after it on the same date counts; with none, the day says nothing about them.
    */
   function around(date: string, personId: string, theirs: Meeting[]): Change | null {
     const list = felt.get(date);
     const before = baseline(date);
     if (!list || before === null) return null;
-    const ids = new Set(theirs.map((m) => m.id));
-    const tagged = list.filter(
-      (f) => f.personIds.includes(personId) || f.interactionIds.some((i) => ids.has(i)),
-    );
     const spans = theirs.flatMap((m) => m.span ?? []);
     const end = Math.max(...spans.map((s) => s.end));
-    // A feeling without a time only says where in the day it belongs.
+    // A feeling without a time only says where in the day it belongs. A meeting without one
+    // has no "after", so it takes the day's last feeling that wasn't about how the day began.
     const next = spans.length
       ? list.find((f) => (f.untimed ? f.moment === 'end' : f.at.getTime() >= end))
       : list.filter((f) => f.moment !== 'start').at(-1);
-    const used = tagged.length ? tagged : next ? [next] : list;
-    const after = mean(tones(used)) as number;
+    if (!next) return null;
+    const ids = new Set(theirs.map((m) => m.id));
     return {
-      change: after - before,
-      after,
-      name: used.at(-1)?.name ?? null,
-      tagged: tagged.length > 0,
+      change: next.tone - before,
+      after: next.tone,
+      name: next.name,
+      tagged: next.personIds.includes(personId) || next.interactionIds.some((i) => ids.has(i)),
     };
   }
 

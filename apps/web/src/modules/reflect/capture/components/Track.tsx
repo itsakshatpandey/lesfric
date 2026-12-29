@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { Feeling, Thought } from '../api/capture-api';
 import { clockText } from '../domain/when';
 import { useCaptureDeps } from '../hooks/capture-context';
@@ -28,6 +29,7 @@ export function Track({
 }) {
   const { timezone } = useCaptureDeps();
   const types = useFeelingTypes();
+  const unsaved = useUnsaved();
   const [editing, setEditing] = useState<Item | null>(null);
   const today = todayIn(timezone);
   const close = () => {
@@ -65,6 +67,7 @@ export function Track({
                 return (
                   <li
                     key={item.kind === 'thought' ? item.thought.id : item.feeling.id}
+                    {...unsaved(item.kind === 'thought' ? item.thought.id : item.feeling.id)}
                     className={s.line}
                   >
                     {item.kind === 'thought' && item.thought.actionable && (

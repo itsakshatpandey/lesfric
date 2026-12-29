@@ -4,6 +4,7 @@ import java.time.ZoneId
 import androidx.compose.runtime.mutableIntStateOf
 import dev.lesfric.core.ui.PeriodPicker
 import dev.lesfric.core.network.Period
+import dev.lesfric.core.network.RECENT
 import dev.lesfric.core.network.Dates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.Pill
+import dev.lesfric.core.ui.Segmented
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.card
@@ -68,7 +71,7 @@ internal fun StatsView(repo: ConnectRepository, onOpen: (String) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PeriodPicker(listOf("week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
+        PeriodPicker(listOf(RECENT, "week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
         stats.error?.let {
             ErrorNote(it)
             LButton("Try again", stats.retry)
@@ -103,7 +106,11 @@ private fun Bar(name: String, value: String, fraction: Float, detail: String? = 
 
 @Composable
 private fun Cards(stats: Stats, period: Period, onOpen: (String) -> Unit) {
-    val hint = if (period.steps) "Time together, compared with the ${period.unit} before" else "Time together, over everything you have recorded"
+    val hint = when {
+        period.steps -> "Time together, compared with the ${period.unit} before"
+        period.unit == RECENT -> "Time together, since 1 December 2026"
+        else -> "Time together, over everything you have recorded"
+    }
     StatCard("Your people", hint) {
         if (stats.people.isEmpty()) Text("No timed interactions in this period.", style = Type.bodySmall)
         val most = stats.people.maxOfOrNull { it.minutes } ?: 0.0
@@ -120,9 +127,14 @@ private fun Cards(stats: Stats, period: Period, onOpen: (String) -> Unit) {
         }
     }
     StatCard("Drifting", "People it has been more than twice your usual gap since you saw") {
-        if (stats.drifting.isEmpty()) Text("Nobody right now.", style = Type.bodySmall)
-        stats.drifting.forEach { p ->
-            Person(p.name, "${p.daysSince} days · usually every ${p.usualGapDays.roundToInt().coerceAtLeast(1)}") { onOpen(p.id) }
+        var range by rememberSaveable { mutableStateOf("After December 2026") }
+        Segmented(listOf("After December 2026", "Past year"), range, { range = it })
+        val list = if (range == "Past year") stats.drifting else stats.driftingRecent
+        if (list.isEmpty()) Text("Nobody right now.", style = Type.bodySmall)
+        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            list.forEach { p ->
+                Person(p.name, "${p.daysSince} days · usually every ${p.usualGapDays.roundToInt().coerceAtLeast(1)}") { onOpen(p.id) }
+            }
         }
     }
     StatCard("On your mind, not in your week", "People you wrote about but interacted with once or not at all") {
@@ -146,8 +158,8 @@ private fun Cards(stats: Stats, period: Period, onOpen: (String) -> Unit) {
                 Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(14.dp).background(Tokens.signal, Pill))
             }
             Text("${minutesLabel(t.togetherMinutes)} together · ${minutesLabel(t.trackedMinutes - t.togetherMinutes)} alone", style = Type.label)
-            MoodLine("Mood on days with people", t.moodWithPeople)
-            MoodLine("Mood on days alone", t.moodAlone)
+            MoodLine("Mood on days with over 1h with people", t.moodWithPeople)
+            MoodLine("Mood on days with 1h or less", t.moodAlone)
         }
     }
     StatCard("Who for what", "Time with each person, by the category it was tracked under") {

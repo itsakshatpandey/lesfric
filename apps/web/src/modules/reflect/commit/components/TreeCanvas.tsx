@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { dueIn } from '../../../../shared/lib/dates';
 import { cx } from '../../../../shared/lib/cx';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { GoalTree } from '../api/commit-api';
 import {
   collapsedIds,
@@ -68,6 +69,7 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
   const m = compact ? compactMetrics : fullMetrics;
   const today = useToday();
   const totals = useTaskTotals();
+  const unsaved = useUnsaved();
   /** Time given to a goal and everything below it. */
   const minutesOf = (goal: GoalTree) =>
     summarise(goal).taskIds.reduce((sum, id) => sum + (totals.data?.get(id) ?? 0), 0);
@@ -288,6 +290,7 @@ export function TreeCanvas({ root, onOpen, actions }: Props) {
           return (
             <div
               key={node.id}
+              {...unsaved(node.id)}
               className={s.node}
               data-node={node.id}
               data-name={goal.name}

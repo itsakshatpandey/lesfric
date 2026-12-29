@@ -7,41 +7,85 @@ import kotlin.math.roundToInt
 // The week against its aims, and if-then plans. Keep in step with the web's review.ts.
 
 @Serializable
-internal data class Aim(val text: String? = null, val hours: Double? = null, val mark: String? = null, val carried: Boolean = false)
+internal data class TargetChange(val at: String, val kind: String, val fromMinutes: Int? = null, val toMinutes: Int? = null, val doneMinutes: Int = 0)
 
 @Serializable
-internal data class GoalPace(
-    val goalId: String,
-    val name: String,
-    val parentGoalId: String? = null,
-    val status: String,
-    val minutes: Int,
-    val usualMinutes: Int? = null,
-    val usualByNowMinutes: Int? = null,
-    val aim: Aim? = null,
-    val shortWeeks: Int = 0,
-)
+internal data class TargetLine(val text: String, val done: Boolean = false)
 
 @Serializable
-internal data class Decision(
+internal data class WeekTarget(
+    /** "goal", "category", "person" or "people". */
+    val kind: String,
     val id: String,
-    val goalId: String? = null,
-    val action: String,
-    val text: String,
-    val until: String? = null,
-    val date: String,
-    val verdict: String? = null,
-    val beforeMinutes: Int? = null,
-    val sinceMinutes: Int? = null,
+    val name: String,
+    /** Zero for a person. */
+    val minutes: Int,
+    val firstMinutes: Int,
+    val lines: List<TargetLine> = emptyList(),
+    val main: Boolean = false,
+    val dropped: Boolean = false,
+    val trackedMinutes: Int,
+    val focusedMinutes: Int,
+    val shortWeeks: Int = 0,
+    val changes: List<TargetChange> = emptyList(),
 )
+
+@Serializable
+internal data class WeekTotal(val targetMinutes: Int, val countedMinutes: Int, val trackedMinutes: Int, val unplannedMinutes: Int = 0)
+
+@Serializable
+internal data class Offer(
+    val kind: String,
+    val id: String,
+    val name: String,
+    val targetMinutes: Int,
+    val focusedMinutes: Int,
+    val usualMinute: Int? = null,
+    val taskId: String? = null,
+    /** Tomorrow. */
+    val date: String,
+)
+
+/** A goal or category that can be picked. */
+@Serializable
+internal data class WeekChoice(
+    val id: String,
+    val name: String,
+    val parentId: String? = null,
+    val trackedMinutes: Int = 0,
+    val focusedMinutes: Int = 0,
+    val suggestedMinutes: Int = 60,
+    val blockedBy: String? = null,
+)
+
+@Serializable
+internal data class WeekPerson(val id: String, val name: String, val seen: Boolean = false, val timesSeen: Int = 0)
+
+@Serializable
+internal data class PreviousTarget(val kind: String, val id: String, val name: String, val minutes: Int? = null, val lines: List<TargetLine> = emptyList())
+
+@Serializable
+internal data class Written(val categoryId: String, val text: String)
+
+@Serializable
+internal data class LastWeek(val week: String, val pending: Boolean)
 
 @Serializable
 internal data class WeekReview(
     val week: String,
-    val goals: List<GoalPace>,
+    val day: Int,
+    val targets: List<WeekTarget>,
+    val total: WeekTotal,
+    val goals: List<WeekChoice>,
+    val categories: List<WeekChoice>,
+    val people: List<WeekPerson>,
     val totalMinutes: Int,
     val usualMinutes: Int? = null,
-    val decisions: List<Decision>,
+    val usualShare: Int? = null,
+    val previous: List<PreviousTarget>,
+    val written: List<Written> = emptyList(),
+    val offers: List<Offer>,
+    val last: LastWeek,
 )
 
 @Serializable
@@ -57,90 +101,36 @@ internal data class IfThen(
     val days: List<Int> = emptyList(),
     val afterCategoryId: String? = null,
     val active: Boolean = true,
+    /** The last day it reminds on. Null goes on for good. */
+    val until: String? = null,
 )
 
-private fun hours(h: Double) = hoursText((h * 60).roundToInt())
+/** The part of a total that was reached, in percent. */
+internal fun percent(done: Int, target: Int): Int = if (target > 0) (done * 100.0 / target).roundToInt() else 0
+
+/** The picks still in the week, the main one first. */
+internal fun picksOf(week: WeekReview): List<WeekTarget> = week.targets.filter { !it.dropped }.sortedByDescending { it.main }
+
+/** What was typed, a line each. A line that was ticked stays ticked. */
+internal fun linesOf(text: String, before: List<TargetLine>): List<TargetLine> =
+    text.lines().map { it.trim().take(200) }.filter { it.isNotEmpty() }.take(20)
+        .map { line -> TargetLine(line, before.any { it.text == line && it.done }) }
 
 /** "2" or "1.5" */
 internal fun number(h: Double) = if (h == h.roundToInt().toDouble()) "${h.roundToInt()}" else "$h"
 
-/** "2h of 6h · usually 4h by now" */
-internal fun paceLine(goal: GoalPace): String {
-    val done = hoursText(goal.minutes)
-    val first = goal.aim?.hours?.let { "$done of ${hours(it)}" } ?: "$done this week"
-    return goal.usualByNowMinutes?.let { "$first · usually ${hoursText(it)} by now" } ?: first
-}
-
-/** How full the goal's bar is: against the aim, or a typical week. Null with neither. */
-internal fun paceShare(goal: GoalPace): Float? {
-    val target = goal.aim?.hours?.let { it * 60 } ?: goal.usualMinutes?.toDouble()
-    return target?.takeIf { it > 0 }?.let { (goal.minutes / it).toFloat().coerceAtMost(1f) }
-}
-
-/** Goals worth a line: in play, and with an aim, time this week or a habit of getting some. */
-internal fun inPlay(goals: List<GoalPace>) =
-    goals.filter { it.status == "active" && (it.aim != null || it.minutes > 0 || (it.usualMinutes ?: 0) > 0) }
-
-internal class PaceNode(val goal: GoalPace, val children: List<PaceNode>)
-
-/**
- * The goals worth a line, under the goals they belong to. A goal in the middle of a chain is
- * left out when the goal above it, itself and its one goal below all got the same time: it says
- * nothing the two ends don't. One with an aim of its own stays.
- */
-internal fun paceTree(goals: List<GoalPace>): List<PaceNode> {
-    val byId = goals.associateBy { it.goalId }
-    val shown = HashSet<String>()
-    inPlay(goals).forEach { goal ->
-        var g: GoalPace? = goal
-        while (g != null && shown.add(g.goalId)) g = g.parentGoalId?.let(byId::get)
-    }
-    val below = goals.filter { it.goalId in shown }
-        .groupBy { g -> g.parentGoalId?.takeIf { it in shown } }
-    fun childrenOf(id: String?) = below[id].orEmpty().sortedByDescending { it.minutes }
-    fun node(goal: GoalPace): PaceNode = PaceNode(
-        goal,
-        childrenOf(goal.goalId).map { child ->
-            var next = child
-            while (next.aim == null && next.minutes == goal.minutes) {
-                val only = childrenOf(next.goalId).singleOrNull() ?: break
-                if (only.minutes != next.minutes) break
-                next = only
-            }
-            node(next)
-        },
-    )
-    return childrenOf(null).map(::node)
-}
-
-/** A goal's part of all the time tracked in the week, in percent. */
-internal fun weekShare(minutes: Int, totalMinutes: Int): Int =
-    if (totalMinutes > 0) (minutes * 100.0 / totalMinutes).roundToInt() else 0
-
-internal class Suggestion(val goal: GoalPace, val why: String, /** The smaller aim on offer, in hours. */ val lowerTo: Double?)
-
-/** Goals that keep falling short: of their aim for two weeks or more. */
-internal fun suggestions(goals: List<GoalPace>): List<Suggestion> = goals.mapNotNull { goal ->
-    val aimed = goal.aim?.hours
-    if (goal.status != "active" || goal.shortWeeks < 2 || aimed == null) return@mapNotNull null
-    val usual = goal.usualMinutes?.let { it / 60.0 } ?: (aimed / 2)
-    val lower = maxOf(0.5, (usual * 2).roundToInt() / 2.0)
-    Suggestion(goal, "${goal.name} has been short ${goal.shortWeeks} weeks running", lower.takeIf { it < aimed })
-}
-
-/** Aimed minutes across the goals. Only goals with no aimed goal above them, so none count twice. */
-internal fun aimedMinutes(goals: List<GoalPace>): Int {
-    val byId = goals.associateBy { it.goalId }
-    fun covered(goal: GoalPace): Boolean {
-        var up = goal.parentGoalId
-        var steps = 0
-        while (up != null && steps++ < 1000) {
-            if (byId[up]?.aim?.hours != null) return true
-            up = byId[up]?.parentGoalId
+/** What happened to a target, one line for each change after it was set. */
+internal fun changeLines(target: WeekTarget, dayOf: (String) -> String): List<String> = target.changes.mapNotNull { c ->
+    val on = "${dayOf(c.at)}, ${hoursText(c.doneMinutes)} done"
+    when (c.kind) {
+        "removed" -> "Dropped on $on"
+        "changed" -> {
+            val from = c.fromMinutes ?: 0
+            val to = c.toMinutes ?: 0
+            "${if (to > from) "Raised" else "Cut"} ${hoursText(from)} → ${hoursText(to)} on $on"
         }
-        return false
+        else -> null
     }
-    return goals.filter { it.status == "active" && !covered(it) }.sumOf { (it.aim?.hours ?: 0.0) * 60 }.roundToInt()
 }
 
 private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

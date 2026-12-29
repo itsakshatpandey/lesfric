@@ -34,6 +34,18 @@ const EnvSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    /** Lets Reach ask Claude to compare jobs and tailor resumes. */
+    REACH_AI_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    REACH_CLAUDE_BIN: z.string().min(1).default('claude'),
+    REACH_MODEL: z.string().min(1).default('sonnet'),
+    /** Free from developer.adzuna.com. Unset switches Adzuna off. */
+    ADZUNA_APP_ID: z.string().min(1).optional(),
+    ADZUNA_APP_KEY: z.string().min(1).optional(),
+    /** Guards the routes a scheduler and a mail script call. Unset, they answer 404. */
+    REACH_CRON_KEY: z.string().min(32).optional(),
   })
   .transform((env) => ({
     ...env,

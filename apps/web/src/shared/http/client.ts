@@ -38,6 +38,13 @@ async function toError(res: Response): Promise<ApiError> {
   return errorFrom(res.status, await res.json().catch(() => null));
 }
 
+/**
+ * Lists that seldom change. They are asked for one by one, not in a batch, so that the browser
+ * can say which copy it has and be told "304, unchanged" instead of being sent it again.
+ */
+const REVALIDATED =
+  /^\/reflect\/(commit\/(tasks|goals)|chronicle\/categories|capture\/feeling-types)(\?|$)/;
+
 interface Queued {
   path: string;
   resolve: (value: unknown) => void;
@@ -93,7 +100,7 @@ export function createHttpClient(baseUrl: string, tokens?: AccessTokens): HttpCl
   }
   function batched(path: string): Promise<unknown> {
     // Signing in and its like are on their own.
-    if (!path.startsWith('/reflect/')) return send('GET', path);
+    if (!path.startsWith('/reflect/') || REVALIDATED.test(path)) return send('GET', path);
     return new Promise((resolve, reject) => {
       if (queue.length === 0) {
         setTimeout(() => {

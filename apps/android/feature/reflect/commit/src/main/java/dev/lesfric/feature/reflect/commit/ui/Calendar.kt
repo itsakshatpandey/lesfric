@@ -1,5 +1,8 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.isNew
+import dev.lesfric.feature.reflect.commit.domain.Task
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import dev.lesfric.core.ui.matches
 import dev.lesfric.core.ui.SearchChoice
@@ -60,14 +63,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,7 +78,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
-import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.DateField
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
@@ -85,7 +85,6 @@ import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.Pill
-import dev.lesfric.core.ui.Shape
 import dev.lesfric.core.ui.Sheet
 import dev.lesfric.core.ui.SheetActions
 import dev.lesfric.core.ui.Tokens
@@ -94,9 +93,6 @@ import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.card
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
 import dev.lesfric.feature.reflect.commit.data.Scheduled
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
@@ -184,6 +180,17 @@ private fun Modifier.draggableItem(state: DragState, make: (grabPx: Float) -> Dr
     }
 }
 
+/** Moves a plan, or makes one out of a task from the shelf or of one shown under a day. */
+private fun drop(repo: CommitRepository, days: CalendarDays?, open: List<Task>?, dragged: Dragged, to: Placement) {
+    if (dragged.itemId != null) {
+        val item = days?.scheduled?.firstOrNull { it.id == dragged.itemId } ?: return
+        return repo.moveSoon(item, to.date, to.start, to.end)
+    }
+    val task = open?.firstOrNull { it.id == dragged.taskId }
+        ?: Task(dragged.taskId, null, name = dragged.name, kind = "one_off", status = "started")
+    repo.scheduleSoon(task, null, to.date, to.start, to.end)
+}
+
 private val views = listOf("day", "3 days", "week", "month")
 private val hourHeight = 56.dp
 private val gutterWidth = 40.dp
@@ -197,8 +204,6 @@ internal fun CalendarView(repo: CommitRepository, today: String) {
     var view by rememberSaveable { mutableStateOf("3 days") }
     var date by rememberSaveable { mutableStateOf(today) }
     var sheet by remember { mutableStateOf<ScheduleSheet?>(null) }
-    var error by remember { mutableStateOf<Throwable?>(null) }
-    val scope = rememberCoroutineScope()
     val drag = remember { DragState() }
 
     val monday = Dates.addDays(date, -(LocalDate.parse(date).dayOfWeek.value - 1L))
@@ -216,36 +221,9 @@ internal fun CalendarView(repo: CommitRepository, today: String) {
     val loaded = load(repo, dates.first() to dates.last()) { repo.calendar(dates.first(), dates.last()) }
     val open = load(repo, "shelf") { repo.allTasks(open = true) }
 
-    // A dropped plan shows in its new place straight away, until the server's answer arrives.
-    var moved by remember { mutableStateOf(mapOf<String, Placement>()) }
-    LaunchedEffect(loaded.data) { moved = emptyMap() }
-    val data = loaded.data?.let { d ->
-        d.copy(scheduled = d.scheduled.map { item ->
-            moved[item.id]?.let { item.copy(date = it.date, start = it.start, end = it.end) } ?: item
-        })
-    }
+    val data = loaded.data
 
-    fun drop(dragged: Dragged, to: Placement) {
-        val id = dragged.itemId
-        if (id != null) moved = moved + (id to to)
-        scope.launch {
-            try {
-                error = null
-                val body = buildJsonObject {
-                    if (id == null) put("taskId", dragged.taskId)
-                    put("date", to.date)
-                    put("start", JsonPrimitive(to.start))
-                    put("end", JsonPrimitive(to.end))
-                }
-                if (id == null) repo.schedule(body) else repo.reschedule(id, body)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (id != null) moved = moved - id
-                error = e
-            }
-        }
-    }
+    fun drop(dragged: Dragged, to: Placement) = drop(repo, loaded.data, open.data, dragged, to)
 
     fun move(steps: Int) {
         date = when (view) {
@@ -276,14 +254,13 @@ internal fun CalendarView(repo: CommitRepository, today: String) {
             }
             LButton("+  Schedule a task", { sheet = ScheduleSheet.New(if (view == "month") today else date) }, Modifier.fillMaxWidth(), variant = Variant.Primary)
             loaded.error?.let { ErrorNote(it) }
-            WriteError(error)
 
             val shelf = open.data.orEmpty()
             if (shelf.isNotEmpty()) {
                 Label("Hold a task and drag it in")
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     shelf.forEach { task ->
-                        key(task.id) {
+                        if (!isNew(task.id)) key(task.id) {
                             Text(
                                 task.name, style = Type.bodySmall.copy(color = Tokens.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -316,8 +293,8 @@ internal fun CalendarView(repo: CommitRepository, today: String) {
     }
 
     when (val s = sheet) {
-        is ScheduleSheet.New -> ScheduleForm(repo, null, s.date, s.taskId, s.start, s.end) { sheet = null }
-        is ScheduleSheet.Edit -> ScheduleForm(repo, s.item, s.item.date) { sheet = null }
+        is ScheduleSheet.New -> ScheduleForm(repo, today, null, s.date, s.taskId, s.start, s.end) { sheet = null }
+        is ScheduleSheet.Edit -> ScheduleForm(repo, today, s.item, s.item.date) { sheet = null }
         null -> Unit
     }
 }
@@ -329,8 +306,6 @@ internal fun CalendarView(repo: CommitRepository, today: String) {
 @Composable
 fun DayTimeline(repo: CommitRepository, date: String, today: String, version: Any?) {
     var sheet by remember { mutableStateOf<ScheduleSheet?>(null) }
-    var error by remember { mutableStateOf<Throwable?>(null) }
-    val scope = rememberCoroutineScope()
     val drag = remember { DragState() }
     val loaded = load(repo, date) { repo.calendar(date, date) }
     // Only a change since the first load, or opening the page would fetch the day twice.
@@ -342,25 +317,8 @@ fun DayTimeline(repo: CommitRepository, date: String, today: String, version: An
         }
     }
 
-    fun drop(dragged: Dragged, to: Placement) {
-        val id = dragged.itemId
-        scope.launch {
-            try {
-                error = null
-                val body = buildJsonObject {
-                    if (id == null) put("taskId", dragged.taskId)
-                    put("date", to.date)
-                    put("start", JsonPrimitive(to.start))
-                    put("end", JsonPrimitive(to.end))
-                }
-                if (id == null) repo.schedule(body) else repo.reschedule(id, body)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e
-            }
-        }
-    }
+    val open = load(repo, "shelf") { repo.allTasks(open = true) }.data
+    fun drop(dragged: Dragged, to: Placement) = drop(repo, loaded.data, open, dragged, to)
 
     drag.month = false
     drag.dates = listOf(date)
@@ -368,7 +326,6 @@ fun DayTimeline(repo: CommitRepository, date: String, today: String, version: An
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Calendar", style = Type.heading)
             loaded.error?.let { ErrorNote(it) }
-            WriteError(error)
             TimeGrid(
                 drag, listOf(date), today, loaded.data, ::drop,
                 onItem = { sheet = ScheduleSheet.Edit(it) },
@@ -381,8 +338,8 @@ fun DayTimeline(repo: CommitRepository, date: String, today: String, version: An
     }
 
     when (val s = sheet) {
-        is ScheduleSheet.New -> ScheduleForm(repo, null, s.date, s.taskId, s.start, s.end) { sheet = null }
-        is ScheduleSheet.Edit -> ScheduleForm(repo, s.item, s.item.date) { sheet = null }
+        is ScheduleSheet.New -> ScheduleForm(repo, today, null, s.date, s.taskId, s.start, s.end) { sheet = null }
+        is ScheduleSheet.Edit -> ScheduleForm(repo, today, s.item, s.item.date) { sheet = null }
         null -> Unit
     }
 }
@@ -472,7 +429,7 @@ private fun TimeGrid(
                         key(item.id) {
                             MiniChip(
                                 item.task.name, Tokens.signal, Tokens.onSignal, item.done,
-                                Modifier.draggableItem(drag, { Dragged(item.task.name, item.id, item.task.id, 0, 60) }, onDrop).clickable { onItem(item) },
+                                Modifier.unsaved(item.id).draggableItem(drag, { Dragged(item.task.name, item.id, item.task.id, 0, 60) }, onDrop).clickable { onItem(item) },
                             )
                         }
                     }
@@ -576,7 +533,7 @@ private fun Block(
     val shownEnd = snappedEnd()
     val height = hourHeight * ((shownEnd - start) / 60f)
     Box(
-        Modifier.offset(x = x, y = hourHeight * (start / 60f)).width(width).height(maxOf(height, 22.dp))
+        Modifier.offset(x = x, y = hourHeight * (start / 60f)).width(width).height(maxOf(height, 22.dp)).unsaved(item.id)
             .draggableItem(drag, { grabPx -> Dragged(item.task.name, item.id, item.task.id, (grabPx / drag.minutePx).toInt(), end - start) }, onDrop)
             .background(if (item.done) Tokens.raised else Tokens.signal, RoundedCornerShape(10.dp))
             .border(1.dp, Tokens.lineStrong, RoundedCornerShape(10.dp))
@@ -667,7 +624,7 @@ private fun MonthGrid(
                                     item.task.name,
                                     style = Type.label.copy(color = Tokens.onSignal, fontSize = 9.sp, lineHeight = 11.sp, textDecoration = if (item.done) TextDecoration.LineThrough else null),
                                     maxLines = 1, overflow = TextOverflow.Clip,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().unsaved(item.id)
                                         .draggableItem(drag, { Dragged(item.task.name, item.id, item.task.id, 0, 0) }, { dragged, to ->
                                             // Moving between days in the month keeps the time of day.
                                             onDrop(dragged, Placement(to.date, item.start, item.end))
@@ -688,7 +645,7 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: String, initialTask: String = "", initialStart: Int? = null, initialEnd: Int? = null, onDismiss: () -> Unit) {
+private fun ScheduleForm(repo: CommitRepository, today: String, item: Scheduled?, initialDate: String, initialTask: String = "", initialStart: Int? = null, initialEnd: Int? = null, onDismiss: () -> Unit) {
     val open = load(repo, "open-tasks") { repo.allTasks(open = true) }
     val goals = load(repo, "all-goals") { repo.allGoals() }
     var taskId by remember { mutableStateOf(item?.task?.id ?: initialTask) }
@@ -700,29 +657,10 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
     var date by remember { mutableStateOf(item?.date ?: initialDate) }
     var start by remember { mutableStateOf((item?.start ?: initialStart)?.let(::clockOf) ?: "") }
     var end by remember { mutableStateOf((item?.end ?: initialEnd)?.let(::clockOf) ?: "") }
-    var error by remember { mutableStateOf<Throwable?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    fun run(block: suspend () -> Unit) {
-        busy = true
-        scope.launch {
-            try {
-                block()
-                onDismiss()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e
-                busy = false
-            }
-        }
-    }
 
     fun save() {
         problem = null
-        error = null
         val from = if (start.isBlank()) null else minutesOf(start)
         val to = if (end.isBlank()) null else minutesOf(end)
         problem = when {
@@ -733,36 +671,27 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
             else -> null
         }
         if (problem != null) return
-        run {
-            if (item != null) {
-                if (item.task.goalId == null && category != item.task.categoryId.orEmpty()) {
-                    repo.updateTask(item.task.id, buildJsonObject { put("categoryId", JsonPrimitive(category.ifEmpty { null })) })
-                }
-                repo.reschedule(item.id, buildJsonObject {
-                    put("date", date)
-                    put("start", JsonPrimitive(from))
-                    put("end", JsonPrimitive(to))
-                })
-            } else {
-                if (taskId.isEmpty()) {
-                    taskId = repo.createAnyTask(buildJsonObject {
-                        put("name", name.trim())
-                        if (category.isNotEmpty()) put("categoryId", category)
-                    }).id
-                }
-                repo.schedule(buildJsonObject {
-                    put("taskId", taskId)
-                    put("date", date)
-                    put("start", JsonPrimitive(from))
-                    put("end", JsonPrimitive(to))
-                })
+        if (item != null) {
+            if (item.task.goalId == null && category != item.task.categoryId.orEmpty()) {
+                repo.setCategorySoon(item.task.id, category.ifEmpty { null })
             }
+            if (date != item.date || from != item.start || to != item.end) repo.moveSoon(item, date, from, to)
+        } else if (taskId.isEmpty()) {
+            val body = buildJsonObject {
+                put("name", name.trim())
+                if (category.isNotEmpty()) put("categoryId", category)
+            }
+            repo.scheduleSoon(null, body, date, from, to)
+        } else {
+            val task = open.data?.firstOrNull { it.id == taskId } ?: Task(taskId, null, name = "Task", kind = "one_off", status = "started")
+            repo.scheduleSoon(task, null, date, from, to)
         }
+        onDismiss()
     }
 
     Sheet(if (item == null) "Schedule a task" else item.task.name, onDismiss) {
         if (item == null) {
-            val options = listOf("" to "A new task") + openForPlanning(open.data.orEmpty(), goals.data.orEmpty()).map { it.id to (if (it.goalName.isEmpty()) it.name else "${it.name}  ·  ${it.goalName}") }
+            val options = listOf("" to "A new task") + openForPlanning(open.data.orEmpty().filterNot { isNew(it.id) }, goals.data.orEmpty()).map { it.id to (if (it.goalName.isEmpty()) it.name else "${it.name}  ·  ${it.goalName}") }
             SearchChoice("Task", options, taskId) { taskId = it }
             if (taskId.isEmpty()) LTextField("What is it?", name, { name = it })
         }
@@ -774,15 +703,16 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
         LTextField("From (leave empty for any time)", start, { start = it }, placeholder = "09:00")
         LTextField("Until", end, { end = it }, placeholder = "10:30")
         ErrorNote(problem ?: open.error)
-        WriteError(error)
-        SheetActions(if (item == null) "Schedule" else "Save", { save() }, onDismiss, enabled = !busy)
+        SheetActions(if (item == null) "Schedule" else "Save", { save() }, onDismiss)
         if (item != null && item.task.status != "cancelled") LButton(if (item.done) "Mark not done" else "Mark done", {
-            run {
-                if (item.task.kind == "recurring") repo.setDone(item.task.id, item.date, !item.done)
-                else repo.updateTask(item.task.id, buildJsonObject { put("status", if (item.done) "started" else "completed") })
-            }
-        }, enabled = !busy)
-        if (item != null) LButton("Take off this day", { run { repo.unschedule(item.id) } }, variant = Variant.Ghost, enabled = !busy)
+            if (item.task.kind == "recurring") repo.setDoneSoon(item.task.id, item.date, today, !item.done)
+            else repo.setStatusSoon(item.task.id, if (item.done) "started" else "completed")
+            onDismiss()
+        })
+        if (item != null) LButton("Take off this day", {
+            repo.unscheduleSoon(item.id)
+            onDismiss()
+        }, variant = Variant.Ghost)
     }
 }
 

@@ -2,11 +2,10 @@ import { Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
-import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../../shared/ui/Field';
 import type { Moment, Thought } from '../api/capture-api';
 import { useCaptureDeps } from '../hooks/capture-context';
-import { useDeleteThought, useSaveThought } from '../hooks/queries';
+import { useThoughtSaver } from '../hooks/queries';
 import { EventsField, MomentField } from './LinkFields';
 import { ThoughtView } from './Views';
 import { useWhen, WhenFields } from './When';
@@ -57,8 +56,7 @@ function ThoughtForm({
   onClose,
 }: Props) {
   const { timezone, PeoplePicker, InteractionPicker } = useCaptureDeps();
-  const save = useSaveThought();
-  const remove = useDeleteThought();
+  const saver = useThoughtSaver();
   const when = useWhen(thought?.at, timezone, preset);
   const [text, setText] = useState(thought?.text ?? '');
   const [moment, setMoment] = useState(thought?.moment ?? initialMoment);
@@ -92,9 +90,9 @@ function ThoughtForm({
       actionable,
       ...at,
     };
-    save.mutate(thought ? { id: thought.id, patch: fields } : { input: fields }, {
-      onSuccess: onClose,
-    });
+    if (thought) saver.edit(thought.id, fields);
+    else saver.add(fields);
+    onClose();
   }
 
   return (
@@ -139,13 +137,15 @@ function ThoughtForm({
             {problem}
           </p>
         )}
-        <ErrorNote error={save.error ?? remove.error} />
         {thought && (
           <Button
             variant={confirmingDelete ? 'danger' : 'ghost'}
             onClick={() => {
               if (!confirmingDelete) setConfirmingDelete(true);
-              else remove.mutate(thought.id, { onSuccess: onClose });
+              else {
+                saver.remove(thought.id);
+                onClose();
+              }
             }}
           >
             <Trash2 size={16} />
@@ -154,7 +154,7 @@ function ThoughtForm({
         )}
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
+          <Button type="submit" variant="primary">
             Save
           </Button>
         </DialogActions>

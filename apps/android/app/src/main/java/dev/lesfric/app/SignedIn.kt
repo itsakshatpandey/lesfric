@@ -1,5 +1,8 @@
 package dev.lesfric.app
 
+import dev.lesfric.core.ui.LoadingBar
+import dev.lesfric.core.ui.UnsavedTray
+import androidx.compose.foundation.layout.statusBarsPadding
 import dev.lesfric.feature.record.documentSlots
 import dev.lesfric.core.ui.PullToReload
 import dev.lesfric.core.ui.LocalDocumentSlots
@@ -64,6 +67,8 @@ import dev.lesfric.core.ui.LocalSideMenu
 import dev.lesfric.core.ui.LocalStatSlots
 import dev.lesfric.feature.record.RecordScreens
 import dev.lesfric.feature.collect.CollectScreen
+import dev.lesfric.feature.collect.EntryCheck
+import dev.lesfric.feature.collect.SavedEntry
 import dev.lesfric.feature.reflect.album.photoSlots
 import dev.lesfric.core.ui.Pill
 import dev.lesfric.core.ui.Tokens
@@ -96,11 +101,11 @@ import dev.lesfric.feature.reflect.commit.data.NotedTask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import dev.lesfric.core.ui.LocalCaptureSlots
 import dev.lesfric.feature.reflect.capture.ui.captureSlots
 import dev.lesfric.feature.reflect.day.GoalFeeling
-import dev.lesfric.feature.reflect.day.GoalPaceCard
 import dev.lesfric.feature.reflect.day.ReflectScreens
 import kotlinx.coroutines.launch
 
@@ -174,62 +179,70 @@ fun SignedIn(container: AppContainer, user: User) {
     }) {
     Column(Modifier.fillMaxSize()) {
         // The bar below takes care of the keyboard and navigation insets, so the screens must not add them again.
-        PullToReload(
-            onReload = {
-                container.commit.invalidate()
-                chronicle.invalidate()
-                connect.invalidate()
-                capture.invalidate()
-                day.invalidate()
-                container.record.invalidate()
-                container.album.invalidate()
-            },
-            modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.ime.union(WindowInsets.navigationBars)),
-        ) {
-            screens.SaveableStateProvider(section) {
-                when (section) {
-                    Section.Reflect -> ReflectScreens(
-                        day, user.timezone,
-                        profile = { ProfileButton(container.auth, user) },
-                        calendar = { date, today, version -> DayTimeline(container.commit, date, today, version) },
-                        taskDetails = { id, today ->
-                            TaskDetails(container.commit, id, today) { StartTaskTimer(chronicle, user.timezone, it.id, it.name) }
-                        },
-                    )
-                    Section.Commit -> CommitScreens(
-                        container.commit, user.timezone,
-                        timeStats = stats,
-                        categories = { chronicle.categories().map { CategoryOption(it.id, it.name, it.archived) } },
-                        taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
-                        goalExtra = {
-                            GoalPaceCard(day, user.timezone, it)
-                            GoalFeeling(day, user.timezone, it)
-                            dev.lesfric.feature.record.GoalNotes(container.record, it) { note ->
-                                container.record.requestOpen(note)
-                                section = Section.Record
-                            }
-                        },
-                    )
-                    Section.Chronicle -> ChronicleScreen(chronicle, user.timezone) {
-                        CollectScreen(
-                            categories = { chronicle.categories().filter { !it.archived }.map { it.id to it.name } },
-                            tasks = { chronicle.openTasks().map { it.id to "${it.name} · ${it.goalName}" } },
+        Box(Modifier.weight(1f)) {
+            PullToReload(
+                onReload = {
+                    container.commit.invalidate()
+                    chronicle.invalidate()
+                    connect.invalidate()
+                    capture.invalidate()
+                    day.invalidate()
+                    container.record.invalidate()
+                    container.album.invalidate()
+                },
+                modifier = Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.ime.union(WindowInsets.navigationBars)),
+            ) {
+                screens.SaveableStateProvider(section) {
+                    when (section) {
+                        Section.Reflect -> ReflectScreens(
+                            day, user.timezone,
+                            profile = { ProfileButton(container.auth, user) },
+                            calendar = { date, today, version -> DayTimeline(container.commit, date, today, version) },
+                            taskDetails = { id, today ->
+                                TaskDetails(container.commit, id, today) { StartTaskTimer(chronicle, user.timezone, it.id, it.name) }
+                            },
+                            notice = {
+                                dev.lesfric.feature.record.ReviseNotice(container.record) {
+                                    container.record.requestRevise()
+                                    section = Section.Record
+                                }
+                            },
                         )
+                        Section.Commit -> CommitScreens(
+                            container.commit, user.timezone,
+                            timeStats = stats,
+                            categories = { chronicle.categories().map { CategoryOption(it.id, it.name, it.archived) } },
+                            taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
+                            goalExtra = {
+                                GoalFeeling(day, user.timezone, it)
+                                dev.lesfric.feature.record.GoalNotes(container.record, it) { note ->
+                                    container.record.requestOpen(note)
+                                    section = Section.Record
+                                }
+                            },
+                        )
+                        Section.Chronicle -> ChronicleScreen(chronicle, user.timezone) {
+                            CollectScreen(
+                                categories = { chronicle.categories().filter { !it.archived }.map { it.id to it.name } },
+                                tasks = { chronicle.openTasks().map { it.id to "${it.name} · ${it.goalName}" } },
+                            )
+                        }
+                        Section.Connect -> ConnectScreen(
+                            connect, user.timezone,
+                            entryEditor = { id, date, close -> EntryEditor(chronicle, user.timezone, id, date, close) },
+                            impressions = { id, name -> Impressions(capture, user.timezone, id, name) },
+                            usualFeeling = { id -> usualFeeling(capture, id) },
+                        )
+                        Section.Capture -> CaptureScreen(capture, user.timezone)
+                        Section.Record -> RecordScreens(container.record)
+                        Section.Stats -> StatsScreen(onPerson = {
+                            connect.requestOpen(it)
+                            section = Section.Connect
+                        })
                     }
-                    Section.Connect -> ConnectScreen(
-                        connect, user.timezone,
-                        entryEditor = { id, date, close -> EntryEditor(chronicle, user.timezone, id, date, close) },
-                        impressions = { id, name -> Impressions(capture, user.timezone, id, name) },
-                        usualFeeling = { id -> usualFeeling(capture, id) },
-                    )
-                    Section.Capture -> CaptureScreen(capture, user.timezone)
-                    Section.Record -> RecordScreens(container.record)
-                    Section.Stats -> StatsScreen(onPerson = {
-                        connect.requestOpen(it)
-                        section = Section.Connect
-                    })
                 }
             }
+        LoadingBar(Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
         // The timer bar rides above the keyboard, since it has a text field. The switch steps aside.
         Column(
@@ -237,11 +250,14 @@ fun SignedIn(container: AppContainer, user: User) {
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            UnsavedTray()
             TimerBar(chronicle, user.timezone)
             if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) Switch(section) { section = it }
         }
     }
     }
+    val saved = remember(chronicle) { chronicle.saved.map { SavedEntry(it.id, it.start) } }
+    EntryCheck(saved, ZoneId.of(user.timezone))
     // After the screens, so that it is the first to hear Back while it is open.
     BackHandler(enabled = menu.isOpen) { scope.launch { menu.close() } }
     }
@@ -347,6 +363,8 @@ private fun KeepTimerInSync(container: AppContainer) {
         }
     }
 
+    // What it was last time, while the server is asked.
+    LaunchedEffect(Unit) { repo.recallTimer() }
     LifecycleResumeEffect(Unit) {
         val job = scope.launch { refresh() }
         onPauseOrDispose {

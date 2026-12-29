@@ -2,6 +2,8 @@
 
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.isNew
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -181,7 +183,7 @@ private fun TemplateView(repo: ConnectRepository) {
             LButton("Try again", template.retry)
         }
         template.data?.let {
-            DocumentCard("Template for new people", "template", it, null) { text -> repo.saveTemplate(text) }
+            DocumentCard("Template for new people", "template", it, null, template.checked) { text -> repo.saveTemplate(text) }
         }
     }
 }
@@ -306,7 +308,7 @@ private fun Rows(repo: ConnectRepository, items: List<Interaction>, zone: ZoneId
         if (dated) Label(if (day == today) "Today" else Dates.short(day, today), Modifier.padding(top = 8.dp), color = Tokens.text)
         group.forEach { item -> key(item.kind, item.id) {
             Row(
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxWidth().unsaved(item.id)
                     .then(if (dated) Modifier.card() else Modifier.background(Tokens.raised, RoundedCornerShape(14.dp)))
                     .clickable { onOpen(item) }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +329,7 @@ private fun Rows(repo: ConnectRepository, items: List<Interaction>, zone: ZoneId
                     Text(duration(length), style = Type.mono.copy(color = Tokens.text))
                 }
             }
-            LocalCaptureSlots.current?.Linked(null, item.id, item.personIds)
+            if (!isNew(item.id)) LocalCaptureSlots.current?.Linked(null, item.id, item.personIds)
         } }
     }
 }
@@ -342,7 +344,7 @@ private fun InteractionChips(repo: ConnectRepository, zone: ZoneId, personIds: L
     val from = Dates.addDays(today, -365)
     val feed = load(repo, from to today) { repo.interactions(from, today) }
     val people = load(repo, "people") { repo.people() }
-    val all = feed.data.orEmpty()
+    val all = feed.data.orEmpty().filterNot { isNew(it.id) }
     val latest = all.filter { i -> personIds.isEmpty() || i.personIds.any { it in personIds } }.take(OFFERED).map { it.id }.toSet()
     val shown = all.filter { it.id in latest || it.id in value }
     if (shown.isEmpty()) return

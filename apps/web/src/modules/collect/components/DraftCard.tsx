@@ -9,7 +9,7 @@ import { describeDetours, draftKey, type Edit } from '../domain/drafts';
 import { length } from '../domain/duration';
 import { DistractionChoice } from './DistractionChoice';
 import { useCollectDeps } from '../hooks/collect-context';
-import { useChoices, useWrite } from '../hooks/queries';
+import { useChoices, useClear, useWrite } from '../hooks/queries';
 import s from './collect.module.css';
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -75,7 +75,7 @@ export function DraftCard({
   // A rule that depends on duration is edited on the Mapping screen, so it isn't overwritten.
   const offerRule = match && changed && !known?.minMinutes;
 
-  const approve = useWrite(async (freeOnly: boolean) => {
+  const approve = useClear('Approving time', [draft], async (freeOnly: boolean) => {
     if (offerRule && always) {
       await api.saveRule({
         match,
@@ -101,7 +101,7 @@ export function DraftCard({
       freeOnly,
     });
   });
-  const discard = useWrite(() =>
+  const discard = useClear<undefined>('Discarding time', [draft], () =>
     api.discard({ start: draft.start, end: draft.end, device: draft.deviceId }),
   );
   /** The time is already logged: charge this distraction, and any other, to those entries. */
@@ -111,7 +111,7 @@ export function DraftCard({
       entryIds: draft.existing.map((e) => e.id),
     });
   });
-  const interact = useWrite(() =>
+  const interact = useClear<undefined>('Keeping an interaction', [draft], () =>
     api.interaction({
       start: at(from, draft.start),
       end: at(to, draft.end),
@@ -295,9 +295,7 @@ export function DraftCard({
           </Button>
         </div>
       )}
-      <ErrorNote
-        error={approve.error ?? discard.error ?? addFocus.error ?? interact.error ?? choices.error}
-      />
+      <ErrorNote error={addFocus.error ?? choices.error} />
       <div className={s.actions}>
         <Button
           variant="primary"

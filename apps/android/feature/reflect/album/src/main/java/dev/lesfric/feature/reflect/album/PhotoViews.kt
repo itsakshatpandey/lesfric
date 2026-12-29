@@ -78,6 +78,7 @@ fun photoSlots(repo: AlbumRepository): PhotoSlots = object : PhotoSlots {
 
 private class Draft(private val repo: AlbumRepository, private val context: Context, picked: MutableState<List<String>>) : PhotoDraft {
     private var uris by picked
+    override val isEmpty get() = uris.isEmpty()
 
     @Composable
     override fun Card() {

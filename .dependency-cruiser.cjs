@@ -19,8 +19,8 @@ module.exports = {
     {
       name: 'record-and-reflect-apart',
       severity: 'error',
-      from: { path: `^${mod}/(record|reflect)/` },
-      to: { path: `^${mod}/(record|reflect)/`, pathNot: `^${mod}/$1/` },
+      from: { path: `^${mod}/(record|reflect|reach)/` },
+      to: { path: `^${mod}/(record|reflect|reach)/`, pathNot: `^${mod}/$1/` },
     },
     {
       name: 'submodule-public-api-only',

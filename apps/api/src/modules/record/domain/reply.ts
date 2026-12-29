@@ -1,4 +1,5 @@
 import { blockText, flatten } from './blocks.js';
+import { parseCards } from './cards.js';
 import { END_MARKER } from './prompt.js';
 import type { Block, Change } from './types.js';
 
@@ -38,7 +39,7 @@ export function unwrapReply(reply: string): string {
 function sections(text: string): Section[] {
   const out: Section[] = [];
   for (const line of text.split('\n')) {
-    const found = /^@@ (new|child|parent|add|correct):\s*(.*)$/.exec(line);
+    const found = /^@@ (new|child|parent|add|correct|cards):\s*(.*)$/.exec(line);
     if (found) out.push({ command: found[1] ?? '', argument: (found[2] ?? '').trim(), body: [] });
     else out.at(-1)?.body.push(line);
   }
@@ -68,11 +69,23 @@ export function parseReply(reply: string, ctx: ReplyContext): Change[] {
     sectionTitle: null,
     oldText: null,
     blocks,
+    cards: [],
   });
 
   for (const section of sections(unwrapReply(reply))) {
     const body = section.body.join('\n').trim();
-    if (section.command === 'parent') {
+    if (section.command === 'cards') {
+      const cards = parseCards(body);
+      if (cards.length === 0) continue;
+      if (ctx.target) {
+        const next = change('cards', ctx.target.title, []);
+        next.noteId = ctx.target.id;
+        next.cards = cards;
+        changes.push(next);
+      } else {
+        lastNew?.cards.push(...cards);
+      }
+    } else if (section.command === 'parent') {
       // The new note's own text follows its parent line.
       if (!lastNew || ctx.target) continue;
       const index = numberAfter('N', section.argument);
@@ -110,5 +123,5 @@ export function parseReply(reply: string, ctx: ReplyContext): Change[] {
       }
     }
   }
-  return changes.filter((c) => c.blocks.length > 0 || c.type === 'new');
+  return changes.filter((c) => c.blocks.length > 0 || c.type === 'new' || c.type === 'cards');
 }

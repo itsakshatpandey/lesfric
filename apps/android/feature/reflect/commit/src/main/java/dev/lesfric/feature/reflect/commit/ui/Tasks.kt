@@ -1,5 +1,8 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.core.network.isNew
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.feature.reflect.commit.domain.Ref
 import dev.lesfric.feature.reflect.commit.domain.hours
 import dev.lesfric.feature.reflect.commit.domain.plural
 import dev.lesfric.feature.reflect.commit.domain.Goal
@@ -102,6 +105,7 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
     var sheet by remember { mutableStateOf<TaskSheet?>(null) }
     var error by remember { mutableStateOf<Throwable?>(null) }
     val scope = rememberCoroutineScope()
+    /** For what the server has to do before there is anything to show. */
     fun run(block: suspend () -> Unit) {
         scope.launch {
             try {
@@ -130,14 +134,12 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
             val canToggle = task.status != "cancelled" && (!daily || done || (task.status == "started" && task.isScheduledToday == true))
             val tick by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow), label = "tick")
             val fill by animateColorAsState(if (done) Tokens.signal else Tokens.raised, tween(200), label = "fill")
-            Row(Modifier.fillMaxWidth().card().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().unsaved(task.id).card().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(44.dp)
                         .clickable(enabled = canToggle) {
-                            run {
-                                if (daily) repo.setDone(task.id, today, !done)
-                                else repo.updateTask(task.id, buildJsonObject { put("status", if (done) "started" else "completed") })
-                            }
+                            if (daily) repo.setDoneSoon(task.id, today, today, !done)
+                            else repo.setStatusSoon(task.id, if (done) "started" else "completed")
                         }
                         .semantics { contentDescription = "${if (done) "Mark not done" else "Mark done"}: ${task.name}" },
                     contentAlignment = Alignment.CenterStart,
@@ -195,7 +197,7 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
                 OverflowMenu(
                     "Actions for ${task.name}",
                     statusMoves(task.kind, task.status).map { (to, label) ->
-                        Action(label) { run { repo.updateTask(task.id, buildJsonObject { put("status", to) }) } }
+                        Action(label) { repo.setStatusSoon(task.id, to) }
                     } + listOfNotNull(
                         Action("Edit") { sheet = TaskSheet.Form(task) },
                         Action("Make recurring") { sheet = TaskSheet.Form(task, repeat = true) }.takeIf { !recurring && task.canChangeKind() },
@@ -212,7 +214,7 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
             Text(if (s.task.kind == "recurring") "This also deletes its completion history. This can't be undone." else "This can't be undone.", style = Type.bodySmall)
             SheetActions("Delete", {
                 sheet = null
-                run { repo.deleteTask(s.task.id) }
+                repo.deleteTaskSoon(s.task.id)
             }, { sheet = null }, variant = Variant.Danger)
         }
         null -> Unit
@@ -284,6 +286,15 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
                 put("deadline", JsonPrimitive(deadline))
             }
         }
+        // The server can refuse a deadline or a goal with a choice to make, which needs the form.
+        if (task == null && (deadline == null || goal.isEmpty() || kind == "recurring")) {
+            repo.addTaskSoon(goals?.firstOrNull { it.id == goal }?.let { Ref(it.id, it.name) } ?: goal.takeIf { it.isNotEmpty() }?.let { Ref(it, "") }, body)
+            return onDismiss()
+        }
+        if (task != null && kind == task.kind && goal == before && (kind == "recurring" || deadline == task.deadline)) {
+            repo.editTaskSoon(task, body)
+            return onDismiss()
+        }
         busy = true
         scope.launch {
             try {
@@ -300,7 +311,7 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
         LTextField("Name", name, { name = it })
         LTextField("Description (optional)", description, { description = it }, singleLine = false, minLines = 2)
         if (goals != null) {
-            SearchChoice("Goal", goalChoices(goals), goal, createLabel = "New goal", onCreate = { typed ->
+            SearchChoice("Goal", goalChoices(goals.filterNot { isNew(it.id) }), goal, createLabel = "New goal", onCreate = { typed ->
                 if (typed.isNotBlank()) scope.launch {
                     try {
                         goal = repo.createGoal(buildJsonObject { put("name", typed) }).id

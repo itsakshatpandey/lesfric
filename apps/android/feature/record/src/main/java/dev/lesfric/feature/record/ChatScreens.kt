@@ -45,6 +45,7 @@ import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.card
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -176,6 +177,8 @@ private fun Review(repo: RecordRepository, job: Job, onApplied: (String?) -> Uni
     val titles = remember(job.id) { mutableStateMapOf<String, String>().apply { job.changes.forEach { put(it.id, it.title) } } }
     // Only where you chose something other than what was suggested.
     val parents = remember(job.id) { mutableStateMapOf<String, String>() }
+    // Questions left unticked, as "change id/position".
+    val dropped = remember(job.id) { mutableStateMapOf<String, Boolean>() }
 
     job.changes.forEach { change ->
         val on = accepted[change.id] == true
@@ -186,6 +189,7 @@ private fun Review(repo: RecordRepository, job: Job, onApplied: (String?) -> Uni
                     when (change.type) {
                         "new" -> "New note"
                         "correct" -> "Correction in ${change.title}"
+                        "cards" -> "Questions on ${change.title}"
                         else -> "Add to ${change.title} · ${change.sectionTitle ?: "at the end"}"
                     },
                     style = Type.name,
@@ -207,6 +211,18 @@ private fun Review(repo: RecordRepository, job: Job, onApplied: (String?) -> Uni
                 Text(it, style = Type.bodySmall.copy(textDecoration = TextDecoration.LineThrough, color = Tokens.text3))
             }
             BlocksPreview(change.blocks)
+            if (change.cards.isNotEmpty()) Label("Questions")
+            change.cards.forEachIndexed { index, card ->
+                val key = "${change.id}/$index"
+                val kept = dropped[key] != true
+                Row(Modifier.fillMaxWidth().clickable { dropped[key] = kept }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(kept, { dropped[key] = !it })
+                    Column {
+                        Text(card.question, style = Type.bodySmall)
+                        Text(card.options.firstOrNull() ?: card.answer, style = Type.bodySmall.copy(color = Tokens.text3))
+                    }
+                }
+            }
         }
     }
     ErrorNote(action.error ?: notes.error)
@@ -215,6 +231,7 @@ private fun Review(repo: RecordRepository, job: Job, onApplied: (String?) -> Uni
             val result = repo.apply(job.id, job.changes.filter { accepted[it.id] == true }.map { change ->
                 buildJsonObject {
                     put("changeId", change.id)
+                    put("cards", JsonArray(change.cards.indices.filter { dropped["${change.id}/$it"] != true }.map { JsonPrimitive(it) }))
                     if (change.type == "new") put("title", titles[change.id].orEmpty())
                     parents[change.id]?.let { put("parentNoteId", JsonPrimitive(it.ifEmpty { null })) }
                 }

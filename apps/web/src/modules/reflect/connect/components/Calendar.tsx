@@ -1,6 +1,7 @@
 import { Clock3 } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { addDays, zonedInstant } from '../../../../shared/lib/dates';
+import { useUnsaved } from '../../../../shared/lib/saving';
 import type { Interaction } from '../api/connect-api';
 import { inColumns } from '../domain/calendar';
 import { clock, duration, nameList } from '../domain/format';
@@ -64,6 +65,7 @@ export function Calendar({
     const allDay = items.filter((item) => item.date === date);
     return { date, start, minutes: (end - start) / 60_000, blocks, allDay };
   });
+  const unsaved = useUnsaved();
   const totalMin = Math.max(...days.map((d) => d.minutes));
   const many = dates.length > 1;
 
@@ -116,6 +118,7 @@ export function Calendar({
               {day.allDay.map((item) => (
                 <button
                   key={item.id}
+                  {...unsaved(item.id)}
                   type="button"
                   className={s.pill}
                   data-testid="all-day-item"
@@ -190,6 +193,7 @@ export function Calendar({
                 {day.blocks.map(({ item, ms, start, end, col, cols }) => (
                   <button
                     key={`${item.kind}-${item.id}`}
+                    {...unsaved(item.id)}
                     type="button"
                     className={s.block}
                     data-kind={item.kind}

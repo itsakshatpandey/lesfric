@@ -1,10 +1,12 @@
-import { ChartNoAxesColumn, LogOut, NotebookText } from 'lucide-react';
+import { useIsFetching, useIsMutating } from '@tanstack/react-query';
+import { Briefcase, ChartNoAxesColumn, LogOut, NotebookText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { ProfileDialog, useAuth, useUser } from '../modules/identity';
 import { Button } from '../shared/ui/Button';
 import { ThemeToggle } from '../shared/ui/ThemeToggle';
 import { SectionBanner } from './SectionBanner';
+import { Unsaved } from './Unsaved';
 import s from './shell.module.css';
 
 function greeting(hour: number) {
@@ -23,6 +25,12 @@ function initials(name: string) {
     .join('');
 }
 
+/** Shows that a click was heard while the server, which is far away, is still answering. */
+function Loading() {
+  const busy = useIsFetching() + useIsMutating() > 0;
+  return busy ? <div className={s.loading} role="progressbar" aria-label="Loading" /> : null;
+}
+
 export function Shell({ actions }: { actions?: ReactNode }) {
   const user = useUser();
   const { logout } = useAuth();
@@ -31,6 +39,8 @@ export function Shell({ actions }: { actions?: ReactNode }) {
   const inCommit = useLocation().pathname.startsWith('/commit/');
   return (
     <div className={s.shell}>
+      <Loading />
+      <Unsaved />
       <header className={s.bar}>
         <button
           type="button"
@@ -72,7 +82,7 @@ export function Shell({ actions }: { actions?: ReactNode }) {
           lesfric
           <i />
         </span>
-        {/* Apart from the sections: these two look across all of them. */}
+        {/* Apart from the sections: what looks across them, and what stands beside them. */}
         <nav className={s.apart} aria-label="More">
           <NavLink to="/stats" className={s.link ?? ''} title="Stats">
             <ChartNoAxesColumn size={17} />
@@ -81,6 +91,10 @@ export function Shell({ actions }: { actions?: ReactNode }) {
           <NavLink to="/record" className={s.link ?? ''} title="Record">
             <NotebookText size={17} />
             <span>Record</span>
+          </NavLink>
+          <NavLink to="/reach" className={s.link ?? ''} title="Reach">
+            <Briefcase size={17} />
+            <span>Reach</span>
           </NavLink>
         </nav>
         {actions}

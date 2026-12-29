@@ -15,8 +15,8 @@ import { duration, entryLabel, ownCategory, timeWithin, weekStart } from '../dom
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useCategories,
-  useDeleteEntry,
   useEntries,
+  useEntrySaver,
   useNow,
   useResolveOverlaps,
   useStartTimer,
@@ -45,7 +45,7 @@ export function TrackerPage() {
   const calendar = useEntries(dates[0] ?? date, dates.at(-1) ?? date);
   const history = useEntries(addDays(today, -29), today);
   const start = useStartTimer();
-  const remove = useDeleteEntry();
+  const saver = useEntrySaver();
   const resolve = useResolveOverlaps();
   const undo = useUndoResolve();
 
@@ -115,7 +115,6 @@ export function TrackerPage() {
   }
 
   const closeDelete = () => {
-    remove.reset();
     setDeleting(null);
   };
 
@@ -232,14 +231,13 @@ export function TrackerPage() {
       {deleting && (
         <Dialog title={`Delete “${entryLabel(deleting)}”`} onClose={closeDelete}>
           <p>This time entry will be removed. This can’t be undone.</p>
-          <ErrorNote error={remove.error} />
           <DialogActions>
             <Button onClick={closeDelete}>Cancel</Button>
             <Button
               variant="danger"
-              disabled={remove.isPending}
               onClick={() => {
-                remove.mutate(deleting.id, { onSuccess: closeDelete });
+                saver.remove(deleting.id);
+                closeDelete();
               }}
             >
               Delete

@@ -146,6 +146,8 @@ export const CollectAllowSchema = z.strictObject({
   /** Null for a running timer: until it ends. */
   end: IsoDateTimeSchema.nullable(),
   labels: z.array(z.string().max(200)).max(100),
+  /** Those that do count, to undo an earlier choice that left them out. */
+  counted: z.array(z.string().max(200)).max(100).optional(),
 });
 export type CollectAllow = z.infer<typeof CollectAllowSchema>;
 
@@ -166,7 +168,8 @@ export interface CollectAffected {
   focus: number | null;
   next: number;
   seconds: number;
-  by: CollectDistraction[];
+  /** Each with when it was open, on any device. */
+  by: (CollectDistraction & { at: { start: string; end: string }[] })[];
   /** The device it was tracked on, if Collect made it. */
   deviceId: string | null;
 }

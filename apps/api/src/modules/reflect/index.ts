@@ -152,8 +152,19 @@ export async function createReflectModule(
 
   const review = await createReviewModule({
     ...deps,
-    commit: commit.api,
+    commit: {
+      outline: (userId) => commit.api.outline(userId),
+      assertGoalsExist: (userId, ids) => commit.api.assertGoalsExist(userId, ids),
+      openTasks: async (userId) =>
+        (await commit.api.history(userId)).tasks.filter(
+          (t) => t.status !== 'completed' && t.status !== 'cancelled',
+        ),
+    },
     chronicle: chronicle.api,
+    connect: {
+      people: (userId) => connectStore.people.list(userId),
+      interactions: (userId) => connectStore.interactions.list(userId, {}),
+    },
   });
 
   const router = Router();

@@ -1,12 +1,29 @@
-export type Mark = 'done' | 'partly' | 'no';
-
-export interface StoredAim {
+export interface StoredTarget {
+  /** The id of the goal, category or person, or `people`. */
   goalId: string;
-  /** The Monday of the week it was set or marked in. */
+  kind: 'goal' | 'category' | 'person' | 'people';
+  /** The Monday. */
   week: string;
-  text: string | null;
-  hours: number | null;
-  mark: Mark | null;
+  minutes: number | null;
+  lines: { text: string; done: boolean }[];
+  main: boolean;
+}
+
+export interface StoredWritten {
+  categoryId: string;
+  week: string;
+  text: string;
+}
+
+export interface StoredChange {
+  goalId: string;
+  week: string;
+  at: string;
+  /** `dismissed` is an offered reminder turned down for the week. */
+  kind: 'added' | 'changed' | 'removed' | 'dismissed';
+  fromMinutes: number | null;
+  toMinutes: number | null;
+  doneMinutes: number;
 }
 
 export interface PlanFields {
@@ -18,16 +35,7 @@ export interface PlanFields {
   days: number[];
   afterCategoryId: string | null;
   active: boolean;
+  until: string | null;
 }
 
 export type StoredPlan = PlanFields & { id: string };
-
-export interface StoredDecision {
-  id: string;
-  goalId: string | null;
-  action: 'lower_aim' | 'move' | 'pause' | 'keep' | 'drop' | 'split' | 'experiment';
-  text: string;
-  until: string | null;
-  date: string;
-  verdict: 'keep' | 'undo' | null;
-}

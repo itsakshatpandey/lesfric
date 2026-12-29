@@ -1,7 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '../../../../shared/lib/cache';
+import { zonedParts } from '../../../../shared/lib/dates';
+import { useSaver, useWithNew } from '../../../../shared/lib/saving';
 import { useEffect, useState } from 'react';
 import type {
   CreateInteractionRequest,
+  Interaction,
+  Person,
   CreatePersonRequest,
   PatchInteractionRequest,
   PatchPersonRequest,
@@ -56,21 +61,54 @@ export function useTemplate() {
   return useQuery({ queryKey: ['connect', 'template'], queryFn: () => api.getTemplate() });
 }
 
+/** What an interaction looks like until the server has made it. */
+const draftInteraction = (input: CreateInteractionRequest, id: string): Interaction => ({
+  kind: 'interaction',
+  id,
+  personIds: input.personIds,
+  date: input.date ?? null,
+  start: input.start ?? null,
+  end: input.end ?? null,
+  summary: input.summary ?? null,
+  medium: input.medium ?? null,
+  initiatedBy: input.initiatedBy ?? [],
+  topic: input.topic ?? null,
+  reason: input.reason ?? null,
+  timeEntry: input.newTimeEntry ? { id, label: input.newTimeEntry.title } : null,
+});
+
+const whenOf = (i: Interaction) => i.start ?? i.date ?? '';
+
 export function useInteractions(from: string, to: string) {
-  const { api } = useConnectDeps();
-  return useQuery({
+  const { api, timezone } = useConnectDeps();
+  const query = useQuery({
     queryKey: ['connect', 'interactions', from, to],
     queryFn: () => api.listInteractions(from, to),
     placeholderData: keepPreviousData,
   });
+  return useWithNew<CreateInteractionRequest, Interaction>(
+    query,
+    'interaction',
+    (input, id) => {
+      const day = input.start ? zonedParts(new Date(input.start), timezone).date : input.date;
+      return day && day >= from && day <= to ? draftInteraction(input, id) : null;
+    },
+    whenOf,
+  );
 }
 
 export function useInteractionsWith(personId: string) {
   const { api } = useConnectDeps();
-  return useQuery({
+  const query = useQuery({
     queryKey: ['connect', 'interactions-with', personId],
     queryFn: () => api.listInteractionsWith(personId),
   });
+  return useWithNew<CreateInteractionRequest, Interaction>(
+    query,
+    'interaction',
+    (input, id) => (input.personIds.includes(personId) ? draftInteraction(input, id) : null),
+    whenOf,
+  );
 }
 
 export function useTrackedEntries(from: string, to: string, enabled: boolean) {
@@ -111,12 +149,31 @@ export function useNow(everyMs: number): number {
  */
 function useWrite<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
   const client = useQueryClient();
-  return useMutation({ mutationFn, onSuccess: () => client.invalidateQueries() });
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      refresh(client);
+    },
+  });
 }
 
 export function useCreatePerson() {
   const { api } = useConnectDeps();
-  return useWrite((input: CreatePersonRequest) => api.createPerson(input));
+  const client = useQueryClient();
+  // Waits for the reads: a picker shows the new person by name straight away.
+  return useMutation({
+    mutationFn: (input: CreatePersonRequest) => api.createPerson(input),
+    onSuccess: () => client.invalidateQueries(),
+  });
+}
+export function usePersonSaver() {
+  const { api } = useConnectDeps();
+  return useSaver<never, PatchPersonRequest, Person>({
+    kind: 'person',
+    label: 'Person',
+    nameOf: (v) => v.name,
+    update: (id, patch) => api.updatePerson(id, patch),
+  });
 }
 export function useUpdatePerson() {
   const { api } = useConnectDeps();
@@ -148,7 +205,16 @@ export function useUpdateInteraction() {
     api.updateInteraction(v.id, v.patch),
   );
 }
-export function useDeleteInteraction() {
+/** Records, edits and deletes interactions without waiting. Pictures need an id to go with, so
+ * with those the form uses `useCreateInteraction`. */
+export function useInteractionSaver() {
   const { api } = useConnectDeps();
-  return useWrite((id: string) => api.deleteInteraction(id));
+  return useSaver<CreateInteractionRequest, PatchInteractionRequest, Interaction>({
+    kind: 'interaction',
+    label: 'Interaction',
+    nameOf: (v) => v.topic ?? v.summary,
+    create: (input) => api.createInteraction(input),
+    update: (id, patch) => api.updateInteraction(id, patch),
+    remove: (id) => api.deleteInteraction(id),
+  });
 }

@@ -60,7 +60,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun NoteScreen(repo: RecordRepository, id: String, onBack: () -> Unit, onOpen: (String) -> Unit, onBuild: (String) -> Unit) {
+internal fun NoteScreen(repo: RecordRepository, id: String, onBack: () -> Unit, onOpen: (String) -> Unit, onBuild: (String) -> Unit, go: (route: String) -> Unit) {
     // Bumped to fetch the note afresh, after a restore or a clash.
     var generation by remember(id) { mutableStateOf(0) }
     val loaded = load(id to generation) { repo.note(id) }
@@ -75,11 +75,11 @@ internal fun NoteScreen(repo: RecordRepository, id: String, onBack: () -> Unit, 
         return
     }
     if (note.isFolder) {
-        FolderScreen(repo, note, onBack, onOpen)
+        FolderScreen(repo, note, onBack, onOpen, go)
         return
     }
     val saver = remember(note) { repo.saver(note) }
-    OpenNote(repo, note, saver, onBack, onOpen, onBuild) {
+    OpenNote(repo, note, saver, onBack, onOpen, onBuild, go) {
         repo.forget(id)
         generation++
     }
@@ -95,6 +95,7 @@ private fun OpenNote(
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
     onBuild: (String) -> Unit,
+    go: (String) -> Unit,
     reload: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -228,6 +229,10 @@ private fun OpenNote(
             LButton("Move", { panel = Panel.Move }, wide)
             LButton("Save as PDF", { export(false) }, wide)
             if (hasChildren) LButton("Save as PDF with sub-notes", { export(true) }, wide)
+            RevisionButtons(repo, notes.data.orEmpty(), note.id, canAsk = true) { to ->
+                panel = null
+                leave { go(to) }
+            }
             LButton("Earlier versions", { panel = Panel.Versions }, wide)
             LButton("Delete note", { panel = Panel.Delete }, wide, variant = Variant.Ghost)
         }

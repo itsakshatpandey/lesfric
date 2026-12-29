@@ -1,5 +1,8 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.feature.reflect.chronicle.data.EntryTask
+import dev.lesfric.feature.reflect.chronicle.domain.isStale
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import dev.lesfric.feature.reflect.chronicle.domain.DateRange
@@ -102,9 +105,11 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import java.time.Instant
 import java.time.ZoneId
 
+private fun EntryTask.isOpen() = status != "completed" && status != "cancelled"
+
 /** The same thing again: same task if it is still open, otherwise same name and category. */
 private fun continuing(entry: Entry) = buildJsonObject {
-    val open = entry.tasks.filter { it.status != "completed" && it.status != "cancelled" }
+    val open = entry.tasks.filter { it.isOpen() }
     if (open.isNotEmpty()) {
         put("title", JsonPrimitive(entry.title))
         putJsonArray("taskIds") { open.forEach { add(it.id) } }
@@ -187,16 +192,9 @@ fun ChronicleScreen(
             } else {
                 StepRow("Recent entries", null, null, null, Modifier.padding(horizontal = 16.dp), end = viewPick)
                 ListView(repo, zone, today, now, categories, onOpen = { sheet = EntryMode.Edit(it) }, onContinue = { entry ->
-                    scope.launch {
-                        try {
-                            error = null
-                            repo.startTimer(continuing(entry))
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            error = describe(e)
-                        }
-                    }
+                    val old = repo.timer.value
+                    if (old != null && old.isStale()) sheet = EntryMode.Stop(old)
+                    else repo.startSoon(continuing(entry), entry.tasks.filter { it.isOpen() }, zone)
                 })
             }
         }
@@ -337,6 +335,7 @@ private fun DayView(
                 Row(
                     Modifier.offset(x = gutter + width * block.col, y = top).width(width).height(height)
                         .padding(horizontal = 2.dp, vertical = if (height < 22.dp) 0.dp else 1.dp)
+                        .unsaved(block.entry.id, if (running) Tokens.onSignal else Tokens.text)
                         .card(if (running) Tokens.signal else Tokens.surface, RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onOpen(block.entry) }
@@ -410,7 +409,7 @@ private fun ListView(
             }
             items(entries, key = { it.id }) { entry ->
                 Row(
-                    Modifier.fillMaxWidth().card().clickable { onOpen(entry) }.padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                    Modifier.fillMaxWidth().unsaved(entry.id).card().clickable { onOpen(entry) }.padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

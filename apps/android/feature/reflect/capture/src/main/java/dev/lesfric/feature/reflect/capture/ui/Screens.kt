@@ -2,6 +2,8 @@
 
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.ui.unsaved
+import dev.lesfric.core.network.isNew
 import androidx.compose.runtime.mutableIntStateOf
 import dev.lesfric.core.ui.PeriodPicker
 import dev.lesfric.core.network.Period
@@ -33,7 +35,6 @@ import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.LocalPeopleSlots
 import dev.lesfric.core.ui.Markdown
-import dev.lesfric.core.ui.Segmented
 import dev.lesfric.core.ui.Place
 import dev.lesfric.core.ui.SceneTitle
 import dev.lesfric.core.ui.Tabs
@@ -47,7 +48,6 @@ import dev.lesfric.core.network.Dates
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
 import dev.lesfric.core.ui.LButton
-import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
@@ -182,7 +182,7 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
             if (loaded.data != null && rows.isEmpty()) Text("Nothing here yet.", style = Type.bodySmall, modifier = Modifier.padding(8.dp))
             rows.forEach { row -> key(row.key) {
                 Column(
-                    Modifier.fillMaxWidth().card().clickable { request = row.open }.padding(16.dp),
+                    Modifier.fillMaxWidth().unsaved(row.key).card().clickable { request = row.open }.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,7 +193,7 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
                     if (tab == "journal") Markdown(row.text.orEmpty())
                     else if (!row.text.isNullOrBlank()) Text(row.text, style = Type.body, maxLines = 8, overflow = TextOverflow.Ellipsis)
                 }
-                if (tab == "events") slots.Linked(row.key, null, emptyList())
+                if (tab == "events" && !isNew(row.key)) slots.Linked(row.key, null, emptyList())
             } }
         }
     }
@@ -210,7 +210,7 @@ private fun FeelingCategories(repo: CaptureRepository) {
     ErrorNote(types.error ?: action.error)
     types.data.orEmpty().forEach { type ->
         Row(
-            Modifier.fillMaxWidth().card().clickable { editing = type }
+            Modifier.fillMaxWidth().unsaved(type.id).card().clickable { editing = type }
                 .semantics { contentDescription = "Edit ${type.name}" }
                 .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -218,8 +218,8 @@ private fun FeelingCategories(repo: CaptureRepository) {
         ) {
             Dot(type.color, 22.dp)
             Text(type.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
-            Text(toneLabel(type.tone.toDouble()), style = Type.label)
-            IconTap(Icons.Rounded.Delete, "Delete ${type.name}", { action.run { repo.deleteFeelingType(type.id) } }, filled = false)
+            Text("${toneLabel(type.tone.toDouble())} · ${toneNumber(type.tone)}", style = Type.label)
+            IconTap(Icons.Rounded.Delete, "Delete ${type.name}", { repo.deleteFeelingTypeSoon(type) }, filled = false)
         }
     }
     if (types.data?.isEmpty() == true) {
@@ -269,6 +269,7 @@ fun Impressions(repo: CaptureRepository, timezone: String, personId: String, nam
             val text = item.thought?.text ?: item.feeling?.note
             Column(
                 Modifier.fillMaxWidth()
+                    .unsaved(item.thought?.id ?: item.feeling?.id.orEmpty())
                     .clickable {
                         editingThought = item.thought
                         editingFeeling = item.feeling

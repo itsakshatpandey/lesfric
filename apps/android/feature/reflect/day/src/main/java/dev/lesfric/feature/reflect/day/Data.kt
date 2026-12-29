@@ -1,5 +1,23 @@
 package dev.lesfric.feature.reflect.day
 
+import dev.lesfric.core.network.with
+import dev.lesfric.core.network.noChange
+import dev.lesfric.core.network.text
+import dev.lesfric.core.network.Change
+import dev.lesfric.core.network.Read
+import dev.lesfric.core.network.Remembered
+import dev.lesfric.core.network.Unsaved
+import dev.lesfric.core.network.draft
+import dev.lesfric.core.network.id
+import dev.lesfric.core.network.joins
+import dev.lesfric.core.network.planned
+import dev.lesfric.core.network.plus
+import dev.lesfric.core.network.taskDone
+import dev.lesfric.core.network.taskStatus
+import dev.lesfric.core.network.withFields
+import dev.lesfric.core.network.without
+import java.time.Instant
+import kotlinx.serialization.json.JsonElement
 import dev.lesfric.core.network.Dates
 import dev.lesfric.core.network.api
 import kotlinx.coroutines.async
@@ -139,6 +157,12 @@ internal data class Earlier(val months: Int, val date: String, val lines: List<S
 @Serializable
 internal data class Worry(val id: String, val at: String, val name: String, val note: String)
 
+@Serializable
+internal data class Lost(val label: String, val minutes: Int)
+
+@Serializable
+internal data class Made(val id: String)
+
 private const val R = "reflect"
 
 internal interface DayService {
@@ -159,22 +183,74 @@ internal interface DayService {
     @GET("$R/commit/goals") suspend fun goals(): List<Goal>
     @GET("$R/commit/tasks") suspend fun tasks(@Query("open") open: Boolean?, @Query("completedOn") completedOn: String?): List<Task>
     @GET("$R/commit/schedule") suspend fun calendar(@Query("from") from: String, @Query("to") to: String): Calendar
-    @POST("$R/commit/schedule") suspend fun schedule(@Body body: JsonObject): Response<Unit>
+    @POST("$R/commit/schedule") suspend fun schedule(@Body body: JsonObject): Made
     @DELETE("$R/commit/schedule/{id}") suspend fun unschedule(@Path("id") id: String): Response<Unit>
     @PATCH("$R/capture/thoughts/{id}") suspend fun patchThought(@Path("id") id: String, @Body body: JsonObject): Thought
     @POST("$R/commit/tasks") suspend fun createTask(@Body body: JsonObject): Task
     @PATCH("$R/commit/tasks/{id}") suspend fun patchTask(@Path("id") id: String, @Body body: JsonObject): Task
     @POST("$R/commit/tasks/{id}/completions") suspend fun complete(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
     @DELETE("$R/commit/tasks/{id}/completions/{date}") suspend fun uncomplete(@Path("id") id: String, @Path("date") date: String): Response<Unit>
-    @PATCH("$R/commit/goals/{id}") suspend fun patchGoal(@Path("id") id: String, @Body body: JsonObject): Goal
     @GET("$R/review/week/{date}") suspend fun week(@Path("date") date: String): WeekReview
-    @PUT("$R/review/aims/{goalId}/{week}") suspend fun setAim(@Path("goalId") goalId: String, @Path("week") week: String, @Body body: JsonObject): Response<Unit>
+    @PUT("$R/review/targets/{id}/{week}") suspend fun setTarget(@Path("id") id: String, @Path("week") week: String, @Body body: JsonObject): Response<Unit>
+    @DELETE("$R/review/targets/{id}/{week}") suspend fun removeTarget(@Path("id") id: String, @Path("week") week: String): Response<Unit>
+    @POST("$R/review/offers/{id}/{week}/dismiss") suspend fun dismissOffer(@Path("id") id: String, @Path("week") week: String): Response<Unit>
+    @POST("$R/review/week/{date}/done") suspend fun finishReview(@Path("date") date: String): Response<Unit>
+    @GET("stats/distractions") suspend fun distractions(@Query("from") from: String, @Query("to") to: String): List<Lost>
     @GET("$R/review/plans") suspend fun ifThens(): List<IfThen>
     @POST("$R/review/plans") suspend fun addPlan(@Body body: JsonObject): Response<Unit>
     @PUT("$R/review/plans/{id}") suspend fun changePlan(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
     @DELETE("$R/review/plans/{id}") suspend fun deletePlan(@Path("id") id: String): Response<Unit>
-    @POST("$R/review/decisions") suspend fun decide(@Body body: JsonObject): Response<Unit>
-    @PATCH("$R/review/decisions/{id}") suspend fun judge(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
+}
+
+private const val PLANS = "reflect/review/plans"
+
+private const val WEEKS = "reflect/review/week/"
+
+/** Changes what is shown of the week starting on [week], wherever that was asked for. */
+private fun inWeek(week: String, id: String, f: (JsonObject) -> JsonObject): Change = object : Change {
+    override fun touches(read: Read, text: String) = read.path.startsWith(WEEKS) && week in text
+    override fun apply(read: Read, body: JsonElement): JsonElement =
+        if (!read.path.startsWith(WEEKS) || body !is JsonObject || body.text("week") != week) body else f(body)
+}
+
+/** [pick] is among the week's targets, new or as it is now. */
+private fun withTarget(week: String, pick: WeekTarget): Change = inWeek(week, pick.id) { body ->
+    val targets = body["targets"] as? JsonArray ?: return@inWeek body
+    val item = draft(WeekTarget.serializer(), pick.copy(dropped = false))
+    var found = false
+    val next = targets.map {
+        val o = it as? JsonObject ?: return@map it
+        when {
+            o.id == pick.id -> item.also { found = true }
+            // There is one main pick at most.
+            pick.main -> o.with(mapOf("main" to JsonPrimitive(false)))
+            else -> o
+        }
+    }
+    val previous = (body["previous"] as? JsonArray).orEmpty().filterNot { (it as? JsonObject)?.id == pick.id }
+    body.with(mapOf("targets" to JsonArray(if (found) next else next + item), "previous" to JsonArray(previous)))
+}
+
+/** An offer that was taken up isn't made again. */
+private fun taken(plan: IfThen): Change = object : Change {
+    private fun answered(offer: JsonObject): Boolean {
+        val name = offer.text("name")
+        return offer.id == plan.goalId || plan.label == "Work on $name" || plan.label == "Make time for $name"
+    }
+    override fun touches(read: Read, text: String) = read.path.startsWith(WEEKS)
+    override fun apply(read: Read, body: JsonElement): JsonElement {
+        val offers = (body as? JsonObject)?.get("offers") as? JsonArray
+        if (!read.path.startsWith(WEEKS) || offers == null) return body
+        return (body as JsonObject).with(mapOf("offers" to JsonArray(offers.filterNot { it is JsonObject && answered(it) })))
+    }
+}
+
+/** A worry that has its ending is no longer asked about. */
+private fun answered(id: String): Change = object : Change {
+    override fun touches(read: Read, text: String) = read.path == "reflect/capture/worries" && id in text
+    override fun apply(read: Read, body: JsonElement) =
+        if (read.path != "reflect/capture/worries" || body !is JsonArray) body
+        else JsonArray(body.filterNot { (it as? JsonObject)?.id == id })
 }
 
 /** Everything recorded on one day. */
@@ -318,7 +394,7 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
 
     internal suspend fun calendar(from: String, to: String) = api { service.calendar(from, to) }
 
-    internal suspend fun schedule(taskId: String, date: String) = writeUnit {
+    internal suspend fun schedule(taskId: String, date: String) = write {
         service.schedule(buildJsonObject {
             put("taskId", taskId)
             put("date", date)
@@ -356,13 +432,45 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
 
     internal suspend fun week(date: String) = api { service.week(date) }
 
-    internal suspend fun setAim(goalId: String, week: String, text: String?, hours: Double?, mark: String?) = writeUnit {
-        service.setAim(goalId, week, buildJsonObject {
-            put("text", JsonPrimitive(text))
-            put("hours", JsonPrimitive(hours))
-            put("mark", JsonPrimitive(mark))
+    private suspend fun setTarget(week: String, pick: WeekTarget) = writeUnit {
+        service.setTarget(pick.id, week, buildJsonObject {
+            put("kind", pick.kind)
+            put("minutes", JsonPrimitive(pick.minutes.takeIf { pick.kind != "person" }))
+            put("lines", JsonArray(pick.lines.map { draft(TargetLine.serializer(), it) }))
+            put("main", pick.main)
         })
     }
+
+    /** Sets a new pick for [week], or changes one. */
+    internal fun setTargetSoon(week: String, pick: WeekTarget) {
+        Unsaved.change(pick.name, pick.id, withTarget(week, pick), turn = "targets") { setTarget(week, pick) }
+    }
+
+    internal fun dropTargetSoon(week: String, pick: WeekTarget) {
+        val change = inWeek(week, pick.id) { body ->
+            val targets = body["targets"] as? JsonArray ?: return@inWeek body
+            body.with(mapOf("targets" to JsonArray(targets.map {
+                if (it is JsonObject && it.id == pick.id) it.with(mapOf("dropped" to JsonPrimitive(true))) else it
+            })))
+        }
+        Unsaved.change("Dropping ${pick.name}", pick.id, change, turn = "targets") {
+            writeUnit { service.removeTarget(pick.id, week) }
+        }
+    }
+
+    internal fun dismissOfferSoon(week: String, offer: Offer) {
+        val change = inWeek(week, offer.id) { body ->
+            val offers = body["offers"] as? JsonArray ?: return@inWeek body
+            body.with(mapOf("offers" to JsonArray(offers.filterNot { (it as? JsonObject)?.id == offer.id })))
+        }
+        Unsaved.change("Ignoring an offer", offer.id, change) { writeUnit { service.dismissOffer(offer.id, week) } }
+    }
+
+    internal suspend fun finishReview(week: String) = writeUnit { service.finishReview(week) }
+
+    internal suspend fun distractions(from: String, to: String) = api { service.distractions(from, to) }
+
+    internal suspend fun thoughts(from: String, to: String) = api { service.thoughts(from, to) }
 
     internal suspend fun ifThens() = api { service.ifThens() }
 
@@ -375,7 +483,9 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
         }
     }
 
-    internal suspend fun savePlan(plan: IfThen) = writeUnit {
+    /** Returns the id of the plan. */
+    internal suspend fun savePlan(plan: IfThen): String {
+        writeUnit {
         val body = buildJsonObject {
             put("label", plan.label)
             put("taskId", JsonPrimitive(plan.taskId))
@@ -385,32 +495,78 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
             put("days", JsonArray(plan.days.map(::JsonPrimitive)))
             put("afterCategoryId", JsonPrimitive(plan.afterCategoryId))
             put("active", plan.active)
+            put("until", JsonPrimitive(plan.until))
         }
-        if (plan.id.isEmpty()) service.addPlan(body) else service.changePlan(plan.id, body)
+            if (plan.id.isEmpty()) service.addPlan(body) else service.changePlan(plan.id, body)
+        }
+        return plan.id
     }
 
     internal suspend fun deletePlan(id: String) = writeUnit { service.deletePlan(id) }
 
-    /** Writes a change into the log. With [until] it is an experiment, asked about on that day. */
-    internal suspend fun decide(action: String, text: String, goalId: String? = null, until: String? = null) = writeUnit {
-        service.decide(buildJsonObject {
-            put("goalId", JsonPrimitive(goalId))
-            put("action", action)
-            put("text", text.take(300))
-            put("until", JsonPrimitive(until))
-        })
-    }
-
-    internal suspend fun judge(id: String, verdict: String) =
-        writeUnit { service.judge(id, buildJsonObject { put("verdict", verdict) }) }
-
-    internal suspend fun pauseGoal(id: String) {
-        write { service.patchGoal(id, buildJsonObject { put("status", "paused") }) }
-    }
-
     internal suspend fun dropTask(id: String) {
         write { service.patchTask(id, buildJsonObject { put("status", "cancelled") }) }
     }
+
+    // What follows shows at once and is sent in the background: see Unsaved.
+
+    /** Puts [task] on [date]. */
+    internal fun scheduleSoon(task: TaskInfo, date: String) {
+        Unsaved.add(task.name, { id -> planned(draft(Scheduled.serializer(), Scheduled(id, date, task = task, done = false))) }) {
+            schedule(task.id, date).id
+        }
+    }
+
+    /** A new task, on [date] from the start. */
+    internal fun addTaskSoon(name: String, date: String, categoryId: String?) {
+        // Kept, so that trying again doesn't make the task twice.
+        var made: String? = null
+        Unsaved.add(name, { id ->
+            planned(draft(Scheduled.serializer(), Scheduled(id, date, task = TaskInfo("", name, "one_off", "not_started"), done = false)))
+        }) {
+            val taskId = made ?: write {
+                service.createTask(buildJsonObject {
+                    put("name", name)
+                    if (categoryId != null) put("categoryId", categoryId)
+                })
+            }.id.also { made = it }
+            schedule(taskId, date).id
+        }
+    }
+
+    internal fun unscheduleSoon(item: Scheduled) =
+        Unsaved.change("Taking ${item.task.name} off a day", item.id, without(item.id)) { unschedule(item.id) }
+
+    internal fun tickSoon(item: Scheduled, date: String, today: String) {
+        val change = if (item.task.kind == "recurring") taskDone(item.task.id, date, today, !item.done)
+        else taskStatus(item.task.id, if (item.done) "started" else "completed")
+        Unsaved.change(item.task.name, item.id, change, turn = item.task.id) { tick(item, date) }
+    }
+
+    internal fun setThoughtDoneSoon(id: String, done: Boolean) {
+        val shown = mapOf("doneAt" to JsonPrimitive(if (done) Instant.now().toString() else null))
+        Unsaved.change("Ticking off a thought", id, withFields(id, shown)) { setThoughtDone(id, done) }
+    }
+
+    internal fun setOutcomeSoon(worry: Worry, outcome: String) {
+        val change = withFields(worry.id, mapOf("outcome" to JsonPrimitive(outcome))) + answered(worry.id)
+        Unsaved.change("How ${worry.name.lowercase()} turned out", worry.id, change) { setOutcome(worry.id, outcome) }
+    }
+
+    internal fun savePlanSoon(plan: IfThen) {
+        if (plan.id.isNotEmpty()) {
+            val shown = draft(IfThen.serializer(), plan)
+            return Unsaved.change(plan.label, plan.id, withFields(plan.id, shown)) { savePlan(plan) }
+        }
+        val offered = if (plan.until != null) taken(plan) else noChange
+        Unsaved.add(plan.label, { id -> joins(draft(IfThen.serializer(), plan.copy(id = id))) { it.path == PLANS } + offered }) { savePlan(plan) }
+    }
+
+    internal fun deletePlanSoon(plan: IfThen) =
+        Unsaved.change("Deleting a reminder", plan.id, without(plan.id)) { deletePlan(plan.id) }
+
+    internal fun dropTaskSoon(id: String, name: String) =
+        Unsaved.change("Dropping $name", id, taskStatus(id, "cancelled")) { dropTask(id) }
 
     /** Everything that may need a reminder today or tomorrow. */
     suspend fun reminders(timezone: String): List<Reminder> = api {
@@ -419,7 +575,10 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
             val plans = async { service.ifThens() }
             val calendar = async { service.calendar(today, Dates.addDays(today, 1)) }
             val entries = async { service.entries(Dates.addDays(today, -1), today) }
-            remindersOf(plans.await(), calendar.await().scheduled, entries.await(), today, ZoneId.of(timezone))
+            val week = async { service.week(today) }
+            val zone = ZoneId.of(timezone)
+            val list = remindersOf(plans.await(), calendar.await().scheduled, entries.await(), today, zone)
+            (list + listOfNotNull(reviewReminder(today, week.await().last.pending, zone))).sortedBy { it.at }
         }
     }
 
@@ -431,7 +590,8 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
         cachedYear?.let { (rev, day, year) -> if (rev == revision.value && day == today) return year }
         val rev = revision.value
         val year = Year.of(records(Dates.addDays(today, -364), today), timezone)
-        cachedYear = Triple(rev, today, year)
+        // One put together from what is remembered mustn't pass for the server's answer.
+        if (!Remembered.isOn) cachedYear = Triple(rev, today, year)
         return year
     }
 
@@ -445,7 +605,7 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
         val all = records(maxOf(Dates.addDays(today, -364), INSIGHTS_SINCE), today)
         val zone = ZoneId.of(timezone)
         val year = Year.of(all.withFeelings(all.feelings.filter { localDate(it.at, zone) >= FEELINGS_SINCE }), timezone)
-        cachedRecent = Triple(rev, today, year)
+        if (!Remembered.isOn) cachedRecent = Triple(rev, today, year)
         return year
     }
 }

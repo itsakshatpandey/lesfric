@@ -1,6 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { FilePlus, FolderPlus, Sparkles } from 'lucide-react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router';
+import { withFields } from '../../../shared/lib/cache';
+import { useInstant } from '../../../shared/lib/saving';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import { NoteTree } from '../components/NoteTree';
@@ -9,7 +11,9 @@ import { useRecordApi } from '../hooks/record-context';
 import s from '../record.module.css';
 import { NewFromChatPage } from './NewFromChatPage';
 import { NotePage } from './NotePage';
+import { ReadPage } from './ReadPage';
 import { ReviewPage } from './ReviewPage';
+import { RevisePage } from './RevisePage';
 
 export function RecordPage() {
   const api = useRecordApi();
@@ -26,11 +30,12 @@ export function RecordPage() {
       void navigate(`/record/notes/${note.id}`);
     },
   });
-  const move = useMutation({
-    mutationFn: (v: { id: string; parentNoteId: string | null }) =>
+  const move = useInstant(
+    'Moving a note',
+    (v: { id: string; parentNoteId: string | null }) =>
       api.updateNote(v.id, { parentNoteId: v.parentNoteId }),
-    onSuccess: refresh,
-  });
+    ({ id, parentNoteId }) => withFields(id, { parentNoteId }),
+  );
 
   return (
     <div className={s.page}>
@@ -60,7 +65,7 @@ export function RecordPage() {
             <FolderPlus size={17} />
           </Button>
         </div>
-        <ErrorNote error={notes.error ?? create.error ?? move.error} />
+        <ErrorNote error={notes.error ?? create.error} />
         {(jobs.data?.length ?? 0) > 0 && (
           <>
             <h3 className={s.quiet}>Waiting for you</h3>
@@ -95,6 +100,8 @@ export function RecordPage() {
           <Route path="new" element={<NewFromChatPage />} />
           <Route path="notes/:id" element={<NotePage />} />
           <Route path="jobs/:id" element={<ReviewPage />} />
+          <Route path="revise" element={<RevisePage />} />
+          <Route path="read/:id" element={<ReadPage />} />
         </Routes>
       </div>
     </div>

@@ -1,6 +1,10 @@
 import { addDays, daysBetween, shortDate } from './dates';
 
-export type PeriodUnit = 'week' | 'month' | 'year' | 'all time' | 'custom';
+/** Leaves out what was brought over from other apps. */
+export const RECENT = 'after December 2026';
+export const RECENT_FROM = '2026-12-01';
+
+export type PeriodUnit = 'week' | 'month' | 'year' | typeof RECENT | 'all time' | 'custom';
 
 /** A calendar week, month or year, `offset` periods from the current one (0, -1, -2…). */
 export interface Period {
@@ -63,6 +67,9 @@ const monthYear = new Intl.DateTimeFormat('en-US', {
 });
 
 export function periodLabel(period: Period, today: string): string {
+  if (period.unit === RECENT) {
+    return `${shortDate(RECENT_FROM, today)} – ${shortDate(today, today)}`;
+  }
   const span = whole(period, today);
   if (!span) return period.unit === 'custom' ? 'Custom dates' : 'Everything';
   if (period.unit === 'month') return monthYear.format(new Date(`${span.from}T00:00:00Z`));

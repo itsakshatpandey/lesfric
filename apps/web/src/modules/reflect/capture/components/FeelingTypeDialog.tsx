@@ -5,7 +5,7 @@ import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextField } from '../../../../shared/ui/Field';
 import type { FeelingType } from '../api/capture-api';
-import { feelingSwatches, tones } from '../domain/feelings';
+import { feelingSwatches, tones, toneNumber } from '../domain/feelings';
 import { useSaveFeelingType } from '../hooks/queries';
 import s from './feelings.module.css';
 
@@ -94,7 +94,7 @@ export function FeelingTypeDialog({ type, onClose, onSaved }: Props) {
                   setTone(t.value);
                 }}
               >
-                {t.label}
+                {t.label} {toneNumber(t.value)}
               </button>
             ))}
           </div>

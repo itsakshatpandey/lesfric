@@ -7,7 +7,7 @@ import { useWrite } from '../hooks/queries';
 import { length } from '../domain/duration';
 import s from './collect.module.css';
 
-type Item = Day['affected'][number]['by'][number];
+type Item = Day['drafts'][number]['detours'][number];
 
 const span = (seconds: number) => (seconds < 60 ? `${String(seconds)}s` : length(seconds * 1000));
 
@@ -21,7 +21,7 @@ export function DistractionChoice({
   entry,
 }: {
   items: Item[];
-  range: Omit<Allow, 'labels'>;
+  range: Omit<Allow, 'labels' | 'counted'>;
   /** A logged entry, whose focus is saved again after the choice. */
   entry?: { id: string; date: string };
 }) {
@@ -31,6 +31,7 @@ export function DistractionChoice({
     await api.allow({
       ...range,
       labels: items.filter((i) => !counted.has(i.label)).map((i) => i.label),
+      counted: [...counted],
     });
     if (entry) await api.applyFocus({ date: entry.date, entryIds: [entry.id] });
     setChoosing(null);

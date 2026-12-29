@@ -1,13 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
 import { Download, History, Layers, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import type { Note } from '../api/record-api';
 import { DeleteNoteDialog, VersionsDialog } from '../components/NoteDialogs';
 import { GoalPicker } from '../components/GoalPicker';
 import { FolderView } from '../components/FolderView';
+import { RevisionControls } from '../components/RevisionControls';
 import { SubNotes } from '../components/SubNotes';
 import { below } from '../domain/tree';
 import { useNote, useNotes, useRefreshRecord } from '../hooks/queries';
@@ -19,6 +20,25 @@ import s from '../record.module.css';
 const BlockEditor = lazy(() => import('../components/BlockEditor'));
 
 const TOGETHER = 'record.sub-notes-inline';
+
+/** Brings the block named in the address into view, once the editor has drawn it. */
+function useScrollToBlock() {
+  const [params] = useSearchParams();
+  const block = params.get('block');
+  useEffect(() => {
+    if (!block) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const found = document.querySelector(`[data-id="${CSS.escape(block)}"]`);
+      found?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      tries += 1;
+      if (found || tries > 40) window.clearInterval(timer);
+    }, 100);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [block]);
+}
 
 export function NotePage() {
   const { id = '' } = useParams();
@@ -42,6 +62,7 @@ export function NotePage() {
 
 function OpenNote({ note, reload }: { note: Note; reload: () => Promise<void> }) {
   const api = useRecordApi();
+  useScrollToBlock();
   const navigate = useNavigate();
   const refresh = useRefreshRecord();
   const notes = useNotes();
@@ -129,6 +150,7 @@ function OpenNote({ note, reload }: { note: Note; reload: () => Promise<void> })
         <Button variant="primary" onClick={() => void navigate(`/record/new?target=${note.id}`)}>
           <Sparkles size={16} /> Build on this
         </Button>
+        <RevisionControls noteId={note.id} canAsk={note.blocks.length > 0} />
         <Button
           onClick={() => {
             addChild.mutate();

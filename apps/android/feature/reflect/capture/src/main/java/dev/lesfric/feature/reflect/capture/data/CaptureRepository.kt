@@ -1,5 +1,22 @@
 package dev.lesfric.feature.reflect.capture.data
 
+import dev.lesfric.core.network.Change
+import dev.lesfric.core.network.Remembered
+import dev.lesfric.core.network.Unsaved
+import dev.lesfric.core.network.changedFrom
+import dev.lesfric.core.network.draft
+import dev.lesfric.core.network.joins
+import dev.lesfric.core.network.noChange
+import dev.lesfric.core.network.plus
+import dev.lesfric.core.network.text
+import dev.lesfric.core.network.with
+import dev.lesfric.core.network.withFields
+import dev.lesfric.core.network.without
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import dev.lesfric.core.network.api
@@ -156,15 +173,21 @@ class CaptureRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}
      * Every feeling and thought, to show under events and interactions. A list asks once per
      * row, all at the same time, so an answer a moment old is shared between them.
      */
-    suspend fun everything(): Pair<List<Feeling>, List<Thought>> = linkedLock.withLock {
-        val now = System.currentTimeMillis()
-        linked?.takeIf { it.first == revision.value && now - it.second < 2_000 }?.third
-            // Asked for together, so that they travel in one request.
-            ?: coroutineScope {
-                val feelings = async { api { service.feelings(null, null, null) } }
-                val thoughts = async { api { service.thoughts(null, null, null) } }
-                feelings.await() to thoughts.await()
-            }.also { linked = Triple(revision.value, now, it) }
+    suspend fun everything(): Pair<List<Feeling>, List<Thought>> {
+        // What is remembered costs nothing, and mustn't be taken for an answer.
+        if (Remembered.isOn) return askEverything()
+        return linkedLock.withLock {
+            val now = System.currentTimeMillis()
+            linked?.takeIf { it.first == revision.value && now - it.second < 2_000 }?.third
+                ?: askEverything().also { linked = Triple(revision.value, now, it) }
+        }
+    }
+
+    /** Asked for together, so that they travel in one request. */
+    private suspend fun askEverything() = coroutineScope {
+        val feelings = async { api { service.feelings(null, null, null) } }
+        val thoughts = async { api { service.thoughts(null, null, null) } }
+        feelings.await() to thoughts.await()
     }
 
     suspend fun feelings(personId: String) = api { service.feelings(personId, null, null) }
@@ -207,10 +230,126 @@ class CaptureRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}
         write { service.updateThought(id, buildJsonObject { put("done", done) }) }
     suspend fun markActionable(id: String) =
         write { service.updateThought(id, buildJsonObject { put("actionable", true) }) }
-    /** Turns a thought into a task, so that time can be tracked on it. */
-    suspend fun makeTask(thought: Thought) = write {
-        val name = thought.text.trim().lineSequence().first().take(200)
-        val task = service.createTask(buildJsonObject { put("kind", "one_off"); put("name", name) })
-        service.updateThought(thought.id, buildJsonObject { put("actionable", true); put("taskId", task.id) })
+
+    // What follows shows at once and is sent in the background: see Unsaved.
+
+    /** Saves a new feeling, or changes [before]. */
+    fun saveFeelingSoon(before: Feeling?, body: JsonObject, zone: ZoneId) {
+        val name = body.text("note")?.brief() ?: "A feeling"
+        if (before != null) return editSoon(name, before.id, draft(Feeling.serializer(), before), body) { saveFeeling(before.id, it) }
+        addSoon(name, FEELINGS, body, zone, { id, at ->
+            draft(Feeling.serializer(), Feeling(
+                id, body.text("feelingTypeId").orEmpty(), body.text("note"), body.texts("personIds"), at,
+                body.text("moment") ?: "day", body.texts("eventIds"), body.texts("interactionIds"),
+            ))
+        }) { saveFeeling(null, it).id }
     }
+    fun deleteFeelingSoon(id: String) = Unsaved.change("Deleting a feeling", id, without(id)) { deleteFeeling(id) }
+
+    fun saveThoughtSoon(before: Thought?, body: JsonObject, zone: ZoneId) {
+        val name = body.text("text").orEmpty().brief()
+        if (before != null) {
+            val old = draft(Thought.serializer(), before)
+            val more = if (body.text("actionable") == "true") joinsToAct(old.with(body)) else noChange
+            return editSoon(name, before.id, old, body, more) { saveThought(before.id, it) }
+        }
+        addSoon(name, THOUGHTS, body, zone, { id, at ->
+            draft(Thought.serializer(), Thought(
+                id, body.text("text").orEmpty(), body.texts("personIds"), at, body.text("moment") ?: "day",
+                body.texts("eventIds"), body.texts("interactionIds"), body.text("actionable") == "true",
+            ))
+        }) { saveThought(null, it).id }
+    }
+    fun deleteThoughtSoon(id: String) = Unsaved.change("Deleting a thought", id, without(id)) { deleteThought(id) }
+
+    fun setThoughtDoneSoon(id: String, done: Boolean) {
+        val shown = mapOf("doneAt" to JsonPrimitive(if (done) Instant.now().toString() else null))
+        Unsaved.change("Ticking off a thought", id, withFields(id, shown)) { setThoughtDone(id, done) }
+    }
+
+    fun markActionableSoon(thought: Thought) {
+        val shown = mapOf("actionable" to JsonPrimitive(true))
+        val change = withFields(thought.id, shown) + joinsToAct(draft(Thought.serializer(), thought).with(shown))
+        Unsaved.change(thought.text.brief(), thought.id, change) { markActionable(thought.id) }
+    }
+
+    /** Turns a thought into a task, so that time can be tracked on it. */
+    fun makeTaskSoon(thought: Thought) {
+        val name = thought.text.trim().lineSequence().first().take(200)
+        // Kept, so that trying again doesn't make the task twice.
+        var made: String? = null
+        val shown = mapOf("actionable" to JsonPrimitive(true), "taskId" to JsonPrimitive(""))
+        Unsaved.change("Task: ${name.brief()}", thought.id, withFields(thought.id, shown)) {
+            val taskId = made ?: api { service.createTask(buildJsonObject { put("kind", "one_off"); put("name", name) }) }.id.also { made = it }
+            saveThought(thought.id, buildJsonObject { put("actionable", true); put("taskId", taskId) })
+        }
+    }
+
+    fun saveEventSoon(before: Event?, body: JsonObject, zone: ZoneId) {
+        val name = body.text("description").orEmpty().brief()
+        if (before != null) return editSoon(name, before.id, draft(Event.serializer(), before), body) { saveEvent(before.id, it) }
+        addSoon(name, EVENTS, body, zone, { id, at -> draft(Event.serializer(), Event(id, body.text("description").orEmpty(), at)) }) {
+            saveEvent(null, it).id
+        }
+    }
+    fun deleteEventSoon(id: String) = Unsaved.change("Deleting an event", id, without(id)) { deleteEvent(id) }
+
+    fun saveProgressSoon(before: ProgressNote?, body: JsonObject) {
+        val name = body.text("text").orEmpty().brief()
+        if (before != null) return editSoon(name, before.id, draft(ProgressNote.serializer(), before), body) { saveProgress(before.id, it) }
+        val date = body.text("date").orEmpty()
+        Unsaved.add(name, { id ->
+            val note = ProgressNote(id, date, body.text("text").orEmpty(), body.texts("goalIds"))
+            joins(draft(ProgressNote.serializer(), note)) { it.path == PROGRESS && it.covers(date) }
+        }) { saveProgress(null, body).id }
+    }
+    fun deleteProgressSoon(id: String) = Unsaved.change("Deleting progress", id, without(id)) { deleteProgress(id) }
+
+    /** Not for its name, which can be taken already. */
+    fun editFeelingTypeSoon(before: FeelingType, body: JsonObject) =
+        editSoon(before.name, before.id, draft(FeelingType.serializer(), before), body) { saveFeelingType(before.id, it) }
+    fun deleteFeelingTypeSoon(type: FeelingType) =
+        Unsaved.change("Deleting ${type.name}", type.id, without(type.id)) { deleteFeelingType(type.id) }
+}
+
+private const val FEELINGS = "$C/feelings"
+private const val THOUGHTS = "$C/thoughts"
+private const val EVENTS = "$C/events"
+private const val PROGRESS = "$C/progress"
+
+private fun String.brief() = trim().lineSequence().first().take(60)
+private fun JsonObject.texts(name: String): List<String> =
+    (this[name] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+
+private fun joinsToAct(thought: JsonObject): Change = joins(thought) { it.path == THOUGHTS && it["actionable"] == "true" }
+
+/** Something new with a time, in the lists of its day, of whom it is about and of what is to be done. */
+private fun addSoon(
+    name: String, path: String, body: JsonObject, zone: ZoneId, item: (id: String, at: String) -> JsonObject,
+    send: suspend (JsonObject) -> String,
+) {
+    val at = body.text("at") ?: Instant.now().toString()
+    val date = Instant.parse(at).atZone(zone).toLocalDate().toString()
+    val people = body.texts("personIds")
+    val toAct = body.text("actionable") == "true"
+    var tried = false
+    Unsaved.add(name, { id ->
+        joins(item(id, at)) { read ->
+            read.path == path && read.covers(date) && read["personId"].let { it == null || it in people } &&
+                (read["actionable"] == null || toAct)
+        }
+    }) {
+        // The server's clock dates it. Tried again later, it is still from when it was written.
+        val sent = if (tried) body.with(mapOf("at" to JsonPrimitive(at))) else body
+        tried = true
+        send(sent)
+    }
+}
+
+/** Sends only what was changed, and shows it wherever the thing with [id] is. */
+private fun editSoon(
+    name: String, id: String, before: JsonObject, body: JsonObject, more: Change = noChange, send: suspend (JsonObject) -> Unit,
+) {
+    val sent = body.changedFrom(before)
+    if (sent.isNotEmpty()) Unsaved.change(name, id, withFields(id, sent) + more) { send(sent) }
 }

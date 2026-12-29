@@ -4,11 +4,12 @@ import { ConflictError, NotFoundError, ValidationError } from '../../../shared/e
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import { addToSection, flatten, replaceText } from '../domain/blocks.js';
-import { buildPrompt, END_MARKER } from '../domain/prompt.js';
+import { buildCardsPrompt, buildPrompt, END_MARKER } from '../domain/prompt.js';
 import { parseReply } from '../domain/reply.js';
 import { subtree } from '../domain/tree.js';
 import type { Change, Job, Note } from '../domain/types.js';
 import type { JobRepository, NoteRepository } from '../repositories/record.repository.js';
+import type { CardsService } from './cards.service.js';
 import { markdownToBlocks } from './markdown.js';
 import type { NotesService } from './notes.service.js';
 
@@ -20,6 +21,7 @@ export class JobsService {
     private readonly notesService: NotesService,
     private readonly uow: UnitOfWork,
     private readonly ids: IdGenerator,
+    private readonly cards: CardsService,
   ) {}
 
   async get(ctx: RequestContext, id: string): Promise<Job> {
@@ -38,17 +40,22 @@ export class JobsService {
     const ordered = heads
       .filter((n) => n.parentNoteId === null)
       .flatMap((root) => subtree(heads, root.id));
-    const prompt = buildPrompt({
-      conversation: input.conversation,
-      startFrom: input.startFrom,
-      instruction: input.instruction,
-      tree: ordered.map(({ note, depth }) => ({ title: note.title || 'Untitled', depth })),
-      target,
-    });
+    if (input.cardsOnly && !target) throw new ValidationError('Pick the note to ask about');
+    const prompt =
+      input.cardsOnly && target
+        ? buildCardsPrompt(target.title || 'Untitled', target.blocks)
+        : buildPrompt({
+            conversation: input.conversation,
+            startFrom: input.startFrom,
+            instruction: input.instruction,
+            tree: ordered.map(({ note, depth }) => ({ title: note.title || 'Untitled', depth })),
+            target,
+          });
+    const verb = input.cardsOnly ? 'Questions on' : 'Adding to';
     return this.jobs.insert({
       id: this.ids.next(),
       userId: ctx.userId,
-      title: target ? `Adding to ${target.title || 'Untitled'}` : 'New notes',
+      title: target ? `${verb} ${target.title || 'Untitled'}` : 'New notes',
       targetNoteId: input.targetNoteId,
       prompt,
       noteIds: ordered.map((n) => n.note.id),
@@ -122,11 +129,14 @@ export class JobsService {
           },
           tx,
         );
+        await this.cards.add(ctx, note, kept(change, choice.cards), tx);
         created.set(change.id, note.id);
         noteIds.add(note.id);
       }
 
-      const edits = job.changes.filter((c) => c.type !== 'new' && accepted.has(c.id));
+      const edits = job.changes.filter(
+        (c) => (c.type === 'add' || c.type === 'correct') && accepted.has(c.id),
+      );
       if (edits.length > 0 && job.targetNoteId) {
         const note = await this.notesService.get(ctx, job.targetNoteId, tx);
         const result = applyEdits(note, edits);
@@ -135,6 +145,15 @@ export class JobsService {
           await this.save(ctx, note, result.blocks, tx);
           noteIds.add(note.id);
         }
+      }
+
+      const asked = job.changes.filter((c) => c.type === 'cards' && accepted.has(c.id));
+      if (asked.length > 0 && job.targetNoteId) {
+        // Read after the edits, so a question can point at a heading they added.
+        const note = await this.notesService.get(ctx, job.targetNoteId, tx);
+        const drafts = asked.flatMap((c) => kept(c, accepted.get(c.id)?.cards));
+        await this.cards.add(ctx, note, drafts, tx);
+        noteIds.add(note.id);
       }
 
       await this.jobs.update(ctx.userId, id, { status: 'applied' }, tx);
@@ -153,6 +172,12 @@ export class JobsService {
     );
     if (!saved) throw new ConflictError('STALE', 'The note changed while applying. Try again.');
   }
+}
+
+/** The questions of a change that were left ticked. With no list given, all of them. */
+function kept(change: Change, indexes: readonly number[] | undefined) {
+  const cards = (change as Partial<Change>).cards ?? [];
+  return indexes ? cards.filter((_, i) => indexes.includes(i)) : cards;
 }
 
 function applyEdits(note: Note, edits: readonly Change[]) {

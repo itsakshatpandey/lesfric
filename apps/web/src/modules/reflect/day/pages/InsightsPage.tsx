@@ -89,12 +89,6 @@ function AvoidedActions({ id, name, today }: { id: string; name: string; today: 
   const act = useChange(async (api, what: 'split' | 'drop') => {
     if (what === 'drop') await api.dropTask(id);
     else await api.putOnDay(id, today);
-    await api.decide({
-      goalId: null,
-      action: what === 'drop' ? 'drop' : 'split',
-      text: what === 'drop' ? `Dropped ${name}` : `Put ${name} on today to make a first step`,
-      until: null,
-    });
   });
   return (
     <span className={s.actions}>

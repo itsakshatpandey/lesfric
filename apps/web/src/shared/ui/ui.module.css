@@ -672,3 +672,7 @@ select.input {
   background: var(--ink);
   color: var(--on-ink);
 }
+.option:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

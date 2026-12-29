@@ -126,12 +126,12 @@
   gap: 14px;
   height: 100%;
 }
-@media (max-width: 1240px) {
+@media (max-width: 1400px) {
   .brand {
     display: none;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .apart .link {
     width: 44px;
     padding: 0;
@@ -176,5 +176,46 @@
   }
   .hello b {
     font-size: 15px;
+  }
+}
+.loading {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  /* Quick answers come and go without it. */
+  animation: appear 0s 150ms both;
+}
+.loading::after {
+  content: '';
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: var(--ink);
+  border-radius: 3px;
+  animation: slide 1s ease-in-out infinite;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading::after {
+    width: 100%;
+    animation: none;
   }
 }

@@ -8,8 +8,10 @@ import {
   useAllGoals,
   useCategories,
   useCreateTask,
+  useTaskSaver,
   useToday,
   useUpdateTask,
+  type NewTask,
 } from '../hooks/queries';
 import { GoalSelect } from './GoalSelect';
 import { WriteError } from './DeadlineConflict';
@@ -30,6 +32,7 @@ const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export function TaskFormDialog({ task, goalId, startRepeating, onClose }: Props) {
   const create = useCreateTask();
   const update = useUpdateTask();
+  const saver = useTaskSaver();
   const goals = useAllGoals();
   const today = useToday();
   const rec = task?.recurrence;
@@ -64,19 +67,28 @@ export function TaskFormDialog({ task, goalId, startRepeating, onClose }: Props)
         ...(target === null &&
           (categoryId || null) !== task.categoryId && { categoryId: categoryId || null }),
       };
-      update.mutate({ id: task.id, patch, clamp }, { onSuccess: onClose });
+      // Another deadline or goal can be refused, with a choice to make, so the form waits then.
+      const risky =
+        clamp || 'kind' in patch || 'goalId' in patch || (deadline || null) !== task.deadline;
+      if (risky) update.mutate({ id: task.id, patch, clamp }, { onSuccess: onClose });
+      else {
+        saver.edit(task.id, patch);
+        onClose();
+      }
     } else {
       // Only a task without a goal has a category of its own.
       const own = target === null && categoryId ? { categoryId } : {};
-      create.mutate(
-        {
-          goalId: target,
-          input: recurring
-            ? { ...common, ...own, kind: 'recurring', recurrence: recurrence(), startsOn }
-            : { ...common, ...own, kind: 'one_off', deadline: deadline || null },
-        },
-        { onSuccess: onClose },
-      );
+      const made: NewTask = {
+        goalId: target,
+        input: recurring
+          ? { ...common, ...own, kind: 'recurring', recurrence: recurrence(), startsOn }
+          : { ...common, ...own, kind: 'one_off', deadline: deadline || null },
+      };
+      if (!recurring && deadline && target) create.mutate(made, { onSuccess: onClose });
+      else {
+        saver.add(made);
+        onClose();
+      }
     }
   }
 

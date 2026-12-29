@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { periodLabel, type Period, type PeriodUnit } from '../lib/period';
+import { periodLabel, RECENT, type Period, type PeriodUnit } from '../lib/period';
 import { Pills } from './Pills';
 import s from './period-picker.module.css';
 
@@ -11,20 +11,24 @@ export function PeriodPicker({
   onChange,
   today,
   custom,
+  recent,
 }: {
   value: Period;
   onChange: (value: Period) => void;
   today: string;
   /** Whether dates of the user's own choosing can be picked. */
   custom?: boolean;
+  /** Whether to offer everything but what was imported. */
+  recent?: boolean;
 }) {
-  const steps = value.unit !== 'all time' && value.unit !== 'custom';
+  const steps = value.unit === 'week' || value.unit === 'month' || value.unit === 'year';
+  const options = [...(recent ? [RECENT] : []), ...units, ...(custom ? ['custom'] : [])] as const;
   return (
     <div className={s.picker}>
       <Pills
         label="Period"
         small
-        options={custom ? [...units, 'custom'] : units}
+        options={options as readonly PeriodUnit[]}
         value={value.unit}
         onChange={(unit) => {
           onChange({ unit, offset: 0 });

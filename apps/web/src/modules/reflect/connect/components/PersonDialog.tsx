@@ -5,7 +5,7 @@ import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextField } from '../../../../shared/ui/Field';
 import type { Person } from '../api/connect-api';
-import { useCreatePerson, useUpdatePerson } from '../hooks/queries';
+import { useCreatePerson, usePersonSaver } from '../hooks/queries';
 import s from './connect.module.css';
 
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
 
 export function PersonDialog({ person, onClose, onSaved }: Props) {
   const create = useCreatePerson();
-  const update = useUpdatePerson();
+  const saver = usePersonSaver();
   const [name, setName] = useState(person?.name ?? '');
   const [group, setGroup] = useState(person?.group ?? '');
   const [from, setFrom] = useState(person?.from ?? '');
@@ -40,8 +40,10 @@ export function PersonDialog({ person, onClose, onSaved }: Props) {
         onClose();
       },
     };
-    if (person) update.mutate({ id: person.id, patch: fields }, done);
-    else create.mutate(fields, done);
+    if (person) {
+      saver.edit(person.id, fields);
+      onClose();
+    } else create.mutate(fields, done);
   }
 
   return (
@@ -85,10 +87,10 @@ export function PersonDialog({ person, onClose, onSaved }: Props) {
           }}
         />
         <DateField label="Birthday (optional)" value={dob} onChange={setDob} />
-        <ErrorNote error={create.error ?? update.error} />
+        <ErrorNote error={create.error} />
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={create.isPending || update.isPending}>
+          <Button type="submit" variant="primary" disabled={create.isPending}>
             {person ? 'Save' : 'Add person'}
           </Button>
         </DialogActions>

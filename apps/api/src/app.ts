@@ -58,6 +58,8 @@ export function createApp({ config, logger, ids, routers, errorMiddleware }: App
   app.use('/api/v1/record', express.json({ limit: '5mb' }));
   // Devices upload their logs in batches.
   app.use('/api/v1/collect', express.json({ limit: '2mb' }));
+  // Resumes, pasted job descriptions and alert mails.
+  app.use('/api/v1/reach', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/v1', createBatchRouter());
   for (const router of routers) app.use('/api/v1', router);

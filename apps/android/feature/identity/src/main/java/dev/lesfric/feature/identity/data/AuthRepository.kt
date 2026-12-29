@@ -1,5 +1,9 @@
 package dev.lesfric.feature.identity.data
 
+import dev.lesfric.core.network.Remembered
+import dev.lesfric.core.network.Unsaved
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.lesfric.core.network.AccessTokens
 import dev.lesfric.core.network.ApiError
 import dev.lesfric.core.network.api
@@ -55,11 +59,15 @@ class AuthRepository(baseUrl: String, private val store: TokenStore) : AccessTok
 
     /** Restores the session from the stored refresh token. */
     suspend fun restore() {
+        // Someone who was signed in gets the app at once, with what it remembers, also offline.
+        val known = if (store.read() != null) store.readUser() else null
+        if (known != null) open(known)
         try {
-            lock.withLock { rotate() }
+            // A screen that is already up may have got a token first.
+            lock.withLock { if (accessToken == null) rotate() }
             if (_state.value == SessionState.Loading) signedOut()
         } catch (e: ApiError) {
-            _state.value = SessionState.Failed(e.display)
+            if (known == null) _state.value = SessionState.Failed(e.display)
         }
     }
 
@@ -97,13 +105,21 @@ class AuthRepository(baseUrl: String, private val store: TokenStore) : AccessTok
     private suspend fun accept(res: TokenResponse): TokenResponse {
         accessToken = res.accessToken
         store.write(res.refreshToken)
-        _state.value = SessionState.SignedIn(res.user)
+        store.writeUser(res.user)
+        open(res.user)
         return res
+    }
+
+    private suspend fun open(user: User) {
+        Remembered.openFor(user.id)
+        _state.value = SessionState.SignedIn(user)
     }
 
     private suspend fun signedOut() {
         accessToken = null
         store.write(null)
+        Remembered.forget()
+        withContext(Dispatchers.Main.immediate) { Unsaved.clear() }
         _state.value = SessionState.SignedOut
     }
 }
