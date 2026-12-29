@@ -90,9 +90,9 @@ function MonthPicker({ date, today }: { date: string; today: string }) {
                 data-mood={
                   tone === undefined
                     ? undefined
-                    : tone > 0.33
+                    : tone > 0.66
                       ? 'up'
-                      : tone < -0.33
+                      : tone < -0.66
                         ? 'down'
                         : 'flat'
                 }
@@ -162,6 +162,7 @@ export function ReflectPage({ timezone }: { timezone: string }) {
               {date === today ? `Today, ${dayName.format(at(date))}` : dayName.format(at(date))}
             </p>
             <h1>{weekdayName.format(at(date))}</h1>
+            {!future && <capture.DayMarkLine key={date} date={date} />}
           </div>
           <div className={s.nav}>
             <Link
@@ -185,12 +186,9 @@ export function ReflectPage({ timezone }: { timezone: string }) {
       <aside className={s.side}>
         <MonthPicker key={date.slice(0, 7)} date={date} today={today} />
         {date === today && <PaceCard date={date} />}
-        {!future && <PlannedActual date={date} />}
         {date >= today && <PlansCard />}
         {!future && <chronicle.DayTime date={date} />}
         {!future && <chronicle.FocusPanel from={date} to={date} />}
-        {date === today && <DidItComeTrue />}
-        {!future && <OnThisDay date={date} />}
         <nav className={s.more} aria-label="Look back">
           <Link to={`/reflect/week/${date}`}>Your week</Link>
           <Link to="/reflect/insights">Insights</Link>
@@ -211,6 +209,8 @@ export function ReflectPage({ timezone }: { timezone: string }) {
               <commit.DayCalendar date={date} />
             </div>
             {!future && <capture.DayMoment date={date} moment="start" />}
+            {date === today && <DidItComeTrue />}
+            {!future && <OnThisDay date={date} />}
           </Chapter>
           {!future && (
             <>
@@ -224,6 +224,7 @@ export function ReflectPage({ timezone }: { timezone: string }) {
                 </div>
               </Chapter>
               <Chapter index={2} sky="night" title="End of day" about="What you’re left with">
+                <PlannedActual date={date} />
                 <capture.DayMoment date={date} moment="end" />
                 <capture.DayProgress date={date} />
                 <commit.DayDone date={date} />

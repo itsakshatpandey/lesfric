@@ -143,7 +143,7 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
                 ) {
                     Text(elapsed(now - entry.startMs()), style = Type.heading.copy(color = Tokens.onSignal, fontFeatureSettings = "tnum"))
                     Text(
-                        if (entry.title != null || entry.task != null) entry.label() else "Running",
+                        if (entry.title != null || entry.tasks.isNotEmpty()) entry.label() else "Running",
                         style = Type.label.copy(color = Tokens.onSignal.copy(alpha = 0.6f)),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -154,7 +154,7 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
                         .clickable(source, indication = null, enabled = !busy) {
                             val stale = now - entry.startMs() > 24 * 3_600_000L
                             // With a name and no task there is nothing to ask, so it stops in one tap.
-                            if (entry.title != null && entry.task == null && !stale) {
+                            if (entry.title != null && entry.tasks.isEmpty() && !stale) {
                                 busy = true
                                 scope.launch {
                                     try {
@@ -189,7 +189,7 @@ fun StartTaskTimer(repo: ChronicleRepository, timezone: String, taskId: String, 
     val running by repo.timer.collectAsState()
     var sheet by remember { mutableStateOf<EntryMode?>(null) }
     val scope = rememberCoroutineScope()
-    val active = running?.task?.id == taskId
+    val active = running?.tasks?.any { it.id == taskId } == true
     if (active) return
     IconTap(Icons.Rounded.PlayArrow, "Start timer: $taskName", {
         scope.launch {

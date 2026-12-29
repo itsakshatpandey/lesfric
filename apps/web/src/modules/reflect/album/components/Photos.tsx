@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ImagePlus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
 import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
@@ -124,32 +124,74 @@ function Viewer({
   );
 }
 
-interface Props {
-  kind: PhotoKind;
-  /** A date for a day, otherwise the id of the thing. */
-  targetId: string;
-  /** Without the card around it, for use inside a dialog. */
-  plain?: boolean;
+function PendingThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => {
+      URL.revokeObjectURL(next);
+    };
+  }, [file]);
+  return (
+    <button type="button" className={s.thumb} onClick={onRemove} aria-label="Remove picture">
+      {url && <img src={url} alt="" />}
+    </button>
+  );
 }
 
-/** The pictures of one thing. Add them with the button, or paste or drop them here. */
-export function Photos({ kind, targetId, plain }: Props) {
-  const photos = usePhotos(kind, targetId);
-  const add = useAddPhotos(kind, targetId);
-  const remove = useDeletePhoto();
-  const input = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState<number | null>(null);
-  // A person and a goal have no date of their own, so it is asked for.
-  const dated = kind === 'person' || kind === 'goal';
-  const today = new Date().toLocaleDateString('en-CA');
-  const [date, setDate] = useState(today);
-
-  const take = (files: FileList) => {
-    const images = [...files].filter((f) => TYPES.includes(f.type));
-    if (images.length > 0) add.mutate({ files: images, date: dated ? date || today : undefined });
+/** Pictures for something that isn't saved yet: picked now, sent once it is. */
+export function PendingPhotos({
+  files,
+  onChange,
+}: {
+  files: File[];
+  onChange: (change: (files: File[]) => File[]) => void;
+}) {
+  const take = (list: FileList) => {
+    const images = imagesIn(list);
+    if (images.length > 0) onChange((now) => [...now, ...images]);
     return images.length > 0;
   };
+  return (
+    <Frame plain take={take}>
+      {files.length ? (
+        <>
+          <div className={s.grid}>
+            {files.map((file, i) => (
+              <PendingThumb
+                key={`${String(i)}-${file.name}`}
+                file={file}
+                onRemove={() => {
+                  onChange((now) => now.filter((f) => f !== file));
+                }}
+              />
+            ))}
+          </div>
+          <p className={s.empty}>Added when you save. Click one to take it out.</p>
+        </>
+      ) : (
+        <p className={s.empty}>No pictures. Add, paste or drop some here.</p>
+      )}
+    </Frame>
+  );
+}
 
+const imagesIn = (files: FileList) => [...files].filter((f) => TYPES.includes(f.type));
+
+/** The heading with its Add button, and the area that takes pasted and dropped pictures. */
+function Frame({
+  plain,
+  busy,
+  take,
+  children,
+}: {
+  plain: boolean | undefined;
+  busy?: boolean;
+  take: (files: FileList) => boolean;
+  children: ReactNode;
+}) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <section
       className={plain ? s.plain : s.card}
@@ -169,13 +211,13 @@ export function Photos({ kind, targetId, plain }: Props) {
       <header className={s.head}>
         <h3>Pictures</h3>
         <Button
-          disabled={add.isPending}
+          disabled={busy}
           onClick={() => {
             input.current?.click();
           }}
         >
           <ImagePlus size={15} />
-          {add.isPending ? 'Adding…' : 'Add'}
+          {busy ? 'Adding…' : 'Add'}
         </Button>
         <input
           ref={input}
@@ -190,6 +232,38 @@ export function Photos({ kind, targetId, plain }: Props) {
           }}
         />
       </header>
+      {children}
+    </section>
+  );
+}
+
+interface Props {
+  kind: PhotoKind;
+  /** A date for a day, otherwise the id of the thing. */
+  targetId: string;
+  /** Without the card around it, for use inside a dialog. */
+  plain?: boolean;
+}
+
+/** The pictures of one thing. Add them with the button, or paste or drop them here. */
+export function Photos({ kind, targetId, plain }: Props) {
+  const photos = usePhotos(kind, targetId);
+  const add = useAddPhotos(kind, targetId);
+  const remove = useDeletePhoto();
+  const [open, setOpen] = useState<number | null>(null);
+  // A person and a goal have no date of their own, so it is asked for.
+  const dated = kind === 'person' || kind === 'goal';
+  const today = new Date().toLocaleDateString('en-CA');
+  const [date, setDate] = useState(today);
+
+  const take = (files: FileList) => {
+    const images = imagesIn(files);
+    if (images.length > 0) add.mutate({ files: images, date: dated ? date || today : undefined });
+    return images.length > 0;
+  };
+
+  return (
+    <Frame plain={plain} busy={add.isPending} take={take}>
       {dated && <DateField label="Date of the pictures you add" value={date} onChange={setDate} />}
       <ErrorNote error={photos.error ?? add.error ?? remove.error} />
       {photos.data?.length ? (
@@ -222,6 +296,6 @@ export function Photos({ kind, targetId, plain }: Props) {
           }}
         />
       ) : null}
-    </section>
+    </Frame>
   );
 }

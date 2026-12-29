@@ -1,6 +1,7 @@
+import { StatPanels } from '../../stats';
 import { useMutation } from '@tanstack/react-query';
 import { FolderPlus, Plus, Sparkles } from 'lucide-react';
-import { Route, Routes, useNavigate } from 'react-router';
+import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import { NoteTree } from '../components/NoteTree';
@@ -14,6 +15,7 @@ import { ReviewPage } from './ReviewPage';
 export function RecordPage() {
   const api = useRecordApi();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const refresh = useRefreshRecord();
   const notes = useNotes();
   const jobs = useJobs();
@@ -72,14 +74,18 @@ export function RecordPage() {
           </>
         )}
       </aside>
-      <div className={s.content}>
+      {/* Keyed, so another note starts at its top. */}
+      <div key={pathname} className={s.content}>
         <Routes>
           <Route
             index
             element={
-              <p className={s.quiet}>
-                Pick a note, or turn a ChatGPT conversation into study notes.
-              </p>
+              <>
+                <p className={s.quiet}>
+                  Pick a note, or turn a ChatGPT conversation into study notes.
+                </p>
+                <StatPanels section="record" />
+              </>
             }
           />
           <Route path="new" element={<NewFromChatPage />} />

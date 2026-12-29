@@ -1,3 +1,6 @@
+import { todayIn } from '../../../../shared/lib/dates';
+import { apiRange, THIS_WEEK, type Period } from '../../../../shared/lib/period';
+import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
 import {
   Activity,
   ArrowLeft,
@@ -19,13 +22,12 @@ import { ago, dueIn, shortDate } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Menu, type MenuItem } from '../../../../shared/ui/Menu';
-import { Pills } from '../../../../shared/ui/Pills';
 import { Status } from '../../../../shared/ui/Status';
 import type { Goal, GoalTree } from '../api/commit-api';
-import type { TimeRange } from '../api/time-stats';
 import { DeleteGoalDialog } from '../components/DeleteGoalDialog';
 import { GoalFormDialog } from '../components/GoalFormDialog';
 import { TaskList } from '../components/TaskList';
+import { TimeNotes } from '../components/TimeNotes';
 import { ChartEmpty, DonutChart, LineChart } from '../components/TimeCharts';
 import { TreeCanvas } from '../components/TreeCanvas';
 import { hours, summarise } from '../domain/summary';
@@ -112,19 +114,16 @@ function Readout({ goal }: { goal: Goal }) {
   );
 }
 
-const ranges: TimeRange[] = ['week', 'month', 'year'];
-
 function TimePanels({ goalId }: { goalId: string }) {
-  const [range, setRange] = useState<TimeRange>('month');
-  const stats = useTimeStats(goalId, range);
+  const [period, setPeriod] = useState<Period>(THIS_WEEK);
+  const today = todayIn(useCommitDeps().timezone);
+  const stats = useTimeStats(goalId, apiRange(period), period.offset);
   return (
     <>
       <section className={`${s.panel} rise`} style={{ '--i': 3 } as CSSProperties}>
         <div className={s.panelHead}>
           <h3>Time spent</h3>
-          {stats.available && (
-            <Pills label="Range" small options={ranges} value={range} onChange={setRange} />
-          )}
+          {stats.available && <PeriodPicker value={period} onChange={setPeriod} today={today} />}
         </div>
         {!stats.available ? (
           <ChartEmpty>Time tracking isn’t available.</ChartEmpty>
@@ -136,7 +135,7 @@ function TimePanels({ goalId }: { goalId: string }) {
           <>
             <p className={s.tracked} data-testid="goal-time-total">
               <b className="mono">{hours(stats.data.totalMinutes)}</b>
-              <span>in the last {range}</span>
+              <span>tracked</span>
             </p>
             {stats.data.focus != null && (
               <p className={s.tracked}>
@@ -282,6 +281,7 @@ function GoalView({ id }: { id: string }) {
         <div className={s.main}>
           <Progress tree={tree.data} />
           <TaskList goalId={id} />
+          <TimeNotes goalId={id} />
           <Photos kind="goal" targetId={id} />
           {goalNotes?.(id)}
         </div>

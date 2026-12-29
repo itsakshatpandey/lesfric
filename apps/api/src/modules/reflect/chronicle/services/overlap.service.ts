@@ -15,6 +15,11 @@ import type { OverlapUndoRepository } from '../repositories/overlap-undo.reposit
 
 const UNDO_TTL_MS = 60 * 60_000;
 
+/** An undo recorded before entries could have several tasks holds a single `taskId`. */
+function tasksBefore(entry: NewTimeEntry & { taskId?: string | null }): string[] {
+  return (entry as { taskIds?: string[] }).taskIds ?? (entry.taskId ? [entry.taskId] : []);
+}
+
 export class OverlapService {
   constructor(
     private readonly entries: EntryRepository,
@@ -46,7 +51,7 @@ export class OverlapService {
       };
       /** A timer may be anonymous while it runs, but not once it has been cut short. */
       const titleFor = (entry: TimeEntry, newEnd: Date | null) =>
-        newEnd !== null && !entry.title && !entry.taskId ? 'Untitled' : entry.title;
+        newEnd !== null && !entry.title && entry.taskIds.length === 0 ? 'Untitled' : entry.title;
       const cut = async (entry: TimeEntry, start: Date, newEnd: Date | null) => {
         if (newEnd && newEnd.getTime() - start.getTime() > MAX_ENTRY_MS) {
           throw new ConflictError(
@@ -128,14 +133,12 @@ export class OverlapService {
       }
 
       for (const a of undo.after) await this.entries.delete(ctx.userId, a.id, tx);
-      const tasks = await this.commit.describeTasks(
-        ctx,
-        undo.before.flatMap((e) => e.taskId ?? []),
-        tx,
-      );
+      const tasks = await this.commit.describeTasks(ctx, undo.before.flatMap(tasksBefore), tx);
       for (const entry of undo.before) {
         // Its task may have been deleted in the meantime.
-        const orphaned = entry.taskId !== null && !tasks.has(entry.taskId);
+        const had = tasksBefore(entry);
+        const taskIds = had.filter((id) => tasks.has(id));
+        const orphaned = had.length > 0 && taskIds.length === 0;
         await this.entries.create(
           {
             // An undo recorded before Connect has none of the interaction fields.
@@ -144,7 +147,10 @@ export class OverlapService {
             focus: entry.focus ?? null,
             // One recorded before `initiatedBy` became a list holds a single word.
             initiatedBy: readInitiators(entry.initiatedBy, entry.personIds),
-            ...(orphaned && { taskId: null, title: entry.title ?? 'Untitled' }),
+            taskIds,
+            // Parts are matched to tasks by position, so they go if a task did.
+            taskShares: taskIds.length === had.length ? (entry.taskShares ?? null) : null,
+            ...(orphaned && { title: entry.title ?? 'Untitled' }),
           },
           tx,
         );

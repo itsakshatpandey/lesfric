@@ -3,7 +3,7 @@ import { useState, type SyntheticEvent } from 'react';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Entry } from '../api/chronicle-api';
 import { zonedParts } from '../../../../shared/lib/dates';
-import { clock, elapsed } from '../domain/entries';
+import { clock, elapsed, ownCategory } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useDiscardTimer,
@@ -16,7 +16,8 @@ import {
 } from '../hooks/queries';
 import { EntryDialog, type EntryDialogMode } from './EntryDialog';
 import { CategorySelect } from './CategorySelect';
-import { TaskPicker, takesCategory, type TaskChoice } from './TaskPicker';
+import { TaskPicker } from './TaskPicker';
+import { choiceOfEntry, linksOf, NO_TASK, takesCategory, type TaskChoice } from './task-choice';
 import s from './timer-bar.module.css';
 
 /** The timer across the top of Chronicle: say what you're doing and press play. */
@@ -25,19 +26,6 @@ export function TimerBar() {
   if (timer.data === undefined) return null;
   // Re-keyed per timer, so the fields start from that timer's values.
   return <Bar key={timer.data?.id ?? 'idle'} running={timer.data} />;
-}
-
-function choiceFor(entry: Entry | null): TaskChoice {
-  return entry?.task
-    ? {
-        kind: 'task',
-        id: entry.task.id,
-        name: entry.task.name,
-        goalId: entry.task.goalId,
-        goalName: entry.task.goalName,
-        categoryId: entry.task.categoryId,
-      }
-    : { kind: 'none' };
 }
 
 function Bar({ running }: { running: Entry | null }) {
@@ -66,13 +54,13 @@ function Bar({ running }: { running: Entry | null }) {
     setTitle(savedTitle);
   }
   // While a timer runs the server holds these; before that they are just the draft.
-  const [draftTask, setDraftTask] = useState<TaskChoice>({ kind: 'none' });
+  const [draftTask, setDraftTask] = useState<TaskChoice>(NO_TASK);
   const [draftCategory, setDraftCategory] = useState('');
   const [draftPeople, setDraftPeople] = useState<string[]>([]);
   const [form, setForm] = useState<EntryDialogMode | null>(null);
 
-  const task = running ? choiceFor(running) : draftTask;
-  const categoryId = running ? (running.categoryId ?? '') : draftCategory;
+  const task = running ? choiceOfEntry(running) : draftTask;
+  const categoryId = running ? (ownCategory(running) ?? '') : draftCategory;
   const personIds = running ? running.personIds : draftPeople;
   const name = title.trim() || null;
   const pending = start.isPending || stop.isPending || discard.isPending;
@@ -86,11 +74,13 @@ function Bar({ running }: { running: Entry | null }) {
   function pickTask(next: TaskChoice) {
     if (!running) {
       setDraftTask(next);
-    } else if (next.kind === 'task') {
-      update.mutate({ id: running.id, patch: { taskId: next.id } });
-    } else {
-      update.mutate({ id: running.id, patch: { taskId: null, categoryId: null } });
+      return;
     }
+    const taskIds = next.tasks.map((t) => t.id);
+    update.mutate({
+      id: running.id,
+      patch: { taskIds, ...(taskIds.length === 0 && { categoryId: null }) },
+    });
   }
 
   function pickCategory(next: string) {
@@ -110,15 +100,14 @@ function Bar({ running }: { running: Entry | null }) {
       start.mutate({
         title: name,
         personIds,
-        ...(task.kind === 'task' && { taskId: task.id }),
-        ...(takesCategory(task) && { categoryId: categoryId || null }),
+        ...linksOf(task, categoryId),
       });
       return;
     }
     const stopping = { kind: 'stop', entry: { ...running, title: name } } as const;
     const stale = now - Date.parse(running.start) > 24 * 3600_000;
     // With a name and no task there is nothing to ask, so it stops in one click.
-    if (name && !running.task && !stale) {
+    if (name && running.tasks.length === 0 && !stale) {
       stop.mutate(
         { title: name },
         {

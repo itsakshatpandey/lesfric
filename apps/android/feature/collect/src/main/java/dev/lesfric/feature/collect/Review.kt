@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import dev.lesfric.core.network.displayMessage
+import dev.lesfric.core.ui.SearchChoice
+import dev.lesfric.core.ui.SheetActions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -55,8 +61,9 @@ internal fun ReviewTab(day: Day, date: LocalDate, choices: Choices, act: Act) {
         )
     }
 
-    val chosen = Lane("Entries", day.entries.map {
-        CalendarBlock(it.start, it.end ?: System.currentTimeMillis(), it.label, BlockKind.Chosen)
+    var linking by remember(date) { mutableStateOf<Entry?>(null) }
+    val chosen = Lane("Entries", day.entries.map { entry ->
+        CalendarBlock(entry.start, entry.end ?: System.currentTimeMillis(), entry.label, BlockKind.Chosen) { linking = entry }
     })
     val devices = day.devices.map { device ->
         Lane(device.name, drafts.filter { it.deviceId == device.id }.map {
@@ -65,6 +72,8 @@ internal fun ReviewTab(day: Day, date: LocalDate, choices: Choices, act: Act) {
     }
     DeviceSummary(day, drafts)
     DayCalendar(date, (listOf(chosen) + devices).filter { it.blocks.isNotEmpty() })
+    if (day.entries.isNotEmpty()) Label("Tap an entry to link it to a task.")
+    linking?.let { entry -> key(entry.id) { TaskSheet(date, entry, choices, act) { linking = null } } }
     drafts.firstOrNull { it.key == picked }?.let { draft ->
         Sheet(draft.label, { picked = null }) { card(draft) { picked = null } }
     }
@@ -95,6 +104,36 @@ internal fun ReviewTab(day: Day, date: LocalDate, choices: Choices, act: Act) {
     }
     if (day.leftovers.isNotEmpty()) {
         Label("Too short to be a draft: " + day.leftovers.joinToString { "${it.label} ${span(it.seconds)}" })
+    }
+}
+
+/** Puts an entry that is already logged on a task. */
+@Composable
+private fun TaskSheet(date: LocalDate, entry: Entry, choices: Choices, act: Act, dismiss: () -> Unit) {
+    // Null until the server has said which task it is on now.
+    var before by remember { mutableStateOf<String?>(null) }
+    var taskId by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(entry.id) {
+        withContext(Dispatchers.IO) { runCatching { Collect.entryTask(date, entry.id).orEmpty() } }
+            .onSuccess {
+                before = it
+                taskId = it
+            }
+            .onFailure { error = it.displayMessage() }
+    }
+    Sheet(entry.label, dismiss) {
+        if (before == null) Text(error ?: "Loading…", style = Type.bodySmall)
+        else SearchChoice("Task", choices.tasksWith(taskId), taskId) { taskId = it }
+        SheetActions(
+            "Save",
+            {
+                dismiss()
+                act { Collect.linkTask(entry.id, taskId.ifEmpty { null }) }
+            },
+            dismiss,
+            enabled = before != null && taskId != before,
+        )
     }
 }
 
@@ -140,6 +179,7 @@ private fun DraftCard(
     var panel by rememberSaveable { mutableStateOf("") }
     var title by rememberSaveable { mutableStateOf(draft.title.orEmpty()) }
     var categoryId by rememberSaveable { mutableStateOf(draft.categoryId.orEmpty()) }
+    var taskId by rememberSaveable { mutableStateOf(draft.taskId.orEmpty()) }
     // Follows what counts as distraction, until it is typed over.
     var typed by rememberSaveable { mutableStateOf<String?>(null) }
     var people by remember { mutableStateOf(emptyList<String>()) }
@@ -157,7 +197,11 @@ private fun DraftCard(
             Text(length((draft.to - draft.from) / 1000), style = Type.heading)
         }
         Text(
-            listOfNotNull("$focus% focus", choices.categories.nameOf(categoryId), "not mapped".takeIf { draft.unmapped }).joinToString(" · "),
+            listOfNotNull(
+                "$focus% focus",
+                if (taskId.isEmpty()) choices.categories.nameOf(categoryId) else choices.tasks.nameOf(taskId),
+                "not mapped".takeIf { draft.unmapped },
+            ).joinToString(" · "),
             style = Type.bodySmall,
         )
         DistractionChoice(draft.detours) { excluded ->
@@ -170,7 +214,8 @@ private fun DraftCard(
 
         if (panel == "change") {
             LTextField("Title", title, { title = it.take(300) }, placeholder = draft.label)
-            if (draft.taskId == null) Choice("Category", choices.categories.withNone("No category"), categoryId) { categoryId = it }
+            SearchChoice("Task", choices.tasksWith(taskId), taskId) { taskId = it }
+            if (taskId.isEmpty()) Choice("Category", choices.categories.withNone("No category"), categoryId) { categoryId = it }
             LTextField("Focus %", typed ?: draft.focus.toString(), { typed = it.filter(Char::isDigit).take(3) })
             LocalPeopleSlots.current?.Picker("With (optional)", people) { people = it }
             if (joinable) LButton("Join with the next", { edit(Edit.Join(draft.key)) }, Modifier.fillMaxWidth())
@@ -192,7 +237,7 @@ private fun DraftCard(
 
         LButton(
             if (draft.existing.isEmpty()) "Approve" else "Add in free time",
-            { act { Collect.approve(draft, title.trim().ifEmpty { null }, categoryId.ifEmpty { null }, focus, people) } },
+            { act { Collect.approve(draft.copy(taskId = taskId.ifEmpty { null }), title.trim().ifEmpty { null }, categoryId.ifEmpty { null }, focus, people) } },
             Modifier.fillMaxWidth(), variant = Variant.Primary,
         )
         if (draft.existing.isNotEmpty()) {

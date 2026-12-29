@@ -13,7 +13,7 @@ export function GoalFeeling({ goalId }: { goalId: string }) {
       <h3>How this goal feels</h3>
       <b className="mono">{signed(feel.average)}</b>
       <p>
-        On the {feel.days} days you gave it time and logged a feeling, on a scale of −2 to +2. Your
+        On the {feel.days} days you gave it time and logged a feeling, on a scale of −4 to +4. Your
         days overall average {signed(feel.overall)}.
       </p>
     </section>

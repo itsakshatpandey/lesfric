@@ -48,7 +48,7 @@ export class PeopleService {
   async get(ctx: RequestContext, id: string): Promise<PersonView> {
     const person = await this.people.findById(ctx.userId, id);
     if (!person) throw new NotFoundError('Person', id);
-    return this.view(ctx, person, await this.meetings.all(ctx));
+    return this.view(ctx, person, await this.meetings.all(ctx, { personId: person.id }));
   }
 
   async create(ctx: RequestContext, input: CreatePersonRequest): Promise<PersonView> {
@@ -77,7 +77,7 @@ export class PeopleService {
       ...(input.askNext !== undefined && { askNext: input.askNext }),
     });
     if (!person) throw new NotFoundError('Person', id);
-    return this.view(ctx, person, await this.meetings.all(ctx));
+    return this.view(ctx, person, await this.meetings.all(ctx, { personId: person.id }));
   }
 
   /**

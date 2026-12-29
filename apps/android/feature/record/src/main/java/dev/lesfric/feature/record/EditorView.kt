@@ -90,6 +90,8 @@ internal fun BlockEditor(
             // out in a window of no height.
             web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             web.settings.javaScriptEnabled = true
+            // Toggle blocks keep whether they are open in localStorage, which is null without this.
+            web.settings.domStorageEnabled = true
             // Only the app's own assets; no other file on the phone.
             web.settings.allowFileAccess = false
             web.settings.allowContentAccess = false

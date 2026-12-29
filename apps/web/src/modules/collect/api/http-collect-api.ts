@@ -1,3 +1,4 @@
+import type { EntryResponse } from '@lesfric/contracts';
 import type { HttpClient } from '../../../shared/http/client';
 import type { CollectApi } from './collect-api';
 
@@ -6,6 +7,13 @@ const C = '/collect';
 export function createHttpCollectApi(http: HttpClient): CollectApi {
   return {
     day: (date) => http.get(`${C}/day?date=${date}`),
+    entryTask: async (date, entryId) => {
+      const entries = await http.get<EntryResponse[]>(
+        `/reflect/chronicle/entries?from=${date}&to=${date}`,
+      );
+      return entries.find((e) => e.id === entryId)?.task?.id ?? null;
+    },
+    linkTask: (entryId, taskId) => http.patch(`/reflect/chronicle/entries/${entryId}`, { taskId }),
     approve: (input) => http.post(`${C}/approve`, input),
     interaction: (input) => http.post(`${C}/interaction`, input),
     applyFocus: (input) => http.post(`${C}/focus`, input),

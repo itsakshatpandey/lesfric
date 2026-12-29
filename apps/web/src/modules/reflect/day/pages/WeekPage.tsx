@@ -102,7 +102,7 @@ function Letter({ date, today }: { date: string; today: string }) {
         <p>
           {mood === null
             ? 'You didn’t log how you felt.'
-            : `You logged feelings on ${String(moods.length)} ${moods.length === 1 ? 'day' : 'days'}, averaging ${signed(mood)} on a scale of −2 to +2.`}
+            : `You logged feelings on ${String(moods.length)} ${moods.length === 1 ? 'day' : 'days'}, averaging ${signed(mood)} on a scale of −4 to +4.`}
         </p>
       </article>
     );

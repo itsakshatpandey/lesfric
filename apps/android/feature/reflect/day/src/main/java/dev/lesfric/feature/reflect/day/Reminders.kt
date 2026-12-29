@@ -21,10 +21,10 @@ internal fun remindersOf(
     today: String,
     zone: ZoneId,
 ): List<Reminder> {
-    val running = entries.firstOrNull { it.end == null }?.task?.id
+    val running = entries.firstOrNull { it.end == null }?.tasks?.map { it.id }.orEmpty().toSet()
     val days = listOf(LocalDate.parse(today), LocalDate.parse(today).plusDays(1))
     fun at(date: LocalDate, minute: Int) = date.atStartOfDay(zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli()
-    val active = plans.filter { it.active && (it.taskId == null || it.taskId != running) }
+    val active = plans.filter { it.active && (it.taskId == null || it.taskId !in running) }
 
     val timed = active.filter { it.trigger == "time" && it.minute != null }.flatMap { plan ->
         days.filter { it.dayOfWeek.value in plan.days }.map { date ->
@@ -32,11 +32,11 @@ internal fun remindersOf(
         }
     }
     val after = active.filter { it.trigger == "after" }.flatMap { plan ->
-        entries.filter { it.end != null && it.categoryId == plan.afterCategoryId }.map {
+        entries.filter { e -> e.end != null && e.shares().any { it.categoryId == plan.afterCategoryId } }.map {
             Reminder("after:${plan.id}:${it.id}", Instant.parse(it.end).toEpochMilli(), plan.label, "That’s done. This was next.", plan.taskId)
         }
     }
-    val scheduled = blocks.filter { it.start != null && !it.done && it.task.id != running }.map {
+    val scheduled = blocks.filter { it.start != null && !it.done && it.task.id !in running }.map {
         Reminder("block:${it.id}:${it.date}", at(LocalDate.parse(it.date), it.start!!), it.task.name, "On your calendar for ${clockOfMinute(it.start)}", it.task.id)
     }
     return (timed + after + scheduled).sortedBy { it.at }

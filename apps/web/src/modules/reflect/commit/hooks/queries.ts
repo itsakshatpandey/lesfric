@@ -73,6 +73,25 @@ export function useTasks(goalId: string | null) {
   return useQuery({ queryKey: keys.tasks(goalId), queryFn: () => api.listTasks(goalId) });
 }
 
+/** The tasks of a goal together with those of every goal under it. */
+export function useSubtreeTasks(goalId: string, enabled = true) {
+  const { api } = useCommitDeps();
+  return useQuery({
+    enabled,
+    queryKey: ['commit', 'subtree-tasks', goalId],
+    queryFn: () => api.listSubtreeTasks(goalId),
+  });
+}
+
+export function useTimeNotes(goalId: string, enabled = true) {
+  const { timeStats } = useCommitDeps();
+  return useQuery({
+    queryKey: ['commit', 'time-notes', goalId],
+    queryFn: () => timeStats.notes(goalId),
+    enabled: enabled && timeStats.available,
+  });
+}
+
 /** The last `days` days of a recurring task, ending today. */
 export function useCompletions(taskId: string, days: number) {
   const { api } = useCommitDeps();
@@ -84,24 +103,24 @@ export function useCompletions(taskId: string, days: number) {
   });
 }
 
-export function useTimeStats(goalId: string, range: TimeRange) {
+export function useTimeStats(goalId: string, range: TimeRange, offset: number) {
   const { timeStats } = useCommitDeps();
   const query = useQuery({
-    queryKey: ['commit', 'time-stats', goalId, range],
-    queryFn: () => timeStats.load(goalId, range),
+    queryKey: ['commit', 'time-stats', goalId, range, offset],
+    queryFn: () => timeStats.load(goalId, range, offset),
     enabled: timeStats.available,
     placeholderData: keepPreviousData,
   });
   return { available: timeStats.available, data: query.data };
 }
 
-/** The last 7 days of time for each goal, sub-goals included, today last. */
+/** This week's time for each goal, sub-goals included: Monday first, today last. */
 export function useWeekTimes(goalIds: string[]) {
   const { timeStats } = useCommitDeps();
   return useQueries({
     queries: goalIds.map((id) => ({
-      queryKey: ['commit', 'time-stats', id, 'week'],
-      queryFn: () => timeStats.load(id, 'week'),
+      queryKey: ['commit', 'time-stats', id, 'week', 0],
+      queryFn: () => timeStats.load(id, 'week', 0),
       enabled: timeStats.available,
     })),
   });

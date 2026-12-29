@@ -40,6 +40,7 @@ const feelingResponse = (f: Feeling): FeelingResponse => ({
   moment: f.moment,
   eventIds: f.eventIds,
   interactionIds: f.interactionIds,
+  untimed: f.untimed,
   ...stamps(f),
 });
 
@@ -51,6 +52,9 @@ const thoughtResponse = (t: Thought): ThoughtResponse => ({
   moment: t.moment,
   eventIds: t.eventIds,
   interactionIds: t.interactionIds,
+  actionable: t.actionable,
+  doneAt: t.doneAt?.toISOString() ?? null,
+  taskId: t.taskId,
   ...stamps(t),
 });
 

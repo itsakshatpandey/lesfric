@@ -22,8 +22,8 @@ export function Linked({
   /** Who a new thought or feeling starts out being about. */
   personIds?: string[];
 }) {
-  const feelings = useFeelings({});
-  const thoughts = useThoughts({});
+  const feelings = useFeelings({ linked: 'true' });
+  const thoughts = useThoughts({ linked: 'true' });
   const [adding, setAdding] = useState<'thought' | 'feeling' | null>(null);
   const close = () => {
     setAdding(null);

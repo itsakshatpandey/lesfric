@@ -25,7 +25,16 @@ export interface EntriesPort {
     ctx: RequestContext,
     ids: string[],
   ): Promise<
-    { id: string; label: string; description: string | null; start: Date; end: Date | null }[]
+    {
+      id: string;
+      label: string;
+      description: string | null;
+      start: Date;
+      end: Date | null;
+      taskIds: string[];
+      /** Who it was done with, by name. */
+      people: string[];
+    }[]
   >;
   /** Entries, running ones too, in categories that journal their entries automatically. */
   journaled(
@@ -39,6 +48,8 @@ export interface EntriesPort {
       description: string | null;
       start: Date;
       end: Date | null;
+      taskIds: string[];
+      people: string[];
     }[]
   >;
 }

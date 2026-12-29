@@ -18,8 +18,12 @@ export interface EntryInfo {
   reason: string | null;
   /** The category that applies: the goal's when a task is linked. */
   categoryId: string | null;
+  /** Every category that gets a share of the time. `categoryId` is the first. */
+  categoryIds: string[];
   focus: number | null;
-  taskId: string | null;
+  taskIds: string[];
+  /** The part of the time each of `taskIds` gets, adding up to 1. */
+  taskWeights: number[];
 }
 
 export interface CategoryInfo {
@@ -27,6 +31,8 @@ export interface CategoryInfo {
   name: string;
   color: CategoryColor;
   autoJournal: boolean;
+  /** Rest or fun. */
+  leisure: boolean;
 }
 
 /** Chronicle's surface for other Reflect submodules. */

@@ -5,6 +5,7 @@ export { CapturePage } from './pages/CapturePage';
 export { Impressions, UsualFeeling } from './components/Impressions';
 export { Linked } from './components/Linked';
 export { TimerActions } from './components/TimerActions';
+export { DayMarkLine } from './components/DayMarkLine';
 export {
   DayEvents,
   DayJournal,

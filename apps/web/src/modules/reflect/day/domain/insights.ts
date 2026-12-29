@@ -3,6 +3,7 @@
  * instants into local dates first.
  */
 import { addDays, zonedParts } from '../../../../shared/lib/dates';
+import { shares } from '../../../../shared/lib/shares';
 
 /** How many days with feelings it takes before any mood pattern is shown. */
 export const MIN_DAYS = 14;
@@ -13,11 +14,13 @@ export interface RawEntry {
   start: string;
   end: string | null;
   categoryId: string | null;
-  task: { id: string; goalId: string | null } | null;
+  tasks: { id: string; goalId: string | null; shareCategoryId: string | null; share: number }[];
 }
 export interface RawFeeling {
   at: string;
   feelingTypeId: string;
+  /** The time of day is not known: `at` holds a stand-in. */
+  untimed?: boolean;
 }
 export interface RawInteraction {
   date: string | null;
@@ -98,9 +101,11 @@ export function buildDays(
     const ms = Math.max(0, (e.end ? Date.parse(e.end) : now) - Date.parse(e.start));
     d.ms += ms;
     if (e.personIds.length > 0) d.socialMs += ms;
-    if (e.categoryId) bump(d.categories, e.categoryId, ms);
-    const root = e.task?.goalId ? roots.get(e.task.goalId) : undefined;
-    if (root) bump(d.goals, root, ms);
+    for (const share of shares(e)) {
+      if (share.categoryId) bump(d.categories, share.categoryId, ms * share.weight);
+      const root = share.task?.goalId ? roots.get(share.task.goalId) : undefined;
+      if (root) bump(d.goals, root, ms * share.weight);
+    }
   }
   for (const i of data.interactions) {
     const date = i.start ? dateOf(i.start) : i.date;
@@ -206,7 +211,7 @@ export function moodRhythm(
     if (tone === undefined) continue;
     const { date, minutes } = zonedParts(new Date(f.at), timezone);
     dates.add(date);
-    hours[Math.floor(minutes / 240)]?.push(tone);
+    if (!f.untimed) hours[Math.floor(minutes / 240)]?.push(tone);
     weekdays[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]?.push(tone);
   }
   const bucket = (labels: string[], xs: number[][]): Bucket[] =>
@@ -233,8 +238,8 @@ export interface Precursor extends Factor {
 export function beforeBadDays(days: Map<string, Day>, names: Names): Precursor[] {
   const rated = [...days.values()].filter((d) => d.mood !== null);
   if (rated.length < MIN_DAYS) return [];
-  const bad = rated.filter((d) => (d.mood ?? 0) < -0.33);
-  const other = rated.filter((d) => (d.mood ?? 0) >= -0.33);
+  const bad = rated.filter((d) => (d.mood ?? 0) < -0.66);
+  const other = rated.filter((d) => (d.mood ?? 0) >= -0.66);
   if (bad.length < MIN_SIDE || other.length < MIN_SIDE) return [];
   const count = (group: Day[]) => {
     const out = new Map<string, { factor: Factor; n: number }>();
@@ -381,10 +386,10 @@ export function avoidedTasks(
 
 export function minutesPerTask(entries: RawEntry[], now: number): Map<string, number> {
   const out = new Map<string, number>();
-  for (const e of entries) {
+  for (const e of entries.flatMap((entry) => shares(entry))) {
     if (!e.task) continue;
     const minutes = ((e.end ? Date.parse(e.end) : now) - Date.parse(e.start)) / 60_000;
-    out.set(e.task.id, (out.get(e.task.id) ?? 0) + minutes);
+    out.set(e.task.id, (out.get(e.task.id) ?? 0) + minutes * e.weight);
   }
   return out;
 }

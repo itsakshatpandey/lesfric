@@ -85,9 +85,12 @@ private fun Bar(share: Float) {
 
 /** A goal's week so far. Tapping it sets the aim. */
 @Composable
-private fun PaceRow(goal: GoalPace, onClick: () -> Unit) {
+private fun PaceRow(goal: GoalPace, share: Int? = null, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(goal.name, style = Type.body)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(goal.name, style = Type.body, modifier = Modifier.weight(1f))
+            if (share != null) Text("$share%", style = Type.mono)
+        }
         goal.aim?.text?.let { Text(it, style = Type.bodySmall) }
         Label(paceLine(goal))
         paceShare(goal)?.let { Bar(it) }
@@ -116,16 +119,25 @@ private fun AimSheet(repo: DayRepository, goal: GoalPace, week: String, onDismis
     }
 }
 
-/** How the week is going, goal by goal, on today's page. */
+/** One goal and, indented under it, the goals below. */
+@Composable
+private fun PaceBranch(node: PaceNode, depth: Int, total: Int, onClick: (GoalPace) -> Unit) {
+    Box(Modifier.padding(start = (depth * 14).coerceAtMost(56).dp)) {
+        PaceRow(node.goal, weekShare(node.goal.minutes, total)) { onClick(node.goal) }
+    }
+    node.children.forEach { PaceBranch(it, depth + 1, total, onClick) }
+}
+
+/** How the week is going, as the tree of goals, on today's page. */
 @Composable
 internal fun PaceCard(repo: DayRepository, today: String) {
     val loaded = load(repo, "week-$today") { repo.week(today) }
     val week = loaded.data ?: return
-    val goals = inPlay(week.goals)
-    if (goals.isEmpty()) return
+    val roots = paceTree(week.goals)
+    if (roots.isEmpty()) return
     var editing by remember { mutableStateOf<GoalPace?>(null) }
     Card("This week") {
-        goals.forEach { PaceRow(it) { editing = it } }
+        roots.forEach { PaceBranch(it, 0, week.totalMinutes) { goal -> editing = goal } }
     }
     editing?.let { AimSheet(repo, it, week.week) { editing = null } }
 }

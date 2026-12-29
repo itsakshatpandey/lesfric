@@ -26,6 +26,8 @@ export interface CaptureDeps {
   /** Categories belong to Chronicle and goals to Commit; the app says how to load them. */
   categories: () => Promise<CategoryOption[]>;
   goals: () => Promise<GoalOption[]>;
+  /** Makes a task with no goal and returns its id. Tasks belong to Commit. */
+  createTask: (name: string) => Promise<string>;
   /** Chooses who a thought or feeling is about. People belong to Connect. */
   PeoplePicker: ComponentType<{
     label: string;

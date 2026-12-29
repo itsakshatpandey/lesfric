@@ -81,6 +81,42 @@ internal fun paceShare(goal: GoalPace): Float? {
 internal fun inPlay(goals: List<GoalPace>) =
     goals.filter { it.status == "active" && (it.aim != null || it.minutes > 0 || (it.usualMinutes ?: 0) > 0) }
 
+internal class PaceNode(val goal: GoalPace, val children: List<PaceNode>)
+
+/**
+ * The goals worth a line, under the goals they belong to. A goal in the middle of a chain is
+ * left out when the goal above it, itself and its one goal below all got the same time: it says
+ * nothing the two ends don't. One with an aim of its own stays.
+ */
+internal fun paceTree(goals: List<GoalPace>): List<PaceNode> {
+    val byId = goals.associateBy { it.goalId }
+    val shown = HashSet<String>()
+    inPlay(goals).forEach { goal ->
+        var g: GoalPace? = goal
+        while (g != null && shown.add(g.goalId)) g = g.parentGoalId?.let(byId::get)
+    }
+    val below = goals.filter { it.goalId in shown }
+        .groupBy { g -> g.parentGoalId?.takeIf { it in shown } }
+    fun childrenOf(id: String?) = below[id].orEmpty().sortedByDescending { it.minutes }
+    fun node(goal: GoalPace): PaceNode = PaceNode(
+        goal,
+        childrenOf(goal.goalId).map { child ->
+            var next = child
+            while (next.aim == null && next.minutes == goal.minutes) {
+                val only = childrenOf(next.goalId).singleOrNull() ?: break
+                if (only.minutes != next.minutes) break
+                next = only
+            }
+            node(next)
+        },
+    )
+    return childrenOf(null).map(::node)
+}
+
+/** A goal's part of all the time tracked in the week, in percent. */
+internal fun weekShare(minutes: Int, totalMinutes: Int): Int =
+    if (totalMinutes > 0) (minutes * 100.0 / totalMinutes).roundToInt() else 0
+
 internal class Suggestion(val goal: GoalPace, val why: String, /** The smaller aim on offer, in hours. */ val lowerTo: Double?)
 
 /** Goals that keep falling short: of their aim for two weeks or more. */
@@ -125,7 +161,7 @@ private fun Entry.ms(now: Long) = (end?.let { Instant.parse(it).toEpochMilli() }
 internal fun plannedVsActual(blocks: List<Scheduled>, entries: List<Entry>, now: Long): List<Compared> {
     val timed = blocks.filter { it.start != null && it.end != null }
     return timed.groupBy { it.task.id }.map { (id, list) ->
-        val actual = entries.filter { it.task?.id == id }.sumOf { it.ms(now) }
+        val actual = entries.flatMap { it.shares() }.filter { it.task?.id == id }.sumOf { it.ms(now) * it.weight }
         Compared(id, list.first().task.name, list.sumOf { it.end!! - it.start!! }, (actual / 60_000.0).roundToInt())
     }
 }
@@ -138,11 +174,11 @@ internal class Estimate(val ratio: Double, val samples: Int)
  */
 internal fun estimateRatio(scheduled: List<Scheduled>, entries: List<Entry>, dateOf: (String) -> String, today: String): Estimate? {
     val tracked = mutableMapOf<String, Double>()
-    for (e in entries) {
+    for (e in entries.flatMap { it.shares() }) {
         val task = e.task ?: continue
         if (e.end == null) continue
         val key = "${dateOf(e.start)} ${task.id}"
-        tracked[key] = (tracked[key] ?: 0.0) + e.ms(0) / 60_000.0
+        tracked[key] = (tracked[key] ?: 0.0) + e.ms(0) * e.weight / 60_000.0
     }
     val planned = mutableMapOf<String, Int>()
     for (s in scheduled) {

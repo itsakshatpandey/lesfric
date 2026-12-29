@@ -9,8 +9,12 @@ export interface FeelingInfo {
 
 /** Capture's surface for other Reflect submodules. */
 export interface CaptureApi {
-  listFeelings(userId: string): Promise<FeelingInfo[]>;
-  listThoughts(userId: string): Promise<{ at: Date; personIds: string[] }[]>;
+  /** All of them, or those in [from, to). */
+  listFeelings(userId: string, range?: { from: Date; to: Date }): Promise<FeelingInfo[]>;
+  listThoughts(
+    userId: string,
+    range?: { from: Date; to: Date },
+  ): Promise<{ at: Date; personIds: string[] }[]>;
   /** Takes a deleted person off every thought and feeling. The records themselves stay. */
   detachPerson(userId: string, personId: string, tx: Tx): Promise<void>;
 }

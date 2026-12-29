@@ -1,26 +1,23 @@
+import { StatPanels } from '../../../stats';
 import { Heart } from 'lucide-react';
-import { useState, type CSSProperties } from 'react';
-import { addDays, shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
+import { useState } from 'react';
+import { todayIn, zonedParts } from '../../../../shared/lib/dates';
+import { periodSpan, previousSpan, THIS_WEEK, type Period } from '../../../../shared/lib/period';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
 import { FeelingDialog } from '../components/FeelingDialog';
-import { MoodChart } from '../components/MoodChart';
+import { FeelingStats } from '../components/FeelingStats';
 import { Track } from '../components/Track';
-import { dailyMood } from '../domain/mood';
+import { feelingStats } from '../domain/feeling-stats';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useFeelings, useFeelingTypes } from '../hooks/queries';
 import s from './capture-page.module.css';
 
-const ranges = [
-  { key: 'week', label: 'Week', days: 7 },
-  { key: 'month', label: 'Month', days: 30 },
-  { key: 'year', label: 'Year', days: 365 },
-] as const;
-
-/** The track of how the user has felt. */
+/** How the user has felt: statistics for a period, and everything logged in it. */
 export function FeelingsPage() {
   const { timezone, PeoplePicker } = useCaptureDeps();
-  const [range, setRange] = useState<(typeof ranges)[number]>(ranges[1]);
+  const [period, setPeriod] = useState<Period>(THIS_WEEK);
   const [typeId, setTypeId] = useState<string | null>(null);
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
@@ -29,8 +26,11 @@ export function FeelingsPage() {
   };
 
   const today = todayIn(timezone);
-  const span = { from: addDays(today, 1 - range.days), to: today };
-  const feelings = useFeelings(span);
+  const span = periodSpan(period, today);
+  const before = previousSpan(period, today);
+  const feelings = useFeelings(span ?? {});
+  // All time has nothing before it. Asking for today keeps the request small.
+  const previous = useFeelings(before ?? { from: today, to: today });
   const types = useFeelingTypes();
 
   const withPeople = (record: { personIds: string[] }) =>
@@ -38,18 +38,18 @@ export function FeelingsPage() {
   const felt = (feelings.data ?? []).filter(withPeople);
   const shownFeelings = felt.filter((f) => !typeId || f.feelingTypeId === typeId);
 
-  const tones = new Map((types.data ?? []).map((t) => [t.id, t.tone]));
-  const mood = dailyMood(
-    felt.flatMap((f) => {
-      const tone = tones.get(f.feelingTypeId);
-      return tone === undefined ? [] : [{ day: zonedParts(new Date(f.at), timezone).date, tone }];
-    }),
-  );
-  const counts = (types.data ?? [])
-    .map((type) => ({ type, count: felt.filter((f) => f.feelingTypeId === type.id).length }))
-    .filter((c) => c.count > 0)
-    .sort((a, b) => b.count - a.count);
-  const most = counts[0]?.count ?? 1;
+  // All time starts at the first feeling.
+  const first = felt.reduce((min, f) => (min === '' || f.at < min ? f.at : min), '');
+  const stats = feelingStats({
+    feelings: felt,
+    previous: before ? (previous.data ?? []).filter(withPeople) : [],
+    types: types.data ?? [],
+    span: span ?? {
+      from: first ? zonedParts(new Date(first), timezone).date : today,
+      to: today,
+    },
+    timezone,
+  });
 
   return (
     <>
@@ -67,68 +67,26 @@ export function FeelingsPage() {
           </Button>
         </div>
       </div>
-      <ErrorNote error={feelings.error ?? types.error} />
-      <div className={s.filters} role="group" aria-label="Period">
-        {ranges.map((r) => (
-          <button
-            key={r.key}
-            type="button"
-            className={s.filter}
-            aria-pressed={r.key === range.key}
-            onClick={() => {
-              setRange(r);
-            }}
-          >
-            {r.label}
-          </button>
-        ))}
-        <span className={s.period}>
-          {shortDate(span.from, today)} – {shortDate(today, today)}
-        </span>
+      <ErrorNote error={feelings.error ?? previous.error ?? types.error} />
+      <PeriodPicker value={period} onChange={setPeriod} today={today} />
+      <div className={s.person}>
+        <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />
       </div>
-      <div className={s.cards}>
-        <section className={`${s.panel ?? ''} rise`}>
-          <h3>Mood over time</h3>
-          {mood.length > 0 ? (
-            <MoodChart points={mood} from={span.from} to={span.to} />
-          ) : (
-            <p className={s.muted}>Log a feeling and your mood shows up here.</p>
-          )}
-        </section>
-        <section className={`${s.panel ?? ''} rise`}>
-          <h3>Most felt</h3>
-          {counts.length > 0 ? (
-            <ul className={s.bars}>
-              {counts.map(({ type, count }) => (
-                <li key={type.id}>
-                  <button
-                    type="button"
-                    aria-pressed={type.id === typeId}
-                    title={type.id === typeId ? 'Show all feelings' : `Show only ${type.name}`}
-                    style={
-                      { '--color': type.color, '--share': String(count / most) } as CSSProperties
-                    }
-                    onClick={() => {
-                      setTypeId(type.id === typeId ? null : type.id);
-                    }}
-                  >
-                    <b>{type.name}</b>
-                    <i />
-                    <span>{count}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={s.muted}>Nothing logged in this period.</p>
-          )}
-        </section>
-      </div>
+      {stats.total > 0 ? (
+        <FeelingStats
+          stats={stats}
+          types={types.data ?? []}
+          today={today}
+          compare={before !== null}
+          selected={typeId}
+          onSelect={setTypeId}
+        />
+      ) : (
+        feelings.data && <p className={s.muted}>Nothing logged in this period.</p>
+      )}
+      <StatPanels section="capture" />
       <section className={`${s.panel ?? ''} rise`}>
         <h3>Track</h3>
-        <div className={s.person}>
-          <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />
-        </div>
         <Track feelings={shownFeelings} thoughts={[]} empty="Nothing here for these filters." />
       </section>
       {adding && <FeelingDialog onClose={close} />}

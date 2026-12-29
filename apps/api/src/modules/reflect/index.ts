@@ -13,12 +13,15 @@ import {
 import { createCommitModule, type CommitDeps } from './commit/index.js';
 import { createConnectModule, createConnectStore } from './connect/index.js';
 import { createReviewModule } from './review/index.js';
+import type { StatsData } from '../stats/index.js';
 
 export interface ReflectModule {
   router: Router;
   jobs: Job[];
   chronicle: ChronicleApi;
   connect: ReturnType<typeof createConnectModule>['interactions'];
+  /** Everything Reflect holds that statistics are computed from. */
+  statsData(ctx: RequestContext): Promise<StatsData>;
 }
 
 /** Builds each Reflect submodule and mounts it under its own path. */
@@ -51,6 +54,18 @@ export async function createReflectModule(
       if (tracked.length !== rest.length) throw new NotFoundError('Interaction');
     },
   };
+  /** Journal pages say who an entry was with. */
+  const withNames = async <T extends { personIds: string[] }>(
+    ctx: RequestContext,
+    entries: T[],
+  ) => {
+    if (!entries.some((e) => e.personIds.length > 0)) {
+      return entries.map((e) => ({ ...e, people: [] as string[] }));
+    }
+    const all = await connectStore.people.list(ctx.userId);
+    const names = new Map(all.map((p) => [p.id, p.name]));
+    return entries.map((e) => ({ ...e, people: e.personIds.flatMap((id) => names.get(id) ?? []) }));
+  };
   const capture = createCaptureModule({
     ...deps,
     store: captureStore,
@@ -58,14 +73,14 @@ export async function createReflectModule(
     interactions,
     goals: { assertExist: (userId, goalIds) => commit.api.assertGoalsExist(userId, goalIds) },
     entries: {
-      find: (ctx, ids) => chronicle.api.findEntries(ctx, ids),
+      find: async (ctx, ids) => withNames(ctx, await chronicle.api.findEntries(ctx, ids)),
       async journaled(ctx, between) {
         const categories = await chronicle.api.categories(ctx);
         const auto = new Set(categories.filter((c) => c.autoJournal).map((c) => c.id));
         if (auto.size === 0) return [];
-        const entries = await chronicle.api.listEntries(ctx, between);
-        return entries.flatMap(({ categoryId, ...e }) =>
-          categoryId && auto.has(categoryId) ? [{ ...e, categoryId }] : [],
+        const entries = await withNames(ctx, await chronicle.api.listEntries(ctx, between));
+        return entries.flatMap(({ categoryIds, ...e }) =>
+          categoryIds.filter((id) => auto.has(id)).map((categoryId) => ({ ...e, categoryId })),
         );
       },
     },
@@ -165,5 +180,55 @@ export async function createReflectModule(
     jobs: [...commit.jobs],
     chronicle: chronicle.api,
     connect: connect.interactions,
+    async statsData(ctx) {
+      const user = ctx.userId;
+      const [
+        types,
+        feelings,
+        thoughts,
+        events,
+        progress,
+        people,
+        mediums,
+        interactionList,
+        entries,
+        categories,
+        goals,
+        history,
+      ] = await Promise.all([
+        captureStore.types.list(user),
+        captureStore.feelings.list(user, {}),
+        captureStore.thoughts.list(user, {}),
+        captureStore.events.list(user),
+        captureStore.progress.list(user, {}),
+        connectStore.people.list(user),
+        connectStore.mediums.list(user),
+        connectStore.interactions.list(user, {}),
+        chronicle.api.listEntries(ctx, {}),
+        chronicle.api.categories(ctx),
+        commit.api.outline(user),
+        commit.api.history(user),
+      ]);
+      const type = new Map(types.map((t) => [t.id, t]));
+      return {
+        feelings: feelings.flatMap((f) => {
+          const t = type.get(f.feelingTypeId);
+          if (!t) return [];
+          const { at, moment, untimed, personIds, interactionIds } = f;
+          return [{ at, moment, untimed, personIds, interactionIds, tone: t.tone, name: t.name }];
+        }),
+        thoughts,
+        events,
+        progress,
+        people,
+        mediums,
+        interactions: interactionList,
+        entries,
+        categories,
+        goals,
+        tasks: history.tasks,
+        scheduled: history.scheduled,
+      };
+    },
   };
 }

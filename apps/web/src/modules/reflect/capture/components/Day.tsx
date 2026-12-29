@@ -13,22 +13,25 @@ import {
   useCategoryOptions,
   useDeleteJournal,
   useDeletePlan,
-  useEvents,
+  useEventsOn,
   useFeelings,
   useFeelingTypes,
   useJournalsOn,
-  usePlans,
-  useProgressNotes,
+  usePlanOn,
+  useSavedJournal,
+  useSavedPlan,
+  useProgressOn,
   useThoughts,
   useWriteJournal,
   useWritePlan,
-  useJournals,
 } from '../hooks/queries';
 import { DayTextDialog } from './DayTextDialog';
 import { EventDialog } from './EventDialog';
 import { FeelingDialog } from './FeelingDialog';
 import { ProgressDialog } from './ProgressDialog';
+import { ThoughtCheck } from './ThoughtCheck';
 import { ThoughtDialog } from './ThoughtDialog';
+import marks from './impressions.module.css';
 
 /** When a new record on `date` most likely happened. Nothing for today, which means now. */
 function usePreset(date: string, minutes: number) {
@@ -119,7 +122,8 @@ export function DayMoment({ date, moment }: { date: string; moment: Moment }) {
             );
           })}
           {thought.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className={marks.line}>
+              {t.actionable && <ThoughtCheck thought={t} />}
               <button
                 type="button"
                 className={d.row}
@@ -154,11 +158,11 @@ export function DayMoment({ date, moment }: { date: string; moment: Moment }) {
 }
 
 export function DayPlan({ date }: { date: string }) {
-  const plans = usePlans();
+  const plans = usePlanOn(date);
   const write = useWritePlan();
   const remove = useDeletePlan();
   const [open, setOpen] = useState(false);
-  const plan = plans.data?.find((p) => p.date === date);
+  const plan = plans.data;
   return (
     <DayCard
       title="Plan"
@@ -200,7 +204,7 @@ export function DayPlan({ date }: { date: string }) {
           title={plan ? 'Edit plan' : 'New plan'}
           label="The plan"
           placeholder="What do you want this day to look like?"
-          existing={plans.data ?? []}
+          useSaved={useSavedPlan}
           date={date}
           view
           allowFuture
@@ -216,16 +220,13 @@ export function DayPlan({ date }: { date: string }) {
 }
 
 export function DayEvents({ date }: { date: string }) {
-  const events = useEvents();
-  const { timezone } = useCaptureDeps();
+  const events = useEventsOn(date);
   const preset = usePreset(date, usualMinutes.day);
   const [open, setOpen] = useState<{ event?: CaptureEvent } | null>(null);
   const close = () => {
     setOpen(null);
   };
-  const shown = (events.data ?? []).filter(
-    (e) => zonedParts(new Date(e.at), timezone).date === date,
-  );
+  const shown = events.data ?? [];
   return (
     <DayCard
       title="Events"
@@ -283,17 +284,15 @@ function JournalDialog({
   date: string;
   onClose: () => void;
 }) {
-  const pages = useJournals(categoryId);
   const write = useWriteJournal();
   const remove = useDeleteJournal();
-  // Waits for the category's pages, so an existing page is never opened as empty.
-  if (!pages.data) return null;
+  const useSaved = (day: string) => useSavedJournal(categoryId, day);
   return (
     <DayTextDialog
       title={`${name} journal`}
       label="The page"
       placeholder="How did it go?"
-      existing={pages.data}
+      useSaved={useSaved}
       date={date}
       view
       onSave={(day, text) => write.mutateAsync({ categoryId, date: day, text })}
@@ -367,9 +366,9 @@ export function DayJournal({ date }: { date: string }) {
 }
 
 export function DayProgress({ date }: { date: string }) {
-  const notes = useProgressNotes();
+  const notes = useProgressOn(date);
   const [open, setOpen] = useState<{ id?: string } | null>(null);
-  const shown = (notes.data ?? []).filter((n) => n.date === date);
+  const shown = notes.data ?? [];
   const editing = shown.find((n) => n.id === open?.id);
   const close = () => {
     setOpen(null);
@@ -420,7 +419,7 @@ export function DayProgress({ date }: { date: string }) {
   );
 }
 
-/** The average feeling tone (-2..2) of each day in the range that has any feelings. */
+/** The average feeling tone (-4..4) of each day in the range that has any feelings. */
 export function useDailyMood(from: string, to: string): Map<string, number> {
   const { timezone } = useCaptureDeps();
   const feelings = useFeelings({ from, to });

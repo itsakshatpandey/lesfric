@@ -49,8 +49,11 @@ internal fun buildDays(data: Records, zone: ZoneId, now: Long): Map<String, Day>
         val ms = maxOf(0, (e.end?.let { Instant.parse(it).toEpochMilli() } ?: now) - Instant.parse(e.start).toEpochMilli())
         d.ms += ms
         if (e.personIds.isNotEmpty()) d.socialMs += ms
-        e.categoryId?.let { d.categories[it] = (d.categories[it] ?: 0) + ms }
-        e.task?.goalId?.let { roots[it] }?.let { d.goals[it] = (d.goals[it] ?: 0) + ms }
+        for (part in e.shares()) {
+            val share = (ms * part.weight).toLong()
+            part.categoryId?.let { d.categories[it] = (d.categories[it] ?: 0) + share }
+            part.task?.goalId?.let { roots[it] }?.let { d.goals[it] = (d.goals[it] ?: 0) + share }
+        }
     }
     for (i in data.interactions) {
         val date = i.start?.let { localDate(it, zone) } ?: i.date ?: continue
@@ -99,7 +102,7 @@ internal fun moodRhythm(feelings: List<Feeling>, types: List<FeelingType>, zone:
         val tone = tones[f.feelingTypeId] ?: continue
         val at = Instant.parse(f.at).atZone(zone)
         dates += at.toLocalDate().toString()
-        hours[at.hour / 4] += tone
+        if (!f.untimed) hours[at.hour / 4] += tone
         weekdays[at.dayOfWeek.value - 1] += tone
     }
     fun buckets(labels: List<String>, xs: List<List<Int>>) =
@@ -113,7 +116,7 @@ internal class Precursor(val factor: Factor, val beforeBad: Double, val beforeOt
 internal fun beforeBadDays(days: Map<String, Day>, names: Names): List<Precursor> {
     val rated = days.values.filter { it.mood != null }
     if (rated.size < MIN_DAYS) return emptyList()
-    val (bad, other) = rated.partition { it.mood!! < -0.33 }
+    val (bad, other) = rated.partition { it.mood!! < -0.66 }
     if (bad.size < MIN_SIDE || other.size < MIN_SIDE) return emptyList()
     fun count(group: List<Day>): Map<String, Pair<Factor, Int>> {
         val out = mutableMapOf<String, Pair<Factor, Int>>()
@@ -187,10 +190,10 @@ internal class Avoided(val id: String, val name: String, val days: Int, val minu
 /** Open tasks that were put on three or more past days and got under half an hour. */
 internal fun avoidedTasks(scheduled: List<Scheduled>, tasks: List<Task>, entries: List<Entry>, today: String, now: Long): List<Avoided> {
     val minutes = mutableMapOf<String, Double>()
-    for (e in entries) {
+    for (e in entries.flatMap { it.shares() }) {
         val task = e.task ?: continue
         minutes[task.id] = (minutes[task.id] ?: 0.0) +
-            ((e.end?.let { Instant.parse(it).toEpochMilli() } ?: now) - Instant.parse(e.start).toEpochMilli()) / 60_000.0
+            ((e.end?.let { Instant.parse(it).toEpochMilli() } ?: now) - Instant.parse(e.start).toEpochMilli()) / 60_000.0 * e.weight
     }
     val days = scheduled.filter { it.date < today }.groupBy { it.task.id }.mapValues { (_, list) -> list.map { it.date }.toSet().size }
     return tasks
@@ -248,7 +251,7 @@ internal fun chapters(days: Map<String, Day>, names: Names): List<MonthChapter> 
             change(chapter.socialHours, before.socialHours, "Time with people")
             val a = chapter.mood
             val b = before.mood
-            if (a != null && b != null && chapter.moodDays >= MIN_SIDE && before.moodDays >= MIN_SIDE && abs(a - b) >= 0.75) {
+            if (a != null && b != null && chapter.moodDays >= MIN_SIDE && before.moodDays >= MIN_SIDE && abs(a - b) >= 1.5) {
                 chapter.shifts += if (a > b) "Felt clearly better" else "Felt clearly worse"
             }
         }

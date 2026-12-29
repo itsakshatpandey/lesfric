@@ -10,6 +10,9 @@ import type { Clock } from '../../../shared/time/clock.js';
 import type { CaptureApi } from './capture.api.js';
 import { createCaptureRouter } from './controllers/capture.controller.js';
 import { createRecordsRouter } from './controllers/records.controller.js';
+import { createDayMarksRouter } from './controllers/day-marks.controller.js';
+import type { DayMarkRepository } from './repositories/day-mark.repository.js';
+import { MongoDayMarkRepository } from './repositories/mongo/mongo-day-mark.repository.js';
 import { createCaptureModels } from './models/capture.models.js';
 import type {
   CategoriesPort,
@@ -41,6 +44,7 @@ import type {
   ProgressRepository,
 } from './repositories/records.repository.js';
 import { CaptureService } from './services/capture.service.js';
+import { DayMarksService } from './services/day-marks.service.js';
 import { RecordsService } from './services/records.service.js';
 
 export type { CaptureApi, FeelingInfo } from './capture.api.js';
@@ -64,6 +68,7 @@ export interface CaptureStore {
   journals: JournalRepository;
   plans: PlanRepository;
   progress: ProgressRepository;
+  dayMarks: DayMarkRepository;
   ports: {
     goalLinks: {
       detachGoals(userId: string, goalIds: readonly string[], tx: Tx): Promise<void>;
@@ -97,6 +102,7 @@ export async function createCaptureStore(
     models.journals.init(),
     models.plans.init(),
     models.progress.init(),
+    models.dayMarks.init(),
   ]);
   const journals = new MongoJournalRepository(models.journals);
   const progress = new MongoProgressRepository(models.progress);
@@ -108,6 +114,7 @@ export async function createCaptureStore(
     journals,
     plans: new MongoPlanRepository(models.plans),
     progress,
+    dayMarks: new MongoDayMarkRepository(models.dayMarks),
     ports: {
       journal: {
         async append(userId, categoryId, date, entryId, tx) {
@@ -184,6 +191,8 @@ export function createCaptureModule({
     ),
   );
 
+  router.use(createDayMarksRouter(new DayMarksService(store.dayMarks, ids)));
+
   router.use(
     createLookBackRouter(
       new LookBackService(types, feelings, events, store.plans, store.progress, clock),
@@ -193,8 +202,11 @@ export function createCaptureModule({
   return {
     router,
     api: {
-      async listFeelings(userId) {
-        const [all, known] = await Promise.all([feelings.list(userId, {}), types.list(userId)]);
+      async listFeelings(userId, range) {
+        const [all, known] = await Promise.all([
+          feelings.list(userId, range ?? {}),
+          types.list(userId),
+        ]);
         const tones = new Map(known.map((t) => [t.id, t.tone]));
         return all.map((f) => ({
           at: f.at,
@@ -202,8 +214,8 @@ export function createCaptureModule({
           personIds: f.personIds,
         }));
       },
-      async listThoughts(userId) {
-        const all = await thoughts.list(userId, {});
+      async listThoughts(userId, range) {
+        const all = await thoughts.list(userId, range ?? {});
         return all.map(({ at, personIds }) => ({ at, personIds }));
       },
       async detachPerson(userId, personId, tx) {

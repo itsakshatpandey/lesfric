@@ -6,6 +6,7 @@ import { createCollectModule } from './modules/collect/index.js';
 import { createIdentityModule } from './modules/identity/index.js';
 import { createRecordModule } from './modules/record/index.js';
 import { createReflectModule } from './modules/reflect/index.js';
+import { createStatsModule, type StatsSources } from './modules/stats/index.js';
 import { closeMongo, connectMongo, pingMongo } from './shared/db/mongo.js';
 import { MongoUnitOfWork } from './shared/db/mongo-unit-of-work.js';
 import { InProcessEventBus } from './shared/events/event-bus.js';
@@ -49,6 +50,7 @@ export async function compose(config: Config): Promise<Composition> {
   const recordRouter = Router().use('/record', identity.api.authenticate, record.router);
 
   const collectRouters: Router[] = [];
+  let distraction: StatsSources['distraction'] = () => Promise.resolve([]);
   if (config.COLLECT_ENABLED) {
     const collect = await createCollectModule({
       conn,
@@ -61,8 +63,15 @@ export async function compose(config: Config): Promise<Composition> {
         },
       },
     });
+    distraction = collect.distraction;
     collectRouters.push(Router().use('/collect', identity.api.authenticate, collect.router));
   }
+
+  const stats = createStatsModule({
+    clock,
+    sources: { reflect: (ctx) => reflect.statsData(ctx), distraction, notes: record.notes },
+  });
+  const statsRouter = Router().use('/stats', identity.api.authenticate, stats.router);
 
   const scheduler = new Scheduler(logger, clock);
   scheduler.register(...reflect.jobs);
@@ -77,6 +86,7 @@ export async function compose(config: Config): Promise<Composition> {
       identity.router,
       reflectRouter,
       recordRouter,
+      statsRouter,
       ...collectRouters,
     ],
     errorMiddleware: createErrorMiddleware(logger),

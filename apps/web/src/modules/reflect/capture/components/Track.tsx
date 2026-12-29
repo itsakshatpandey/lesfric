@@ -5,6 +5,7 @@ import { clockText } from '../domain/when';
 import { useCaptureDeps } from '../hooks/capture-context';
 import { useFeelingTypes } from '../hooks/queries';
 import { FeelingDialog } from './FeelingDialog';
+import { ThoughtCheck } from './ThoughtCheck';
 import { ThoughtDialog } from './ThoughtDialog';
 import s from './impressions.module.css';
 
@@ -62,7 +63,13 @@ export function Track({
                     : undefined;
                 const text = item.kind === 'thought' ? item.thought.text : item.feeling.note;
                 return (
-                  <li key={item.kind === 'thought' ? item.thought.id : item.feeling.id}>
+                  <li
+                    key={item.kind === 'thought' ? item.thought.id : item.feeling.id}
+                    className={s.line}
+                  >
+                    {item.kind === 'thought' && item.thought.actionable && (
+                      <ThoughtCheck thought={item.thought} />
+                    )}
                     <button
                       type="button"
                       className={s.impression}
@@ -74,8 +81,12 @@ export function Track({
                       <small>
                         {type && <i style={{ '--color': type.color } as CSSProperties} />}
                         <b>{item.kind === 'thought' ? 'Thought' : (type?.name ?? 'Feeling')}</b>
-                        {flat && `${dayName(date)} · `}
-                        {clockText(minutes)}
+                        {flat && `${dayName(date)} `}
+                        {item.kind === 'feeling' && item.feeling.untimed
+                          ? item.feeling.moment === 'day'
+                            ? ''
+                            : `${item.feeling.moment} of day`
+                          : clockText(minutes)}
                       </small>
                       {text && <p>{text}</p>}
                     </button>

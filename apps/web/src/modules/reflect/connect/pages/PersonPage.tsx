@@ -1,3 +1,4 @@
+import { PersonStats } from '../../../stats';
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
@@ -166,6 +167,8 @@ function Profile({ person }: { person: Person }) {
         </div>
         <Impressions personId={person.id} name={person.name} />
       </div>
+
+      <PersonStats personId={person.id} />
 
       <div className={s.toolbar}>
         <Segmented label="History view" options={views} value={view} onChange={setView} />

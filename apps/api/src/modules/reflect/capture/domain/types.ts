@@ -24,6 +24,8 @@ export interface Feeling {
   eventIds: string[];
   /** Standalone interactions, or time entries with people. */
   interactionIds: string[];
+  /** Only the day and moment are known: `at` holds a stand-in time. */
+  untimed: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -38,6 +40,10 @@ export interface Thought {
   eventIds: string[];
   /** Standalone interactions, or time entries with people. */
   interactionIds: string[];
+  actionable: boolean;
+  /** When the thing to do was ticked off. */
+  doneAt: Date | null;
+  taskId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -70,6 +76,15 @@ export interface Plan {
   text: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface DayMark {
+  userId: string;
+  date: string;
+  title: string | null;
+  /** Out of 10. */
+  rating: number | null;
+  oldScale: boolean;
 }
 
 export interface Progress {

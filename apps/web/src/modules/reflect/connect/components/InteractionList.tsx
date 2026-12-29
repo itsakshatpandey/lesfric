@@ -1,5 +1,6 @@
 import { Clock3 } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
+import { LoadMore } from '../../../../shared/ui/LoadMore';
 import { shortDate, zonedParts } from '../../../../shared/lib/dates';
 import type { Interaction } from '../api/connect-api';
 import { clock, duration, initiatedLabel, nameList } from '../domain/format';
@@ -21,10 +22,15 @@ interface Props {
 export function InteractionList({ items, namesOf, today, now, empty, onOpen }: Props) {
   const mediums = useMediums();
   const { timezone, Linked } = useConnectDeps();
+  // A long history is drawn a screenful or so at a time.
+  const [drawn, setDrawn] = useState(50);
+  const more = useCallback(() => {
+    setDrawn((n) => n + 50);
+  }, []);
   if (items.length === 0) return <p className={s.empty}>{empty}</p>;
 
   const days = new Map<string, Interaction[]>();
-  for (const item of items) {
+  for (const item of items.slice(0, drawn)) {
     const day = item.start ? zonedParts(new Date(item.start), timezone).date : (item.date ?? today);
     days.set(day, [...(days.get(day) ?? []), item]);
   }
@@ -59,7 +65,7 @@ export function InteractionList({ items, namesOf, today, now, empty, onOpen }: P
                         <span className="mono">
                           {item.start
                             ? `${time(item.start)} – ${item.end ? time(item.end) : 'now'}`
-                            : 'All day'}
+                            : 'Here and there'}
                         </span>
                         {item.kind === 'entry' && <span>with {nameList(names)}</span>}
                         {item.medium && <span>{mediums.label(item.medium)}</span>}
@@ -85,6 +91,7 @@ export function InteractionList({ items, namesOf, today, now, empty, onOpen }: P
           </ul>
         </section>
       ))}
+      {drawn < items.length && <LoadMore onMore={more} />}
     </div>
   );
 }

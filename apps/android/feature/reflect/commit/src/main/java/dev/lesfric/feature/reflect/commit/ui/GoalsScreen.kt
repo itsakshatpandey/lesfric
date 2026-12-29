@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.core.ui.StatPanels
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.coroutines.CancellationException
@@ -121,6 +122,7 @@ internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, tod
                         GoalRow(repo, goal, today, totals, allMinutes, { onOpen(goal.id) }, { sheet = it })
                     }
                 }
+                item { StatPanels("commit") }
             }
         }
     }

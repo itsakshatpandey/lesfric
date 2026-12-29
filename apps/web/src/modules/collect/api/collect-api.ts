@@ -32,6 +32,10 @@ export interface CollectApi {
   approve(input: CollectApprove): Promise<void>;
   discard(input: CollectDiscard): Promise<void>;
   restore(id: string): Promise<void>;
+  /** The task an entry that is already logged is on, or null. */
+  entryTask(date: string, entryId: string): Promise<string | null>;
+  /** Links such an entry to a task, or with null takes it off its task. */
+  linkTask(entryId: string, taskId: string | null): Promise<void>;
   /** Says what a device is being used for, until its timer ends. */
   setActivity(input: CollectActivity): Promise<void>;
   deleteActivity(id: string): Promise<void>;

@@ -1,5 +1,11 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.ui.StatPanels
+import java.time.ZoneId
+import androidx.compose.runtime.mutableIntStateOf
+import dev.lesfric.core.ui.PeriodPicker
+import dev.lesfric.core.network.Period
+import dev.lesfric.core.network.Dates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.Pill
-import dev.lesfric.core.ui.Segmented
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.card
@@ -38,8 +43,6 @@ import dev.lesfric.feature.reflect.connect.domain.minutesLabel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-private val days = mapOf("week" to 7, "month" to 30, "year" to 365)
 
 private val categoryColors = mapOf(
     "slate" to Color(0xFF7C8591),
@@ -56,18 +59,23 @@ private fun signed(value: Double) = (if (value > 0) "+" else "") + String.format
 
 @Composable
 internal fun StatsView(repo: ConnectRepository, onOpen: (String) -> Unit) {
-    var range by rememberSaveable { mutableStateOf("month") }
-    val stats = load(repo, "stats-$range") { repo.stats(range) }
+    // Which day it is where the phone is: the server works in the account's own timezone.
+    val today = Dates.today(ZoneId.systemDefault().id)
+    var unit by rememberSaveable { mutableStateOf("week") }
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    val period = Period(unit, offset)
+    val stats = load(repo, "stats-${period.api}-$offset") { repo.stats(period.api, offset) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Segmented(listOf("week", "month", "year"), range, { range = it })
+        PeriodPicker(listOf("week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
         stats.error?.let {
             ErrorNote(it)
             LButton("Try again", stats.retry)
         }
-        stats.data?.let { Cards(it, days.getValue(range), onOpen) }
+        stats.data?.let { Cards(it, period, onOpen) }
+        StatPanels("connect", onPerson = onOpen)
     }
 }
 
@@ -96,30 +104,21 @@ private fun Bar(name: String, value: String, fraction: Float, detail: String? = 
 }
 
 @Composable
-private fun Cards(stats: Stats, days: Int, onOpen: (String) -> Unit) {
-    StatCard("Your people", "Time together, compared with the $days days before") {
+private fun Cards(stats: Stats, period: Period, onOpen: (String) -> Unit) {
+    val hint = if (period.steps) "Time together, compared with the ${period.unit} before" else "Time together, over everything you have recorded"
+    StatCard("Your people", hint) {
         if (stats.people.isEmpty()) Text("No timed interactions in this period.", style = Type.bodySmall)
         val most = stats.people.maxOfOrNull { it.minutes } ?: 0.0
         stats.people.forEach { p ->
             val change = p.minutes - p.previousMinutes
             val compared = when {
+                !period.steps -> null
                 p.previousMinutes == 0.0 -> "new this period"
                 abs(change) < 1 -> "same as before"
                 change > 0 -> "↑ ${minutesLabel(change)} more"
                 else -> "↓ ${minutesLabel(-change)} less"
             }
             Bar(p.name, minutesLabel(p.minutes), if (most > 0) (p.minutes / most).toFloat() else 0f, compared) { onOpen(p.id) }
-        }
-    }
-    StatCard("Who lifts you up", "Average tone of the feelings you logged about each person, against your overall average") {
-        if (stats.mood.people.isEmpty()) {
-            Text("Needs at least ${stats.mood.minSamples} feelings about the same person in this period.", style = Type.bodySmall)
-        }
-        stats.mood.people.forEach { p ->
-            Bar(p.name, signed(p.average), ((p.average + 2) / 4).toFloat(), "${p.samples} feelings") { onOpen(p.id) }
-        }
-        stats.mood.baseline?.takeIf { stats.mood.people.isNotEmpty() }?.let {
-            Text("Your average across everything: ${signed(it)}", style = Type.label)
         }
     }
     StatCard("Drifting", "People it has been more than twice your usual gap since you saw") {

@@ -1,5 +1,5 @@
 import type { Moment } from '../api/capture-api';
-import { useEvents } from '../hooks/queries';
+import { useEventsById, useRecentEvents } from '../hooks/queries';
 import s from './forms.module.css';
 
 const moments: { value: Moment; label: string }[] = [
@@ -45,10 +45,13 @@ export function EventsField({
   value: string[];
   onChange: (ids: string[]) => void;
 }) {
-  const events = useEvents();
-  const all = events.data ?? [];
   // The latest few, plus whatever is already chosen.
-  const shown = all.filter((e, i) => i < 12 || value.includes(e.id));
+  const events = useRecentEvents(12);
+  const latest = events.data ?? [];
+  const older = useEventsById(
+    events.data ? value.filter((id) => !latest.some((e) => e.id === id)) : [],
+  );
+  const shown = [...latest, ...older];
   if (shown.length === 0) return null;
   return (
     <div className={s.group}>

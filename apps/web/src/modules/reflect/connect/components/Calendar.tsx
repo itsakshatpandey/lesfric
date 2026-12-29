@@ -103,7 +103,7 @@ export function Calendar({
   return (
     <div className={`${s.calendar ?? ''} rise`} data-many={many || undefined}>
       <div className={s.top}>
-        <span className={s.gutter}>all day</span>
+        <span className={s.gutter}>here &amp; there</span>
         <div className={s.topColumns}>
           {days.map((day) => (
             <div key={day.date} className={s.topDay} data-today={day.date === today || undefined}>

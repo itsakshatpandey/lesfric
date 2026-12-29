@@ -2,6 +2,7 @@
 
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.ui.StatPanels
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -141,7 +142,7 @@ fun ConnectScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             dev.lesfric.core.ui.SceneTitle(dev.lesfric.core.ui.Place.Village, "Connect", "Who you spend it with", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), height = 92.dp)
             Tabs(
-                listOf("interactions", "people", "statistics", "template"), section, { section = it },
+                listOf("interactions", "people", "statistics", "ranking", "template"), section, { section = it },
                 Modifier.padding(start = 16.dp, top = 12.dp),
             )
             if (section == "people") LButton(
@@ -152,12 +153,22 @@ fun ConnectScreen(
                 "interactions" -> Interactions(repo, zone, today) { opened = it }
                 "people" -> PeopleList(repo, today) { personId = it }
                 "statistics" -> StatsView(repo) { personId = it }
+                "ranking" -> Ranking { personId = it }
                 else -> TemplateView(repo)
             }
         }
     }
     opened?.let { OpenedSheet(repo, zone, it, entryEditor) { opened = null } }
     if (addingPerson) PersonSheet(repo, null, { addingPerson = false }, onSaved = { personId = it.id })
+}
+
+/** Everyone, sorted by how the mood changed around them. */
+@Composable
+private fun Ranking(onOpen: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Each day you saw someone, the feeling closest after is compared with your average over the week before. Days with several people are shared out by time together, and with only a few days the number stays near zero. Zero is an ordinary day with people, and each name says how sure it is.", style = Type.bodySmall)
+        StatPanels("ranking", full = true, onPerson = onOpen)
+    }
 }
 
 @Composable
@@ -306,7 +317,7 @@ private fun Rows(repo: ConnectRepository, items: List<Interaction>, zone: ZoneId
                     Text(nameList(names), style = Type.body.copy(fontWeight = Type.heading.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val start = item.start?.let(Instant::parse)
                     val end = item.end?.let(Instant::parse)
-                    val time = if (start == null) "All day" else "${clock(minutesOf(start, zone))} – ${end?.let { clock(minutesOf(it, zone)) } ?: "now"}"
+                    val time = if (start == null) "Here and there" else "${clock(minutesOf(start, zone))} – ${end?.let { clock(minutesOf(it, zone)) } ?: "now"}"
                     Text(listOfNotNull(time, mediumLabel(item.medium, options), initiatedLabel(item.initiatedBy, namesOf), item.timeEntry?.label).joinToString(" · "), style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     item.summary?.let { Text(it, style = Type.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }

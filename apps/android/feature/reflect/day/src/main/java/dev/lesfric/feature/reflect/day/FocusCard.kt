@@ -60,14 +60,14 @@ internal fun focusStats(entries: List<Entry>, from: String, to: String, zone: Zo
     val categories = mutableMapOf<String, Sum>()
     val total = Sum()
     var tracked = 0L
-    for (e in entries) {
+    for (e in entries.flatMap { it.shares() }) {
         var at = Instant.parse(e.start).toEpochMilli()
         val end = e.end?.let { Instant.parse(it).toEpochMilli() } ?: now
         // One hour of the clock at a time.
         while (at < end) {
             val local = Instant.ofEpochMilli(at).atZone(zone)
             val next = local.truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
-            val ms = minOf(end, next) - at
+            val ms = ((minOf(end, next) - at) * e.weight).toLong()
             val day = ChronoUnit.DAYS.between(first, local.toLocalDate()).toInt()
             if (day in 0 until count) {
                 tracked += ms
@@ -78,7 +78,7 @@ internal fun focusStats(entries: List<Entry>, from: String, to: String, zone: Zo
                     categories.getOrPut(e.categoryId.orEmpty()) { Sum() }.add(ms, it)
                 }
             }
-            at += ms
+            at = minOf(end, next)
         }
     }
     return FocusStats(total, tracked, days, hours, categories.toList().sortedBy { it.second.focus ?: 0 })
@@ -91,7 +91,7 @@ private fun text(ms: Double) = hoursText((ms / 60_000).roundToInt())
 internal fun FocusCard(all: List<Entry>, named: List<Named>, from: String, to: String, zone: ZoneId) {
     // Leisure isn't work to be focused on, so it stays out of the figure.
     val leisure = remember(named) { named.filter { it.leisure }.map { it.id }.toSet() }
-    val entries = remember(all, leisure) { all.filterNot { it.categoryId in leisure } }
+    val entries = remember(all, leisure) { all.flatMap { it.shares() }.filterNot { it.categoryId in leisure } }
     val categories = remember(named) { named.associate { it.id to it.name } }
     val stats = remember(entries, from, to) { focusStats(entries, from, to, zone, System.currentTimeMillis()) }
     val focus = stats.total.focus ?: return

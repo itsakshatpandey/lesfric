@@ -1,3 +1,4 @@
+import { StatPanels } from '../../stats';
 import { useState } from 'react';
 import { Pills } from '../../../shared/ui/Pills';
 import s from '../components/collect.module.css';
@@ -7,7 +8,7 @@ import { Review } from '../components/Review';
 import { TimerSettings } from '../components/TimerSettings';
 import { TrackedScreen } from '../components/TrackedScreen';
 
-const tabs = ['Today', 'Tracked', 'Distractions', 'Mapping', 'Timer'] as const;
+const tabs = ['Today', 'Tracked', 'Distractions', 'Patterns', 'Mapping', 'Timer'] as const;
 
 export function CollectPage() {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Today');
@@ -21,6 +22,7 @@ export function CollectPage() {
       {tab === 'Today' && <Review />}
       {tab === 'Tracked' && <TrackedScreen />}
       {tab === 'Distractions' && <DistractionsScreen />}
+      {tab === 'Patterns' && <StatPanels section="collect" />}
       {tab === 'Mapping' && <Mapping />}
       {tab === 'Timer' && <TimerSettings />}
     </div>

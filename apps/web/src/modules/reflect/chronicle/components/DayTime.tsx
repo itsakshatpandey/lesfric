@@ -1,3 +1,4 @@
+import { shares } from '../../../../shared/lib/shares';
 import { DayCard } from '../../../../shared/ui/DayCard';
 import { dayStyles as d } from '../../../../shared/ui/DayCard';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -39,8 +40,8 @@ export function DayTime({ date }: { date: string }) {
     g.ms += ms;
     into.set(key, g);
   };
-  for (const entry of entries.data ?? []) {
-    const ms = timeWithin(entry, date, timezone, now);
+  for (const entry of (entries.data ?? []).flatMap((e) => shares(e))) {
+    const ms = timeWithin(entry, date, timezone, now) * entry.weight;
     if (ms <= 0) continue;
     total += ms;
     if (entry.task?.goalId) {

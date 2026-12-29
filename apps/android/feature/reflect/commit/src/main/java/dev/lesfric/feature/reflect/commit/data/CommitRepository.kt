@@ -23,7 +23,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 @Serializable
-data class ScheduledInfo(val id: String, val name: String, val kind: String, val status: String, val goalId: String? = null, val goalName: String = "")
+data class ScheduledInfo(val id: String, val name: String, val kind: String, val status: String, val goalId: String? = null, val goalName: String = "", val categoryId: String? = null)
 
 @Serializable
 data class Scheduled(val id: String, val date: String, val start: Int? = null, val end: Int? = null, val task: ScheduledInfo, val done: Boolean)

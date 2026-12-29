@@ -16,6 +16,7 @@ import retrofit2.Call
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -33,6 +34,8 @@ private interface CollectService {
     @POST("collect/events") fun events(@Body body: RequestBody): Call<ResponseBody>
     @GET("reflect/chronicle/timer") fun timer(): Call<ResponseBody>
     @GET("reflect/chronicle/categories") fun categories(): Call<ResponseBody>
+    @GET("reflect/chronicle/entries") fun entries(@Query("from") from: String, @Query("to") to: String): Call<ResponseBody>
+    @PATCH("reflect/chronicle/entries/{id}") fun updateEntry(@Path("id") id: String, @Body body: RequestBody): Call<ResponseBody>
     @GET("collect/day") fun day(@Query("date") date: String): Call<ResponseBody>
     @POST("collect/approve") fun approve(@Body body: RequestBody): Call<ResponseBody>
     @POST("collect/discard") fun discard(@Body body: RequestBody): Call<ResponseBody>
@@ -124,6 +127,18 @@ object Collect {
         if (draft.deviceId.isNotEmpty()) request.put("device", draft.deviceId)
         if (personIds.isNotEmpty()) request.put("personIds", JSONArray(personIds))
         service.approve(body(request))
+    }
+
+    /** The task an entry is on, or null if it is on none. */
+    fun entryTask(date: LocalDate, entryId: String): String? {
+        val entries = JSONArray(run(service.entries(date.toString(), date.toString())))
+        val entry = (0 until entries.length()).map { entries.getJSONObject(it) }.firstOrNull { it.getString("id") == entryId }
+        return entry?.optJSONObject("task")?.getString("id")
+    }
+
+    /** Links an entry that is already logged to a task, or with null takes it off its task. */
+    fun linkTask(entryId: String, taskId: String?) = write {
+        service.updateEntry(entryId, body(JSONObject().put("taskId", taskId ?: JSONObject.NULL)))
     }
 
     fun discard(draft: Draft) = write {

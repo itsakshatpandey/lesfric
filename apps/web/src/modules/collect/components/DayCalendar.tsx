@@ -3,6 +3,7 @@ import { Pills } from '../../../shared/ui/Pills';
 import { zonedParts } from '../../../shared/lib/dates';
 import type { Day, Draft } from '../api/collect-api';
 import { useCollectDeps } from '../hooks/collect-context';
+import { EntryTask } from './EntryTask';
 import s from './day-calendar.module.css';
 
 export interface Block {
@@ -13,6 +14,8 @@ export interface Block {
   /** `open` waits for a choice, `chosen` is an entry, `seen` is only what was tracked. */
   kind: 'open' | 'chosen' | 'seen' | 'short';
   detail?: string | undefined;
+  /** Set on entries, which can be linked to a task. */
+  entryId?: string | undefined;
   onClick?: (() => void) | undefined;
 }
 
@@ -27,6 +30,7 @@ export function dayBlocks(day: Day, drafts: Draft[], onDraft: (d: Draft) => void
     name: 'Entries',
     blocks: day.entries.map((e) => ({
       key: e.id,
+      entryId: e.id,
       start: e.start,
       end: e.end ?? new Date().toISOString(),
       label: e.label,
@@ -155,6 +159,7 @@ export function DayCalendar({ date, lanes }: { date: string; lanes: Lane[] }) {
           {picked.lane}
         </p>
       )}
+      {picked?.entryId && <EntryTask key={picked.entryId} date={date} entryId={picked.entryId} />}
     </section>
   );
 }

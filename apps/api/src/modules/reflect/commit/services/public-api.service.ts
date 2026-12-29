@@ -5,6 +5,7 @@ import type { IdGenerator } from '../../../../shared/ids/id-generator.js';
 import { toDateStringInZone } from '../../../../shared/time/dates.js';
 import type { CommitApi, GoalScope, TaskInfo } from '../commit.api.js';
 import { initialTaskStatus } from '../domain/status.js';
+import type { ScheduleRepository } from '../repositories/schedule.repository.js';
 import type { GoalRepository } from '../repositories/goal.repository.js';
 import type { TaskCompletionRepository } from '../repositories/task-completion.repository.js';
 import type { TaskRepository } from '../repositories/task.repository.js';
@@ -18,10 +19,46 @@ export class PublicApiService implements CommitApi {
     private readonly completions: TaskCompletionRepository,
     private readonly activity: ActivityService,
     private readonly ids: IdGenerator,
+    private readonly schedule: ScheduleRepository,
   ) {}
 
-  recordActivity(ctx: RequestContext, taskId: string, at: Date, tx: Tx): Promise<void> {
-    return this.activity.recordForTask(ctx, taskId, at, tx);
+  async history(userId: string) {
+    const [goals, tasks, items] = await Promise.all([
+      this.goals.listAll(userId),
+      this.tasks.listAll(userId),
+      this.schedule.listBetween(userId, '0000-01-01', '9999-12-31'),
+    ]);
+    const categories = new Map(goals.map((g) => [g.id, g.categoryId]));
+    const recurring = tasks.filter((t) => t.kind === 'recurring').map((t) => t.id);
+    const done = new Map<string, Set<string>>();
+    for (const date of new Set(items.map((i) => i.date))) {
+      done.set(date, await this.completions.existsOn(userId, recurring, date));
+    }
+    return {
+      tasks: tasks.map((t) => ({
+        id: t.id,
+        name: t.name,
+        goalId: t.goalId,
+        categoryId: t.goalId ? (categories.get(t.goalId) ?? null) : (t.categoryId ?? null),
+        kind: t.kind,
+        status: t.status,
+        completedAt: t.completedAt,
+      })),
+      scheduled: items.map((i) => ({
+        taskId: i.taskId,
+        date: i.date,
+        done: done.get(i.date)?.has(i.taskId) ?? false,
+      })),
+    };
+  }
+
+  async recordActivity(ctx: RequestContext, taskId: string, at: Date, tx: Tx): Promise<void> {
+    await this.activity.recordForTask(ctx, taskId, at, tx);
+    // Time on a task means it is being worked on. Finished ones stay as they are.
+    const task = await this.tasks.findById(ctx.userId, taskId, tx);
+    if (task?.status === 'not_started' || task?.status === 'paused') {
+      await this.tasks.update(ctx.userId, taskId, { status: 'started' }, tx);
+    }
   }
 
   async completeTask(
@@ -139,10 +176,11 @@ export class PublicApiService implements CommitApi {
     }
     return goals
       .sort((a, b) => a.priority - b.priority)
-      .map(({ id, name, parentGoalId, status, priority }) => ({
+      .map(({ id, name, parentGoalId, categoryId, status, priority }) => ({
         id,
         name,
         parentGoalId,
+        categoryId,
         status,
         priority,
         taskIds: ofGoal.get(id) ?? [],

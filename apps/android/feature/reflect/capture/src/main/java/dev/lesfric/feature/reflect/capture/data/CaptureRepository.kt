@@ -50,7 +50,15 @@ data class Thought(
     val moment: String = "day",
     val eventIds: List<String> = emptyList(),
     val interactionIds: List<String> = emptyList(),
+    /** Something to do, not only to remember. */
+    val actionable: Boolean = false,
+    val doneAt: String? = null,
+    /** The task it was turned into, if it was. */
+    val taskId: String? = null,
 )
+
+@Serializable
+data class MadeTask(val id: String)
 
 @Serializable
 data class Event(val id: String, val description: String, val at: String)
@@ -87,6 +95,9 @@ internal interface CaptureService {
     @GET("$C/thoughts") suspend fun thoughts(
         @Query("personId") personId: String?, @Query("from") from: String?, @Query("to") to: String?,
     ): List<Thought>
+
+    @GET("$C/thoughts?actionable=true") suspend fun actionable(): List<Thought>
+    @POST("reflect/commit/tasks") suspend fun createTask(@Body body: JsonObject): MadeTask
 
     @GET("$C/events") suspend fun events(@Query("from") from: String, @Query("to") to: String): List<Event>
     @POST("$C/events") suspend fun createEvent(@Body body: JsonObject): Event
@@ -190,4 +201,16 @@ class CaptureRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}
     suspend fun saveThought(id: String?, body: JsonObject) =
         write { if (id == null) service.createThought(body) else service.updateThought(id, body) }
     suspend fun deleteThought(id: String) = writeUnit { service.deleteThought(id) }
+
+    suspend fun actionable() = api { service.actionable() }
+    suspend fun setThoughtDone(id: String, done: Boolean) =
+        write { service.updateThought(id, buildJsonObject { put("done", done) }) }
+    suspend fun markActionable(id: String) =
+        write { service.updateThought(id, buildJsonObject { put("actionable", true) }) }
+    /** Turns a thought into a task, so that time can be tracked on it. */
+    suspend fun makeTask(thought: Thought) = write {
+        val name = thought.text.trim().lineSequence().first().take(200)
+        val task = service.createTask(buildJsonObject { put("kind", "one_off"); put("name", name) })
+        service.updateThought(thought.id, buildJsonObject { put("actionable", true); put("taskId", task.id) })
+    }
 }

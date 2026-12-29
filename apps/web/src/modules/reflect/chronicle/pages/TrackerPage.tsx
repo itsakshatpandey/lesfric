@@ -11,7 +11,7 @@ import { Timeline } from '../components/Timeline';
 import { TimerBar } from '../components/TimerBar';
 import { EntryDialog, type EntryDialogMode } from '../components/EntryDialog';
 import { History } from '../components/History';
-import { duration, entryLabel, timeWithin, weekStart } from '../domain/entries';
+import { duration, entryLabel, ownCategory, timeWithin, weekStart } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useCategories,
@@ -80,16 +80,17 @@ export function TrackerPage() {
   }
 
   function continueEntry(entry: Entry) {
+    const open = entry.tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
     start.mutate({
       title: entry.title,
       personIds: entry.personIds,
       medium: entry.medium,
       initiatedBy: entry.initiatedBy,
-      ...(entry.task && entry.task.status !== 'completed' && entry.task.status !== 'cancelled'
-        ? { taskId: entry.task.id }
+      ...(open.length > 0
+        ? { taskIds: open.map((t) => t.id), categoryId: ownCategory(entry) }
         : {
             title: entry.title ?? entryLabel(entry),
-            categoryId: entry.task ? null : entry.categoryId,
+            categoryId: entry.tasks.length > 0 ? null : entry.categoryId,
           }),
     });
   }

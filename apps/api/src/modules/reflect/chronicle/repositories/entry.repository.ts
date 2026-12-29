@@ -9,7 +9,8 @@ export type EntryPatch = Partial<
     | 'focus'
     | 'start'
     | 'end'
-    | 'taskId'
+    | 'taskIds'
+    | 'taskShares'
     | 'categoryId'
     | 'personIds'
     | 'medium'
@@ -20,7 +21,10 @@ export type EntryPatch = Partial<
 >;
 
 export interface EntryRepository {
-  /** Milliseconds tracked per task over all time. A running timer counts up to `now`. */
+  /**
+   * Milliseconds tracked per task over all time, an entry's time being shared between its
+   * tasks. A running timer counts up to `now`.
+   */
   msPerTask(userId: string, now: Date): Promise<Map<string, number>>;
   findById(userId: string, id: string, tx?: Tx): Promise<TimeEntry | null>;
   findByIds(userId: string, ids: string[], tx?: Tx): Promise<TimeEntry[]>;

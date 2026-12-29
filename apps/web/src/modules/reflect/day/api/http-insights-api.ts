@@ -29,9 +29,9 @@ export function createHttpInsightsApi(http: HttpClient): InsightsApi {
         http.get(`${R}/chronicle/categories`),
         http.get(`${R}/commit/goals`),
         http.get(`${R}/commit/tasks`),
-        http.get(`${R}/capture/events`),
-        http.get(`${R}/capture/plans`),
-        http.get(`${R}/capture/progress`),
+        http.get(`${R}/capture/events${range}`),
+        http.get(`${R}/capture/plans${range}`),
+        http.get(`${R}/capture/progress${range}`),
       ]);
       return {
         entries,

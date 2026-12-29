@@ -25,9 +25,12 @@ export async function createCollectModule({
   clock,
   chronicle,
   connect,
-}: CollectModuleDeps): Promise<{ router: Router }> {
+}: CollectModuleDeps): Promise<{
+  router: Router;
+  distraction: CollectService['distraction'];
+}> {
   const models = createCollectModels(conn);
-  const { events, devices, rules, decisions, settings, marks, tracks } = models;
+  const { events, devices, rules, decisions, settings, marks, tracks, distractions } = models;
   await Promise.all([
     events.init(),
     devices.init(),
@@ -36,6 +39,7 @@ export async function createCollectModule({
     settings.init(),
     marks.init(),
     tracks.init(),
+    distractions.init(),
   ]);
   const service = new CollectService(
     new MongoCollectRepository(models),
@@ -44,5 +48,8 @@ export async function createCollectModule({
     ids,
     clock,
   );
-  return { router: createCollectRouter(service) };
+  return {
+    router: createCollectRouter(service),
+    distraction: (ctx, from, to) => service.distraction(ctx, from, to),
+  };
 }

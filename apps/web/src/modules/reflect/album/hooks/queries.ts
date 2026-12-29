@@ -34,6 +34,26 @@ export function useAddPhotos(kind: PhotoKind, targetId: string) {
   });
 }
 
+/** Sends pictures picked before the thing they belong to had been saved. */
+export function useAttachPhotos(kind: PhotoKind) {
+  const api = useAlbumApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      targetId: string;
+      files: File[];
+      onAdded: (file: File) => void;
+    }) => {
+      // One at a time, so they keep the order they were picked in.
+      for (const file of input.files) {
+        await api.add(kind, input.targetId, file, undefined);
+        input.onAdded(file);
+      }
+    },
+    onSettled: () => client.invalidateQueries(lists),
+  });
+}
+
 export function useDeletePhoto() {
   const api = useAlbumApi();
   const client = useQueryClient();

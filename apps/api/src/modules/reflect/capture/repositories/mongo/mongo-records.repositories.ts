@@ -19,14 +19,22 @@ import type {
 } from '../../models/capture.models.js';
 import type {
   DateRange,
+  DayPage,
   EventRepository,
   JournalRepository,
   PlanRepository,
   ProgressRepository,
 } from '../records.repository.js';
 
-const days = (range: DateRange | undefined) =>
-  range && { date: { $gte: range.from, $lte: range.to } };
+const days = (range: DateRange | undefined, before?: string) =>
+  range || before
+    ? {
+        date: {
+          ...(range && { $gte: range.from, $lte: range.to }),
+          ...(before && { $lt: before }),
+        },
+      }
+    : {};
 
 const toEvent = (d: EventDoc): CaptureEvent => ({
   id: d._id,
@@ -79,10 +87,21 @@ async function upsert<T>(write: () => Promise<T>): Promise<T> {
 export class MongoEventRepository implements EventRepository {
   constructor(private readonly model: CaptureModels['events']) {}
 
-  async list(userId: string, range?: { from: Date; to: Date }): Promise<CaptureEvent[]> {
+  async list(
+    userId: string,
+    range?: { from: Date; to: Date },
+    { limit, before }: { limit?: number; before?: { at: Date; id: string | undefined } } = {},
+  ): Promise<CaptureEvent[]> {
+    const older = before && {
+      $or: [
+        { at: { $lt: before.at } },
+        ...(before.id ? [{ at: before.at, _id: { $lt: before.id } }] : []),
+      ],
+    };
     const docs = await this.model
-      .find({ userId, ...(range && { at: { $gte: range.from, $lt: range.to } }) })
+      .find({ userId, ...(range && { at: { $gte: range.from, $lt: range.to } }), ...older })
       .sort({ at: -1, _id: -1 })
+      .limit(limit ?? 0)
       .lean<EventDoc[]>();
     return docs.map(toEvent);
   }
@@ -124,11 +143,12 @@ export class MongoJournalRepository implements JournalRepository {
 
   async list(
     userId: string,
-    { categoryId, range }: { categoryId?: string; range?: DateRange },
+    { categoryId, range, limit, before }: { categoryId?: string; range?: DateRange } & DayPage,
   ): Promise<Journal[]> {
     const docs = await this.model
-      .find({ userId, ...(categoryId && { categoryId }), ...days(range) })
+      .find({ userId, ...(categoryId && { categoryId }), ...days(range, before) })
       .sort({ date: -1, _id: -1 })
+      .limit(limit ?? 0)
       .lean<JournalDoc[]>();
     return docs.map(toJournal);
   }
@@ -183,10 +203,11 @@ export class MongoJournalRepository implements JournalRepository {
 export class MongoPlanRepository implements PlanRepository {
   constructor(private readonly model: CaptureModels['plans']) {}
 
-  async list(userId: string, range?: DateRange): Promise<Plan[]> {
+  async list(userId: string, range?: DateRange, { limit, before }: DayPage = {}): Promise<Plan[]> {
     const docs = await this.model
-      .find({ userId, ...days(range) })
+      .find({ userId, ...days(range, before) })
       .sort({ date: -1 })
+      .limit(limit ?? 0)
       .lean<PlanDoc[]>();
     return docs.map(toPlan);
   }

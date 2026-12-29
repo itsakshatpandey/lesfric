@@ -21,11 +21,22 @@ import { ConflictError, NotFoundError, ValidationError } from '../../../shared/e
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../shared/time/clock.js';
-import { addDays, startOfDayInZone, toDateStringInZone } from '../../../shared/time/dates.js';
+import {
+  addDays,
+  minDate,
+  startOfDayInZone,
+  toDateStringInZone,
+} from '../../../shared/time/dates.js';
 import { applyDurations, identityOf, mergeDevices } from '../domain/classify.js';
 import { oneEach } from '../domain/devices.js';
 import { defaultRules } from '../domain/defaults.js';
-import { focusAfter, isDistraction, totals, visits } from '../domain/distractions.js';
+import {
+  focusAfter,
+  isDistraction,
+  totals,
+  visits,
+  type DistractionLog,
+} from '../domain/distractions.js';
 import { freeParts, markAsides, runTimer, summarize, type Timeline } from '../domain/engine.js';
 import { applyMarks, cutsFor, resolveMarks } from '../domain/marks.js';
 import { toSpans } from '../domain/spans.js';
@@ -46,6 +57,8 @@ const HOUR = 60 * 60_000;
 const MARGIN = 6 * HOUR;
 /** Raw activity is kept 30 days; older days are read from what was stored of them. */
 const REPLAY_DAYS = 28;
+/** The first day whose raw activity is all still there. */
+const firstReplayed = (today: string) => addDays(today, 1 - REPLAY_DAYS);
 
 type EntryRow = Awaited<ReturnType<ChroniclePort['listEntries']>>[number];
 
@@ -96,6 +109,7 @@ export class CollectService {
         .map((e) => toDateStringInZone(new Date(e.ts), ctx.timezone)),
     );
     for (const date of dates) await this.keepTrack(ctx, date, device.id);
+    await this.keepDistractions(ctx, dates);
     await this.autoApprove(ctx);
   }
 
@@ -137,6 +151,59 @@ export class CollectService {
         }
       }
     }
+  }
+
+  /**
+   * Keeps the distractions of the days just heard about, of any earlier ones not kept yet, and
+   * once more of the day about to be out of reach, in case something was said about it since.
+   */
+  private async keepDistractions(ctx: RequestContext, heard: ReadonlySet<string>): Promise<void> {
+    const today = toDateStringInZone(this.clock.now(), ctx.timezone);
+    const first = firstReplayed(today);
+    const saved = new Map(
+      (await this.repo.distractions(ctx.userId, first, today)).map((d) => [d.date, d.savedOn]),
+    );
+    const due: string[] = [];
+    for (let date = first; date <= today; date = addDays(date, 1)) {
+      const last = date === first && saved.get(date) !== today;
+      if (heard.has(date) || !saved.has(date) || last) due.push(date);
+    }
+    if (!due.length) return;
+    for (const log of await this.distractionLogs(ctx, due)) {
+      await this.repo.saveDistractions(ctx.userId, today, log);
+    }
+  }
+
+  private async distractionLogs(
+    ctx: RequestContext,
+    dates: readonly string[],
+  ): Promise<DistractionLog[]> {
+    const startOf = (date: string) => startOfDayInZone(date, ctx.timezone).getTime();
+    const first = dates[0];
+    const last = dates.at(-1);
+    if (first === undefined || last === undefined) return [];
+    const { pieces, social } = await this.read(
+      ctx,
+      new Date(startOf(first) - MARGIN),
+      new Date(startOf(addDays(last, 1)) + MARGIN),
+    );
+    return dates.map((date) => {
+      const from = startOf(date);
+      const to = startOf(addDays(date, 1));
+      const tracked = pieces.reduce(
+        (sum, x) => sum + Math.max(0, Math.min(x.end, to) - Math.max(x.start, from)),
+        0,
+      );
+      return {
+        date,
+        trackedSeconds: Math.round(tracked / 1000),
+        visits: visits(pieces, social, from, to).map((v) => ({
+          start: new Date(v.start),
+          end: new Date(v.end),
+          label: v.label,
+        })),
+      };
+    });
   }
 
   private async keepTrack(ctx: RequestContext, date: string, deviceId: string): Promise<void> {
@@ -352,6 +419,24 @@ export class CollectService {
       devices: devices.map((d) => ({ id: d.id, name: d.name, upTo: iso(d.upTo) })),
     };
     return { day, autos };
+  }
+
+  /** Each day's tracked time and every distraction in it, oldest first. */
+  async distraction(ctx: RequestContext, first: string, last: string): Promise<DistractionLog[]> {
+    const today = toDateStringInZone(this.clock.now(), ctx.timezone);
+    const replayed = firstReplayed(today);
+    const recent: string[] = [];
+    const end = last < today ? last : today;
+    for (let date = first > replayed ? first : replayed; date <= end; date = addDays(date, 1)) {
+      recent.push(date);
+    }
+    const [kept, live] = await Promise.all([
+      first < replayed
+        ? this.repo.distractions(ctx.userId, first, minDate(last, addDays(replayed, -1)))
+        : [],
+      this.distractionLogs(ctx, recent),
+    ]);
+    return [...kept, ...live].filter((d) => d.trackedSeconds > 0);
   }
 
   /** Names what a device is being used for, until its timer ends. */

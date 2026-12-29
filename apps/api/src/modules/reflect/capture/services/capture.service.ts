@@ -92,6 +92,7 @@ export class CaptureService {
       eventIds,
       interactionIds,
       moment: input.moment ?? 'day',
+      untimed: false,
     });
   }
 
@@ -120,7 +121,7 @@ export class CaptureService {
       ...(input.feelingTypeId !== undefined && { feelingTypeId: input.feelingTypeId }),
       ...(input.note !== undefined && { note: input.note }),
       ...(input.outcome !== undefined && { outcome: input.outcome }),
-      ...(input.at !== undefined && { at: this.past(input.at) }),
+      ...(input.at !== undefined && { at: this.past(input.at), untimed: false }),
       ...(input.personIds !== undefined && { personIds: input.personIds }),
     });
     if (!updated) throw new NotFoundError('Feeling', id);
@@ -151,6 +152,9 @@ export class CaptureService {
       eventIds,
       interactionIds,
       moment: input.moment ?? 'day',
+      actionable: input.actionable ?? false,
+      doneAt: input.done ? this.clock.now() : null,
+      taskId: input.taskId ?? null,
     });
   }
 
@@ -176,6 +180,9 @@ export class CaptureService {
       ...(input.moment !== undefined && { moment: input.moment }),
       ...(input.eventIds !== undefined && { eventIds: input.eventIds }),
       ...(input.text !== undefined && { text: input.text }),
+      ...(input.actionable !== undefined && { actionable: input.actionable }),
+      ...(input.done !== undefined && { doneAt: input.done ? this.clock.now() : null }),
+      ...(input.taskId !== undefined && { taskId: input.taskId }),
       ...(input.at !== undefined && { at: this.past(input.at) }),
       ...(input.personIds !== undefined && { personIds: input.personIds }),
     });
@@ -195,6 +202,8 @@ export class CaptureService {
     return {
       ...(query.personId && { personId: query.personId }),
       ...(query.eventId && { eventId: query.eventId }),
+      ...(query.linked && { linked: true }),
+      ...(query.actionable && { actionable: true }),
       ...(query.from &&
         query.to && {
           from: startOfDayInZone(query.from, ctx.timezone),

@@ -1,3 +1,4 @@
+import { shares } from '../../../../shared/lib/shares';
 import { shortDate, todayIn } from '../../../../shared/lib/dates';
 import type { Category, Entry } from '../api/chronicle-api';
 import { categoryColors, NO_CATEGORY } from '../domain/colors';
@@ -34,7 +35,9 @@ export function FocusView({
   const now = useNow(60_000);
   // Time spent resting or having fun isn't work to stay focused on.
   const leisure = new Set(categories.filter((c) => c.leisure).map((c) => c.id));
-  const work = entries.filter((e) => !(e.categoryId && leisure.has(e.categoryId)));
+  const work = entries
+    .flatMap((e) => shares(e))
+    .filter((e) => !(e.categoryId && leisure.has(e.categoryId)));
   const stats = focusStats(work, { range, timezone, now });
   if (stats.focus === null) return null;
 
@@ -74,7 +77,7 @@ export function FocusView({
           </div>
         )}
       </div>
-      {days.length > 1 && (
+      {days.length > 1 && stats.days.length <= 92 && (
         <Bars
           title="By day"
           bars={stats.days.map((d) => ({

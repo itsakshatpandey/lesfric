@@ -2,6 +2,7 @@ import { Schema, type Connection, type Model } from 'mongoose';
 import { baseSchemaOptions, idField } from '../../../../shared/db/schema-helpers.js';
 import type {
   CaptureEvent,
+  DayMark,
   Feeling,
   FeelingType,
   Journal,
@@ -11,15 +12,25 @@ import type {
 } from '../domain/types.js';
 
 export type FeelingTypeDoc = Omit<FeelingType, 'id'> & { _id: string; nameKey: string };
-export type FeelingDoc = Omit<Feeling, 'id'> & { _id: string };
-export type ThoughtDoc = Omit<Thought, 'id'> & { _id: string };
+/** Feelings from before times could be unknown have no `untimed`. */
+export type FeelingDoc = Omit<Feeling, 'id' | 'untimed'> & { _id: string; untimed?: boolean };
+/** Thoughts from before they could be actionable lack those fields. */
+export type ThoughtDoc = Omit<Thought, 'id' | 'actionable' | 'doneAt' | 'taskId'> & {
+  _id: string;
+  actionable?: boolean;
+  doneAt?: Date | null;
+  taskId?: string | null;
+};
 
 export type EventDoc = Omit<CaptureEvent, 'id'> & { _id: string };
 export type JournalDoc = Omit<Journal, 'id'> & { _id: string };
 export type PlanDoc = Omit<Plan, 'id'> & { _id: string };
 export type ProgressDoc = Omit<Progress, 'id'> & { _id: string };
 
+export type DayMarkDoc = DayMark & { _id: string };
+
 export interface CaptureModels {
+  dayMarks: Model<DayMarkDoc>;
   events: Model<EventDoc>;
   journals: Model<JournalDoc>;
   plans: Model<PlanDoc>;
@@ -62,6 +73,7 @@ export function createCaptureModels(conn: Connection): CaptureModels {
       eventIds,
       interactionIds,
       moment,
+      untimed: { type: Boolean, default: false },
     },
     baseSchemaOptions,
   );
@@ -79,6 +91,9 @@ export function createCaptureModels(conn: Connection): CaptureModels {
       eventIds,
       interactionIds,
       moment,
+      actionable: { type: Boolean, default: false },
+      doneAt: { type: Date, default: null },
+      taskId: { type: String, default: null },
     },
     baseSchemaOptions,
   );
@@ -114,7 +129,21 @@ export function createCaptureModels(conn: Connection): CaptureModels {
   progress.index({ userId: 1, date: -1 });
   progress.index({ userId: 1, goalIds: 1, date: -1 });
 
+  const dayMark = new Schema<DayMarkDoc>(
+    {
+      _id: idField,
+      userId: user,
+      date: day,
+      title: { type: String, default: null },
+      rating: { type: Number, default: null },
+      oldScale: { type: Boolean, default: false },
+    },
+    baseSchemaOptions,
+  );
+  dayMark.index({ userId: 1, date: -1 }, { unique: true });
+
   return {
+    dayMarks: conn.model<DayMarkDoc>('DayMark', dayMark, 'day_marks'),
     events: conn.model<EventDoc>('CaptureEvent', event, 'events'),
     journals: conn.model<JournalDoc>('Journal', journal, 'journals'),
     plans: conn.model<PlanDoc>('Plan', plan, 'plans'),

@@ -1,15 +1,29 @@
 import { addDays, daysBetween, zonedParts } from '../../../../shared/lib/dates';
+import { shares } from '../../../../shared/lib/shares';
 import { categoryColors, NO_CATEGORY } from './colors';
-import { entryLabel, timeWithin, weekStart } from './entries';
+import { entryLabel, goalNames, timeByDay, weekStart } from './entries';
 
 /** The parts of a time entry the statistics look at. */
+interface Task {
+  id: string;
+  name: string;
+  goalId: string | null;
+  goalName: string;
+  shareCategoryId: string | null;
+  share: number;
+}
+
 interface Entry {
+  id: string;
+  /** The part of the entry's time that counts, when it has been split between tasks. */
+  weight?: number;
+  tasks: Task[];
   start: string;
   end: string | null;
   title: string | null;
   description: string | null;
   categoryId: string | null;
-  task: { id: string; name: string; goalId: string | null; goalName: string } | null;
+  task: Omit<Task, 'shareCategoryId' | 'share'> | null;
 }
 
 interface Category {
@@ -21,42 +35,6 @@ interface Category {
 export interface Range {
   from: string;
   to: string;
-}
-
-export const presets = [
-  { value: 'week', label: 'This week' },
-  { value: 'last-week', label: 'Last week' },
-  { value: 'month', label: 'This month' },
-  { value: 'last-month', label: 'Last month' },
-  { value: '30', label: 'Last 30 days' },
-  { value: '90', label: 'Last 90 days' },
-  { value: 'year', label: 'This year' },
-  { value: 'custom', label: 'Custom dates' },
-] as const;
-export type Preset = (typeof presets)[number]['value'];
-
-/** The dates a preset stands for. Nothing reaches past today. */
-export function presetRange(preset: Exclude<Preset, 'custom'>, today: string): Range {
-  const monday = weekStart(today);
-  const first = `${today.slice(0, 7)}-01`;
-  switch (preset) {
-    case 'week':
-      return { from: monday, to: today };
-    case 'last-week':
-      return { from: addDays(monday, -7), to: addDays(monday, -1) };
-    case 'month':
-      return { from: first, to: today };
-    case 'last-month': {
-      const to = addDays(first, -1);
-      return { from: `${to.slice(0, 7)}-01`, to };
-    }
-    case '30':
-      return { from: addDays(today, -29), to: today };
-    case '90':
-      return { from: addDays(today, -89), to: today };
-    case 'year':
-      return { from: `${today.slice(0, 4)}-01-01`, to: today };
-  }
 }
 
 export function dayCount(range: Range): number {
@@ -80,7 +58,8 @@ interface Context {
 
 /** How much of the entry falls inside the range. */
 function inRange(entry: Entry, { range, timezone, now }: Context): number {
-  return datesIn(range).reduce((sum, d) => sum + timeWithin(entry, d, timezone, now), 0);
+  const ms = timeByDay(entry, range, timezone, now).reduce((sum, day) => sum + day.ms, 0);
+  return ms * (entry.weight ?? 1);
 }
 
 export interface Totals {
@@ -93,11 +72,17 @@ export interface Totals {
 }
 
 export function totals(entries: Entry[], ctx: Context): Totals {
-  const perDate = datesIn(ctx.range).map((d) =>
-    entries.reduce((sum, e) => sum + timeWithin(e, d, ctx.timezone, ctx.now), 0),
-  );
+  const byDate = new Map(datesIn(ctx.range).map((d) => [d, 0]));
+  for (const e of entries) {
+    for (const { date, ms } of timeByDay(e, ctx.range, ctx.timezone, ctx.now)) {
+      byDate.set(date, (byDate.get(date) ?? 0) + ms * (e.weight ?? 1));
+    }
+  }
+  const perDate = [...byDate.values()];
   const total = perDate.reduce((a, b) => a + b, 0);
-  const lengths = entries.map((e) => inRange(e, ctx)).filter((ms) => ms > 0);
+  const byEntry = new Map<string, number>();
+  for (const e of entries) byEntry.set(e.id, (byEntry.get(e.id) ?? 0) + inRange(e, ctx));
+  const lengths = [...byEntry.values()].filter((ms) => ms > 0);
   return {
     total,
     perDay: total / perDate.length,
@@ -111,29 +96,38 @@ export function totals(entries: Entry[], ctx: Context): Totals {
 export interface Bucket {
   /** First date in the bucket. */
   from: string;
-  unit: 'day' | 'week' | 'month';
+  unit: 'day' | 'week' | 'month' | 'year';
   total: number;
   /** Time per category id ('' for none), in the order given by `categories`. */
   parts: { id: string; ms: number }[];
 }
 
-/** Time over the range in days, weeks or months (whichever keeps the chart readable). */
+/** Time over the range in days, weeks, months or years (whichever keeps the chart readable). */
 export function buckets(entries: Entry[], categories: Category[], ctx: Context): Bucket[] {
   const dates = datesIn(ctx.range);
-  const unit = dates.length <= 45 ? 'day' : dates.length <= 190 ? 'week' : 'month';
-  const keyOf = (d: string) =>
-    unit === 'day' ? d : unit === 'week' ? weekStart(d) : `${d.slice(0, 7)}-01`;
+  const unit =
+    dates.length <= 45
+      ? 'day'
+      : dates.length <= 190
+        ? 'week'
+        : dates.length <= 1100
+          ? 'month'
+          : 'year';
+  const keyOf = (d: string) => {
+    if (unit === 'day') return d;
+    if (unit === 'week') return weekStart(d);
+    return unit === 'month' ? `${d.slice(0, 7)}-01` : `${d.slice(0, 4)}-01-01`;
+  };
   const order = [...categories.map((c) => c.id), ''];
   const map = new Map<string, Map<string, number>>();
   for (const d of dates) {
-    const bucket = map.get(keyOf(d)) ?? new Map<string, number>();
-    map.set(keyOf(d), bucket);
-    for (const e of entries) {
-      const ms = timeWithin(e, d, ctx.timezone, ctx.now);
-      if (ms > 0) {
-        const id = e.categoryId ?? '';
-        bucket.set(id, (bucket.get(id) ?? 0) + ms);
-      }
+    if (!map.has(keyOf(d))) map.set(keyOf(d), new Map());
+  }
+  for (const e of entries.flatMap(shares)) {
+    const id = e.categoryId ?? '';
+    for (const { date, ms } of timeByDay(e, ctx.range, ctx.timezone, ctx.now)) {
+      const bucket = map.get(keyOf(date));
+      bucket?.set(id, (bucket.get(id) ?? 0) + ms * e.weight);
     }
   }
   return [...map].map(([from, parts]) => ({
@@ -203,13 +197,13 @@ export function breakdown(
   nested = true,
 ): Group[] {
   const groups = new Map<string, Group & { members: Entry[] }>();
-  for (const entry of entries) {
+  for (const entry of entries.flatMap(shares)) {
     const ms = inRange(entry, ctx);
     if (ms <= 0) continue;
     const id = keyFor(entry, by, categories);
     const group = groups.get(id.key) ?? { ...id, ms: 0, entries: 0, children: [], members: [] };
     group.ms += ms;
-    group.entries += 1;
+    if (!group.members.some((m) => m.id === entry.id)) group.entries += 1;
     group.members.push(entry);
     groups.set(id.key, group);
   }
@@ -235,7 +229,7 @@ export function heatmap(entries: Entry[], { range, timezone, now }: Context): nu
       if (date >= range.from && date <= range.to) {
         const row = grid[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7];
         const hour = Math.floor(minutes / 60);
-        if (row) row[hour] = (row[hour] ?? 0) + (until - t);
+        if (row) row[hour] = (row[hour] ?? 0) + (until - t) * (entry.weight ?? 1);
       }
       t = until;
     }
@@ -255,15 +249,25 @@ export function toCsv(entries: Entry[], categories: Category[], timezone: string
     const two = (n: number) => String(n).padStart(2, '0');
     return `${date} ${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
   };
-  const rows = [...entries]
-    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
-    .map((e) => [
+  // An entry filtered to some of its tasks arrives as several parts: one row for them.
+  const whole = new Map<string, { entry: Entry; weight: number; tasks: Task[] }>();
+  for (const e of entries) {
+    const row = whole.get(e.id) ?? { entry: e, weight: 0, tasks: [] };
+    row.weight += e.weight ?? 1;
+    row.tasks.push(...e.tasks);
+    whole.set(e.id, row);
+  }
+  const rows = [...whole.values()]
+    .sort((a, b) => Date.parse(a.entry.start) - Date.parse(b.entry.start))
+    .map(({ entry: e, weight, tasks }) => [
       stamp(e.start),
       e.end ? stamp(e.end) : '',
-      e.end ? String(Math.round((Date.parse(e.end) - Date.parse(e.start)) / 60_000)) : '',
+      e.end
+        ? String(Math.round(((Date.parse(e.end) - Date.parse(e.start)) * weight) / 60_000))
+        : '',
       e.title ?? '',
-      e.task?.name ?? '',
-      e.task?.goalName ?? '',
+      tasks.map((t) => t.name).join('; '),
+      goalNames({ tasks }),
       categories.find((c) => c.id === e.categoryId)?.name ?? '',
       e.description ?? '',
     ]);

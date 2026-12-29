@@ -27,6 +27,6 @@ export function createHttpConnectApi(http: HttpClient): ConnectApi {
     createMedium: (name) => http.post(`${C}/mediums`, { name }),
     renameMedium: (id, name) => http.patch(`${C}/mediums/${id}`, { name }),
 
-    getStats: (range) => http.get(`${C}/stats?range=${range}`),
+    getStats: (range, offset) => http.get(`${C}/stats?range=${range}&offset=${String(offset)}`),
   };
 }

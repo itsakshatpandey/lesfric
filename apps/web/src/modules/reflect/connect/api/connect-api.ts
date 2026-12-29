@@ -15,7 +15,7 @@ export type Person = PersonResponse;
 /** A standalone interaction, or a time entry with people on it. */
 export type Interaction = InteractionResponse;
 export type Stats = ConnectStatsResponse;
-export type StatsRange = 'week' | 'month' | 'year';
+export type StatsRange = 'week' | 'month' | 'year' | 'all';
 /** What Connect needs to know about a time entry, to offer linking to it. */
 export type TrackedEntry = Pick<EntryResponse, 'id' | 'title' | 'task' | 'start' | 'end'>;
 export type {
@@ -50,5 +50,5 @@ export interface ConnectApi {
   createMedium(name: string): Promise<MediumResponse>;
   renameMedium(id: string, name: string): Promise<MediumResponse>;
 
-  getStats(range: StatsRange): Promise<Stats>;
+  getStats(range: StatsRange, offset: number): Promise<Stats>;
 }

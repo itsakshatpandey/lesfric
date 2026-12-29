@@ -82,11 +82,11 @@ export function useTrackedEntries(from: string, to: string, enabled: boolean) {
   });
 }
 
-export function useStats(range: StatsRange) {
+export function useStats(range: StatsRange, offset: number) {
   const { api } = useConnectDeps();
   return useQuery({
-    queryKey: ['connect', 'stats', range],
-    queryFn: () => api.getStats(range),
+    queryKey: ['connect', 'stats', range, offset],
+    queryFn: () => api.getStats(range, offset),
     placeholderData: keepPreviousData,
   });
 }

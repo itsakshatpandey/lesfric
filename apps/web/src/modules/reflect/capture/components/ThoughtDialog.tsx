@@ -11,6 +11,7 @@ import { EventsField, MomentField } from './LinkFields';
 import { ThoughtView } from './Views';
 import { useWhen, WhenFields } from './When';
 import s from './feelings.module.css';
+import forms from './forms.module.css';
 
 interface Props {
   /** The thought to edit. Without one, the dialog writes a new one. */
@@ -21,6 +22,8 @@ interface Props {
   interactionIds?: string[];
   /** The part of the day a new thought starts out in. */
   moment?: Moment;
+  /** Whether a new thought starts out as something to do. */
+  actionable?: boolean;
   /** Where the time fields of a new thought start out, when that isn't now. */
   preset?: { date: string; minutes: number } | undefined;
   onClose: () => void;
@@ -49,6 +52,7 @@ function ThoughtForm({
   eventIds: initialEvents = [],
   interactionIds: initialInteractions = [],
   moment: initialMoment = 'day',
+  actionable: initialActionable = false,
   preset,
   onClose,
 }: Props) {
@@ -63,6 +67,7 @@ function ThoughtForm({
   const [interactionIds, setInteractionIds] = useState(
     thought?.interactionIds ?? initialInteractions,
   );
+  const [actionable, setActionable] = useState(thought?.actionable ?? initialActionable);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -78,7 +83,15 @@ function ThoughtForm({
       return;
     }
     setProblem(null);
-    const fields = { text: text.trim(), moment, personIds, eventIds, interactionIds, ...at };
+    const fields = {
+      text: text.trim(),
+      moment,
+      personIds,
+      eventIds,
+      interactionIds,
+      actionable,
+      ...at,
+    };
     save.mutate(thought ? { id: thought.id, patch: fields } : { input: fields }, {
       onSuccess: onClose,
     });
@@ -98,6 +111,16 @@ function ThoughtForm({
             setText(e.target.value);
           }}
         />
+        <label className={forms.check}>
+          <input
+            type="checkbox"
+            checked={actionable}
+            onChange={(e) => {
+              setActionable(e.target.checked);
+            }}
+          />
+          Something to act on
+        </label>
         <WhenFields when={when} />
         <MomentField value={moment} onChange={setMoment} />
         <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />

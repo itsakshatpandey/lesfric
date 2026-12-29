@@ -29,7 +29,8 @@ export interface GoalScope {
 export interface CommitApi {
   /**
    * Records that work was done on a task at `at`: its goal and that goal's ancestors get
-   * their activity timestamp bumped, and any of them that are paused become active.
+   * their activity timestamp bumped, and any of them that are paused become active. A task
+   * that was not started or was paused becomes started.
    */
   recordActivity(ctx: RequestContext, taskId: string, at: Date, tx: Tx): Promise<void>;
   /**
@@ -60,11 +61,25 @@ export interface CommitApi {
       id: string;
       name: string;
       parentGoalId: string | null;
+      categoryId: string | null;
       status: GoalStatus;
       priority: number;
       taskIds: string[];
     }[]
   >;
+  /** Every task, and everything ever put on the calendar, for statistics. */
+  history(userId: string): Promise<{
+    tasks: {
+      id: string;
+      name: string;
+      goalId: string | null;
+      categoryId: string | null;
+      kind: TaskKind;
+      status: TaskStatus;
+      completedAt: Date | null;
+    }[];
+    scheduled: { taskId: string; date: string; done: boolean }[];
+  }>;
   /** Throws `NotFoundError` if the goal doesn't exist. */
   goalScope(ctx: RequestContext, goalId: string): Promise<GoalScope>;
   clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void>;

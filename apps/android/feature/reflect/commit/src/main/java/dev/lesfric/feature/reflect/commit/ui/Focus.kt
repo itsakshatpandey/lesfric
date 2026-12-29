@@ -157,19 +157,21 @@ internal fun FocusView(repo: CommitRepository, timeStats: TimeStatsSource, today
 /** How the pinned goals went over the last week, and what is coming up in them. */
 @Composable
 private fun FocusWeek(goals: List<Goal>, top: List<String>, weeks: Map<String, List<TimePoint>>?, next: Upcoming) {
-    val days = List(7) { day -> top.sumOf { weeks?.get(it)?.getOrNull(day)?.minutes ?: 0 } }
+    // Monday up to today.
+    val length = maxOf(1, weeks?.values?.maxOfOrNull { it.size } ?: 0)
+    val days = List(length) { day -> top.sumOf { weeks?.get(it)?.getOrNull(day)?.minutes ?: 0 } }
     val rows = goals.map { goal -> goal to (weeks?.get(goal.id)?.sumOf { it.minutes } ?: 0) }.sortedByDescending { it.second }
     val most = rows.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
     fun time(minutes: Int) = if (weeks == null) "–" else hours(minutes)
     val facts = listOf(
         "today" to time(days.last()),
-        "last 7 days" to time(days.sum()),
-        "days worked" to if (weeks == null) "–" else "${days.count { it > 0 }}/7",
+        "this week" to time(days.sum()),
+        "days worked" to if (weeks == null) "–" else "${days.count { it > 0 }}/$length",
         "due in 7 days" to "${next.dueSoon}",
         "repeats done today" to "${next.repeatsDone}/${next.repeats}",
     )
     Column(Modifier.fillMaxWidth().card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Last 7 days", style = Type.name)
+        Text("This week", style = Type.name)
         facts.forEach { (label, value) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, style = Type.bodySmall, modifier = Modifier.weight(1f))

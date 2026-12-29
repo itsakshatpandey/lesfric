@@ -1,5 +1,6 @@
 package dev.lesfric.feature.record
 
+import dev.lesfric.core.ui.StatPanels
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -189,5 +190,6 @@ internal fun LibraryScreen(repo: RecordRepository, open: (String) -> Unit) {
                 }
             }
         }
+        if (query.isEmpty()) StatPanels("record")
     }
 }

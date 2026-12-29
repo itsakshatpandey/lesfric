@@ -9,8 +9,16 @@ import s from './review.module.css';
 
 export function useSetAim() {
   return useChange(
-    (api, v: { goal: GoalPace; week: string; text: string | null; hours: number | null; mark: AimMark | null }) =>
-      api.setAim(v.goal.goalId, v.week, { text: v.text, hours: v.hours, mark: v.mark }),
+    (
+      api,
+      v: {
+        goal: GoalPace;
+        week: string;
+        text: string | null;
+        hours: number | null;
+        mark: AimMark | null;
+      },
+    ) => api.setAim(v.goal.goalId, v.week, { text: v.text, hours: v.hours, mark: v.mark }),
   );
 }
 

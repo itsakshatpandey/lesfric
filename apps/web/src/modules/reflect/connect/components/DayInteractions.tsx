@@ -21,7 +21,7 @@ export function DayInteractions({ date }: { date: string }) {
   const time = (iso: string) => clock(zonedParts(new Date(iso), timezone).minutes);
   const line = (i: Interaction) =>
     [
-      i.start ? `${time(i.start)} – ${i.end ? time(i.end) : 'now'}` : 'All day',
+      i.start ? `${time(i.start)} – ${i.end ? time(i.end) : 'now'}` : 'Here and there',
       i.kind === 'entry' ? `with ${nameList(namesOf(i.personIds))}` : null,
       mediums.label(i.medium),
       initiatedLabel(i.initiatedBy, namesOf),

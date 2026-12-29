@@ -1,3 +1,4 @@
+import compression from 'compression';
 import cors from 'cors';
 import express, {
   type ErrorRequestHandler,
@@ -52,6 +53,7 @@ export function createApp({ config, logger, ids, routers, errorMiddleware }: App
     }),
   );
   app.use(cors({ origin: config.CORS_ORIGIN }));
+  app.use(compression());
   // Record takes whole chats and notes. A body parsed here is left alone by the next parser.
   app.use('/api/v1/record', express.json({ limit: '5mb' }));
   // Devices upload their logs in batches.

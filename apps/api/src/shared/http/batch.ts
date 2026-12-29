@@ -26,7 +26,8 @@ export function createBatchRouter(): Router {
     const answers: BatchResponse = await Promise.all(
       paths.map(async (path) => {
         const answer = await fetch(`http://${host}:${String(localPort)}/api/v1${path}`, {
-          headers: { authorization, [MARK]: secret },
+          // The answers are read right here, so compressing them would be wasted work.
+          headers: { authorization, [MARK]: secret, 'accept-encoding': 'identity' },
         });
         return { status: answer.status, body: await answer.json() };
       }),

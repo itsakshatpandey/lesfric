@@ -2,7 +2,15 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { addDays, zonedInstant } from '../../../../shared/lib/dates';
 import type { Category, Entry } from '../api/chronicle-api';
 import { categoryColors, NO_CATEGORY } from '../domain/colors';
-import { clock, duration, entryLabel, gapAt, inColumns, timeWithin } from '../domain/entries';
+import {
+  clock,
+  duration,
+  entryLabel,
+  goalNames,
+  gapAt,
+  inColumns,
+  timeWithin,
+} from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import s from './timeline.module.css';
 
@@ -211,7 +219,7 @@ export function Timeline({
                   <b>{entryLabel(entry)}</b>
                   <span>
                     {duration(ms)}
-                    {entry.task?.goalId && ` · ${entry.task.goalName}`}
+                    {goalNames(entry) && ` · ${goalNames(entry)}`}
                   </span>
                 </button>
               ))}

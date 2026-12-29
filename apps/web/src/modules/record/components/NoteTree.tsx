@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react';
 import { useState, type DragEvent } from 'react';
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import type { NoteSummary } from '../api/record-api';
 import { noteName } from '../domain/tree';
 import s from '../record.module.css';
@@ -14,7 +14,19 @@ interface Props {
 
 /** The note hierarchy. Drag a note onto another to put it inside. */
 export function NoteTree({ notes, onMove }: Props) {
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  // Folders start closed, so a long list stays short. The way to the note on screen is opened.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [shown, setShown] = useState<string | null>(null);
+  const current = /\/notes\/([^/]+)/.exec(useLocation().pathname)?.[1];
+  if (current && current !== shown && notes.some((n) => n.id === current)) {
+    setShown(current);
+    const way = new Set(opened);
+    for (let id: string | null = current; id;) {
+      way.add(id);
+      id = notes.find((n) => n.id === id)?.parentNoteId ?? null;
+    }
+    setOpened(way);
+  }
   const [over, setOver] = useState<string | null>(null);
 
   const drop = (parentNoteId: string | null) => ({
@@ -39,7 +51,7 @@ export function NoteTree({ notes, onMove }: Props) {
       .sort((a, b) => a.order - b.order)
       .map((note) => {
         const parent = notes.some((n) => n.parentNoteId === note.id);
-        const open = !closed.has(note.id);
+        const open = opened.has(note.id);
         return (
           <li key={note.id}>
             <div
@@ -54,7 +66,7 @@ export function NoteTree({ notes, onMove }: Props) {
                 disabled={!parent && !note.isFolder}
                 aria-label={open ? 'Collapse' : 'Expand'}
                 onClick={() => {
-                  setClosed((was) => {
+                  setOpened((was) => {
                     const next = new Set(was);
                     if (!next.delete(note.id)) next.add(note.id);
                     return next;

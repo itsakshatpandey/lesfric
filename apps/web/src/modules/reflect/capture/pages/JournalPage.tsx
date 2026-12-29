@@ -4,13 +4,15 @@ import { Link } from 'react-router';
 import { shortDate, todayIn } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { LoadMore } from '../../../../shared/ui/LoadMore';
 import { Markdown } from '../../../../shared/ui/Markdown';
 import { DayTextDialog } from '../components/DayTextDialog';
 import { useCaptureDeps } from '../hooks/capture-context';
 import {
   useCategoryOptions,
   useDeleteJournal,
-  useJournals,
+  useJournalPages,
+  useSavedJournal,
   useWriteJournal,
 } from '../hooks/queries';
 import s from './capture-page.module.css';
@@ -25,10 +27,11 @@ export function JournalPage() {
   const all = categories.data ?? [];
   const active = all.filter((c) => !c.archived);
   const category = all.find((c) => c.id === chosen) ?? active[0] ?? all[0];
-  const pages = useJournals(category?.id ?? '');
+  const pages = useJournalPages(category?.id ?? '');
   const write = useWriteJournal();
   const remove = useDeleteJournal();
   const today = todayIn(timezone);
+  const useSaved = (date: string) => useSavedJournal(category?.id ?? '', date);
 
   return (
     <>
@@ -95,6 +98,7 @@ export function JournalPage() {
             <Markdown source={page.body} />
           </article>
         ))}
+      {category && pages.hasMore && <LoadMore onMore={pages.more} busy={pages.busy} />}
       {category && pages.data?.length === 0 && (
         <p className={`${s.panel ?? ''} ${s.muted ?? ''} rise`}>
           Nothing written under {category.name} yet.
@@ -105,7 +109,7 @@ export function JournalPage() {
           title={`${category.name} journal`}
           label="Journal"
           placeholder="How did it go? Markdown works here."
-          existing={pages.data}
+          useSaved={useSaved}
           date={writing}
           onSave={(date, text) => write.mutateAsync({ categoryId: category.id, date, text })}
           onDelete={(date) => remove.mutateAsync({ categoryId: category.id, date })}

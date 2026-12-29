@@ -1,0 +1,19 @@
+.line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 60ch;
+  margin-top: 8px;
+  color: inherit;
+  font-size: 15px;
+  text-align: left;
+  opacity: 0.85;
+}
+.line:hover {
+  opacity: 1;
+}
+.line b {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}

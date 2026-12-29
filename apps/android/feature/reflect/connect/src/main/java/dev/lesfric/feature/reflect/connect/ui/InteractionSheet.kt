@@ -85,7 +85,7 @@ private fun InteractionView(repo: ConnectRepository, zone: ZoneId, item: Interac
     val names = item.personIds.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name }
     val mediums = mediumOptions(repo)
     val whenText = if (item.start == null) {
-        item.date.orEmpty() + " · all day"
+        item.date.orEmpty() + " · here and there"
     } else {
         val from = Instant.parse(item.start)
         val to = item.end?.let { Instant.parse(it) } ?: from
@@ -135,6 +135,9 @@ private fun InteractionForm(repo: ConnectRepository, zone: ZoneId, opened: Opene
     var entryTitle by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
     val action = rememberAction()
+    val draft = LocalPhotoSlots.current?.rememberDraft()
+    // Set once a new interaction is saved, so that trying a failed picture again doesn't make a second one.
+    var createdId by remember { mutableStateOf<String?>(null) }
 
     val startAt = parseClock(startTime)?.let { instantAt(startDate, it, zone) }
     val endAt = parseClock(endTime)?.let { instantAt(endDate, it, zone) }
@@ -186,18 +189,25 @@ private fun InteractionForm(repo: ConnectRepository, zone: ZoneId, opened: Opene
             put("initiatedBy", JsonArray(details.initiatedBy.filter { it == "me" || it in personIds }.map(::JsonPrimitive)))
             put("topic", JsonPrimitive(details.topic))
             put("reason", JsonPrimitive(details.reason))
-            when {
+            // The time entry was dealt with when it was first saved.
+            if (createdId == null) when {
                 container != null && linkTo == container.id -> put("timeEntryId", container.id)
                 free && alsoTrack -> putJsonObject("newTimeEntry") { put("title", entryTitle.trim().ifEmpty { suggestedTitle }) }
                 linked != null && !keepLink -> put("timeEntryId", JsonNull)
             }
         }
-        action.run(then = onDismiss) { repo.saveInteraction(current?.id, body) }
+        action.run(then = onDismiss) {
+            val saved = repo.saveInteraction(current?.id ?: createdId, body)
+            if (current == null) {
+                createdId = saved.id
+                draft?.upload("interaction", saved.id)
+            }
+        }
     }
 
     Sheet(if (current == null) "New interaction" else "Edit interaction", onDismiss) {
         PeoplePicker(repo, "With", personIds) { personIds = it }
-        Check("All day", allDay, { allDay = it }, "For when there’s no real start and end")
+        Check("Here and there", allDay, { allDay = it }, "Small things with no time of their own, like sharing reels")
         if (allDay) {
             DateField("On", startDate) { if (it != null) startDate = it }
         } else {
@@ -226,7 +236,7 @@ private fun InteractionForm(repo: ConnectRepository, zone: ZoneId, opened: Opene
                 if (alsoTrack) LTextField("Time entry title", entryTitle, { entryTitle = it }, placeholder = suggestedTitle)
             }
         }
-        if (current == null) Text("Save the interaction first to add pictures to it.", style = Type.bodySmall)
+        if (current == null) draft?.Card()
         else LocalPhotoSlots.current?.Photos("interaction", current.id)
         ErrorNote(action.error)
         SheetActions("Save", { save() }, onDismiss, enabled = !action.busy)

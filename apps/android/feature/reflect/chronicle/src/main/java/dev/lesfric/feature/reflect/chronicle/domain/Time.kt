@@ -54,7 +54,14 @@ internal fun minutesOf(instant: Instant, zone: ZoneId): Int =
 
 internal fun dayStart(date: String, zone: ZoneId): Instant = LocalDate.parse(date).atStartOfDay(zone).toInstant()
 
-internal fun Entry.label(): String = title ?: task?.name ?: "No description"
+internal fun Entry.label(): String = title ?: tasks.joinToString(", ") { it.name }.ifEmpty { "No description" }
+
+/** The goals of the entry's tasks, each named once. */
+internal fun Entry.goalNames(): String = tasks.filter { it.goalId != null }.map { it.goalName }.distinct().joinToString(", ")
+
+/** The category chosen on the entry itself, for the tasks that don't bring one. */
+internal fun Entry.ownCategory(): String? =
+    if (tasks.isEmpty()) categoryId else tasks.firstOrNull { it.goalId == null && it.categoryId == null }?.shareCategoryId
 
 internal fun Entry.startMs(): Long = Instant.parse(start).toEpochMilli()
 

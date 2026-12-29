@@ -66,7 +66,7 @@ export function InteractionView({
             : ''
         }`,
       ].join(' · ')
-    : `${day === today ? 'Today' : shortDate(day, today)} · All day`;
+    : `${day === today ? 'Today' : shortDate(day, today)} · Here and there`;
   return (
     <ViewDialog title="Interaction" onEdit={onEdit} onClose={onClose}>
       <Heading title={interaction.topic ?? `With ${nameList(names)}`} sub={when} />

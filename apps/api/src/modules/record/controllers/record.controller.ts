@@ -101,6 +101,8 @@ export function createRecordRouter(notes: NotesService, jobs: JobsService): Rout
     const image = await notes.image(requireCtx(req), id(req));
     res
       .set('X-Content-Type-Options', 'nosniff')
+      // A picture never changes under its id, so a browser need not ask for it twice.
+      .set('Cache-Control', 'private, max-age=31536000, immutable')
       .type(image.mimeType)
       .send(Buffer.from(image.bytes));
   });

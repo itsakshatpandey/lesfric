@@ -17,6 +17,7 @@ export function createHttpCommitApi(http: HttpClient): CommitApi {
     convertGoalToTask: (id) => http.post(`${G}/${id}/convert-to-task`),
 
     listTasks: (goalId) => http.get(goalId ? `${G}/${goalId}/tasks` : `${T}?unparented=true`),
+    listSubtreeTasks: (goalId) => http.get(`${G}/${goalId}/tasks?scope=subtree`),
     createTask: (goalId, input) => http.post(goalId ? `${G}/${goalId}/tasks` : T, input),
     updateTask: (id, patch, options) => http.patch(`${T}/${id}${q(options)}`, patch),
     deleteTask: (id) => http.delete(`${T}/${id}`),

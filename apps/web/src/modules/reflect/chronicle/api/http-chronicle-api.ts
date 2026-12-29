@@ -1,4 +1,9 @@
-import type { GoalStatsResponse, TaskTotalsResponse, TimerResponse } from '@lesfric/contracts';
+import type {
+  GoalNotesResponse,
+  GoalStatsResponse,
+  TaskTotalsResponse,
+  TimerResponse,
+} from '@lesfric/contracts';
 import type { HttpClient } from '../../../../shared/http/client';
 import type { ChronicleApi } from './chronicle-api';
 
@@ -40,7 +45,10 @@ export function createGoalStats(http: HttpClient) {
       const rows = await http.get<TaskTotalsResponse>(`${H}/task-totals`);
       return new Map(rows.map((r) => [r.taskId, r.minutes]));
     },
-    load: (goalId: string, range: 'week' | 'month' | 'year') =>
-      http.get<GoalStatsResponse>(`${H}/goals/${goalId}/stats?range=${range}`),
+    notes: (goalId: string) => http.get<GoalNotesResponse>(`${H}/goals/${goalId}/notes`),
+    load: (goalId: string, range: 'week' | 'month' | 'year' | 'all', offset: number) =>
+      http.get<GoalStatsResponse>(
+        `${H}/goals/${goalId}/stats?range=${range}&offset=${String(offset)}`,
+      ),
   };
 }

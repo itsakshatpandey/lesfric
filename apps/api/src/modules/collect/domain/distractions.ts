@@ -46,6 +46,13 @@ export function visits(
   return out;
 }
 
+/** A day's visits as they are kept. */
+export interface DistractionLog {
+  date: string;
+  trackedSeconds: number;
+  visits: { start: Date; end: Date; label: string }[];
+}
+
 export interface Distraction {
   label: string;
   ms: number;

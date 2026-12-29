@@ -117,3 +117,36 @@
     padding-left: 8px;
   }
 }
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.line > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+.check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 10px;
+  padding: 0;
+  border: 2px solid var(--text-2);
+  border-radius: 7px;
+  background: none;
+  color: transparent;
+  cursor: pointer;
+}
+.check[data-on] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+.done p {
+  text-decoration: line-through;
+  color: var(--text-2);
+}

@@ -1,17 +1,18 @@
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { todayIn } from '../../../../shared/lib/dates';
+import { apiRange, THIS_WEEK, type Period } from '../../../../shared/lib/period';
+import { StatPanels } from '../../../stats';
+import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
-import type { Stats, StatsRange } from '../api/connect-api';
+import type { Stats } from '../api/connect-api';
 import { Avatar } from '../components/Avatar';
-import { Segmented } from '../components/Segmented';
 import { duration } from '../domain/format';
+import { useConnectDeps } from '../hooks/connect-context';
 import { useStats } from '../hooks/queries';
 import p from './connect-pages.module.css';
 import s from './stats.module.css';
-
-const ranges = ['week', 'month', 'year'] as const;
-const days: Record<StatsRange, number> = { week: 7, month: 30, year: 365 };
 
 const mins = (m: number) => duration(m * 60_000);
 const person = (id: string) => `/connect/people/${id}`;
@@ -29,13 +30,17 @@ function Card({ title, hint, children }: { title: string; hint: string; children
   );
 }
 
-function YourPeople({ stats, range }: { stats: Stats; range: StatsRange }) {
+function YourPeople({ stats, period }: { stats: Stats; period: Period }) {
   const people = stats.people.filter((x) => x.minutes > 0).slice(0, 8);
   const max = Math.max(1, ...people.map((x) => x.minutes));
   return (
     <Card
       title="Your people"
-      hint={`Time together, compared with the ${String(days[range])} days before`}
+      hint={
+        period.unit === 'all time'
+          ? 'Time together, over everything you have recorded'
+          : `Time together, compared with the ${period.unit} before${period.offset === 0 ? ', up to the same day' : ''}`
+      }
     >
       {people.length === 0 ? (
         <p className={p.muted}>No timed interactions in this period.</p>
@@ -56,74 +61,18 @@ function YourPeople({ stats, range }: { stats: Stats; range: StatsRange }) {
                       <i style={{ width: `${String((x.minutes / max) * 100)}%` }} />
                     </span>
                   </span>
-                  <span className={`${s.delta ?? ''} mono`}>
-                    {change > 0 && <ArrowUpRight size={14} />}
-                    {change < 0 && <ArrowDownRight size={14} />}
-                    {change === 0 ? 'same' : mins(Math.abs(change))}
-                  </span>
+                  {period.unit !== 'all time' && (
+                    <span className={`${s.delta ?? ''} mono`}>
+                      {change > 0 && <ArrowUpRight size={14} />}
+                      {change < 0 && <ArrowDownRight size={14} />}
+                      {change === 0 ? 'same' : mins(Math.abs(change))}
+                    </span>
+                  )}
                 </Link>
               </li>
             );
           })}
         </ul>
-      )}
-    </Card>
-  );
-}
-
-function LiftsYouUp({ stats }: { stats: Stats }) {
-  const { baseline, people, minSamples } = stats.mood;
-  return (
-    <Card
-      title="Who lifts you up"
-      hint="Average tone of the feelings you logged about each person, against your overall average"
-    >
-      {baseline === null || people.length === 0 ? (
-        <p className={p.muted}>
-          Needs at least {minSamples} feelings about the same person in this period.
-        </p>
-      ) : (
-        <>
-          <ul className={s.rows}>
-            {people.map((x) => {
-              const diff = x.average - baseline;
-              // The furthest two tones can be apart is 4.
-              const width = Math.min(50, (Math.abs(diff) / 4) * 100);
-              return (
-                <li key={x.id}>
-                  <Link
-                    to={person(x.id)}
-                    className={s.row}
-                    title={`${x.name}: ${signed(x.average)} average from ${String(x.samples)} feelings`}
-                  >
-                    <Avatar name={x.name} size={32} />
-                    <span className={s.body}>
-                      <span className={s.line}>
-                        <b>{x.name}</b>
-                        <span className={s.small}>{x.samples} feelings</span>
-                      </span>
-                      <span className={s.axis}>
-                        <i
-                          data-down={diff < 0 || undefined}
-                          style={
-                            diff < 0
-                              ? { right: '50%', width: `${String(width)}%` }
-                              : { left: '50%', width: `${String(width)}%` }
-                          }
-                        />
-                      </span>
-                    </span>
-                    <span className={`${s.delta ?? ''} mono`}>{signed(diff)}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-          <p className={s.hint}>
-            The centre line is your average, {signed(baseline)} on a scale from −2 (bad) to +2
-            (great).
-          </p>
-        </>
       )}
     </Card>
   );
@@ -296,19 +245,19 @@ function WhoForWhat({ stats }: { stats: Stats }) {
 }
 
 export function StatsPage() {
-  const [range, setRange] = useState<StatsRange>('month');
-  const stats = useStats(range);
+  const { timezone } = useConnectDeps();
+  const [period, setPeriod] = useState<Period>(THIS_WEEK);
+  const stats = useStats(apiRange(period), period.offset);
   return (
     <>
       <h1 className={`${p.title ?? ''} rise`}>Statistics</h1>
       <div className={p.toolbar}>
-        <Segmented label="Range" options={ranges} value={range} onChange={setRange} />
+        <PeriodPicker value={period} onChange={setPeriod} today={todayIn(timezone)} />
       </div>
       <ErrorNote error={stats.error} />
       {stats.data && (
         <div className={s.grid}>
-          <YourPeople stats={stats.data} range={range} />
-          <LiftsYouUp stats={stats.data} />
+          <YourPeople stats={stats.data} period={period} />
           <AloneVsTogether stats={stats.data} />
           <Drifting stats={stats.data} />
           <OnYourMind stats={stats.data} />
@@ -317,6 +266,7 @@ export function StatsPage() {
           </div>
         </div>
       )}
+      <StatPanels section="connect" />
     </>
   );
 }

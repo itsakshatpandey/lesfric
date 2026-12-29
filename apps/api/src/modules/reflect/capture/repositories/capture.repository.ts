@@ -27,7 +27,15 @@ export interface EntryLikeRepository<T, TNew> {
   /** Newest first. `from` is included and `to` is not. */
   list(
     userId: string,
-    filter: { personId?: string; eventId?: string; from?: Date; to?: Date },
+    filter: {
+      personId?: string;
+      eventId?: string;
+      linked?: boolean;
+      /** Thoughts only. */
+      actionable?: boolean;
+      from?: Date;
+      to?: Date;
+    },
   ): Promise<T[]>;
   findById(userId: string, id: string): Promise<T | null>;
   create(record: TNew): Promise<T>;

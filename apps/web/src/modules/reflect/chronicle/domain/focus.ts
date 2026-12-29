@@ -1,8 +1,11 @@
 import { zonedParts } from '../../../../shared/lib/dates';
-import { timeWithin } from './entries';
+import { shares } from '../../../../shared/lib/shares';
+import { timeByDay } from './entries';
 import { datesIn, type Range } from './stats';
 
 interface Entry {
+  weight?: number;
+  tasks: { shareCategoryId: string | null; share: number }[];
   start: string;
   end: string | null;
   categoryId: string | null;
@@ -42,23 +45,23 @@ export function focusStats(entries: readonly Entry[], { range, timezone, now }: 
   const days = dates.map(sum);
   const hours = Array.from({ length: 24 }, sum);
   const categories = new Map<string, Sum>();
+  const indexOf = new Map(dates.map((date, i) => [date, i]));
   const total = sum();
   let tracked = 0;
 
-  for (const e of entries) {
+  for (const e of entries.flatMap((entry) => shares(entry))) {
     let t = Date.parse(e.start);
     const end = e.end ? Date.parse(e.end) : now;
-    dates.forEach((date, i) => {
-      const ms = timeWithin(e, date, timezone, now);
-      tracked += ms;
-      if (e.focus === null || ms <= 0) return;
-      add(total, ms, e.focus);
-      add(days[i] as Sum, ms, e.focus);
+    for (const { date, ms } of timeByDay(e, range, timezone, now)) {
+      tracked += ms * e.weight;
+      if (e.focus === null) continue;
+      add(total, ms * e.weight, e.focus);
+      add(days[indexOf.get(date) as number] as Sum, ms * e.weight, e.focus);
       const key = e.categoryId ?? '';
       const category = categories.get(key) ?? sum();
-      add(category, ms, e.focus);
+      add(category, ms * e.weight, e.focus);
       categories.set(key, category);
-    });
+    }
     if (e.focus === null) continue;
     // One hour of the clock at a time.
     while (t < end) {
@@ -66,7 +69,7 @@ export function focusStats(entries: readonly Entry[], { range, timezone, now }: 
       const next = Math.floor(t / 60_000) * 60_000 + (60 - (minutes % 60)) * 60_000;
       const until = Math.min(end, next);
       if (date >= range.from && date <= range.to) {
-        add(hours[Math.floor(minutes / 60)] as Sum, until - t, e.focus);
+        add(hours[Math.floor(minutes / 60)] as Sum, (until - t) * e.weight, e.focus);
       }
       t = until;
     }

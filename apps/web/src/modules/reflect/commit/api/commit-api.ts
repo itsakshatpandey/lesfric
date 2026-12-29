@@ -49,6 +49,8 @@ export interface CommitApi {
 
   /** A goal's own tasks, or with null the tasks that aren't under any goal. */
   listTasks(goalId: string | null): Promise<Task[]>;
+  /** The tasks of a goal and of every goal under it. */
+  listSubtreeTasks(goalId: string): Promise<Task[]>;
   createTask(goalId: string | null, input: CreateTaskRequest): Promise<Task>;
   updateTask(id: string, patch: PatchTaskRequest, options?: WriteOptions): Promise<Task>;
   deleteTask(id: string): Promise<void>;

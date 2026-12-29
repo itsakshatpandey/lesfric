@@ -693,6 +693,10 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
     val goals = load(repo, "all-goals") { repo.allGoals() }
     var taskId by remember { mutableStateOf(item?.task?.id ?: initialTask) }
     var name by remember { mutableStateOf("") }
+    // Only a task without a goal has a category of its own. Empty means none.
+    var category by remember { mutableStateOf(item?.task?.categoryId.orEmpty()) }
+    val fetchCategories = LocalSlots.current.categories
+    val categories = load(repo, "task-categories") { fetchCategories?.invoke().orEmpty() }.data.orEmpty()
     var date by remember { mutableStateOf(item?.date ?: initialDate) }
     var start by remember { mutableStateOf((item?.start ?: initialStart)?.let(::clockOf) ?: "") }
     var end by remember { mutableStateOf((item?.end ?: initialEnd)?.let(::clockOf) ?: "") }
@@ -731,6 +735,9 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
         if (problem != null) return
         run {
             if (item != null) {
+                if (item.task.goalId == null && category != item.task.categoryId.orEmpty()) {
+                    repo.updateTask(item.task.id, buildJsonObject { put("categoryId", JsonPrimitive(category.ifEmpty { null })) })
+                }
                 repo.reschedule(item.id, buildJsonObject {
                     put("date", date)
                     put("start", JsonPrimitive(from))
@@ -738,7 +745,10 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
                 })
             } else {
                 if (taskId.isEmpty()) {
-                    taskId = repo.createAnyTask(buildJsonObject { put("name", name.trim()) }).id
+                    taskId = repo.createAnyTask(buildJsonObject {
+                        put("name", name.trim())
+                        if (category.isNotEmpty()) put("categoryId", category)
+                    }).id
                 }
                 repo.schedule(buildJsonObject {
                     put("taskId", taskId)
@@ -755,6 +765,10 @@ private fun ScheduleForm(repo: CommitRepository, item: Scheduled?, initialDate: 
             val options = listOf("" to "A new task") + openForPlanning(open.data.orEmpty(), goals.data.orEmpty()).map { it.id to (if (it.goalName.isEmpty()) it.name else "${it.name}  ·  ${it.goalName}") }
             SearchChoice("Task", options, taskId) { taskId = it }
             if (taskId.isEmpty()) LTextField("What is it?", name, { name = it })
+        }
+        if (categories.isNotEmpty() && (if (item == null) taskId.isEmpty() else item.task.goalId == null)) {
+            val options = listOf("" to "No category") + categories.filter { !it.archived || it.id == category }.map { it.id to it.name }
+            SearchChoice("Category", options, category) { category = it }
         }
         DateField("On", date) { if (it != null) date = it }
         LTextField("From (leave empty for any time)", start, { start = it }, placeholder = "09:00")

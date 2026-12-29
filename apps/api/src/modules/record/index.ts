@@ -30,7 +30,11 @@ export async function createRecordModule({
   ids,
   clock,
   config,
-}: RecordModuleDeps): Promise<{ router: Router }> {
+}: RecordModuleDeps): Promise<{
+  router: Router;
+  /** When each note was last changed, and the goals it is about. */
+  notes: (userId: string) => Promise<{ goalIds: string[]; updatedAt: Date }[]>;
+}> {
   const models = createRecordModels(conn);
   // Also creates the collections, which has to happen before the first transaction uses them.
   const { notes: noteModel, versions, assets, jobs: jobModel } = models;
@@ -48,5 +52,13 @@ export async function createRecordModule({
     clock,
   );
   const jobs = new JobsService(jobRepository, noteRepository, notes, uow, ids);
-  return { router: createRecordRouter(notes, jobs) };
+  return {
+    router: createRecordRouter(notes, jobs),
+    async notes(userId) {
+      const heads = await noteRepository.listHeads(userId);
+      return heads
+        .filter((n) => !n.isFolder)
+        .map((n) => ({ goalIds: n.goalIds, updatedAt: new Date(n.updatedAt) }));
+    },
+  };
 }

@@ -41,7 +41,9 @@ export function createReviewRouter(review: ReviewService): Router {
     res.status(204).end();
   });
   router.post('/decisions', async (req, res) => {
-    res.status(201).json(await review.decide(requireCtx(req), parseBody(DecisionRequestSchema, req)));
+    res
+      .status(201)
+      .json(await review.decide(requireCtx(req), parseBody(DecisionRequestSchema, req)));
   });
   router.patch('/decisions/:id', async (req, res) => {
     const { id } = parseParams(IdParams, req);

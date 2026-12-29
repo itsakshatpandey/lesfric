@@ -82,13 +82,44 @@ const links = {
     /** Left out or `null` for a task that isn't under any goal. */
     goalId: IdSchema.nullable().optional(),
   }),
-  /** Marks the linked task as done in the same transaction. */
+  /**
+   * Every task the entry was spent on; its time is shared equally between them. Replaces the
+   * list, and a `newTask` sent with it is added to it.
+   */
+  taskIds: z
+    .array(IdSchema)
+    .max(20)
+    .refine((ids) => new Set(ids).size === ids.length, {
+      error: 'each task can only be listed once',
+    }),
+  /**
+   * The part of the time each task gets, in the order of `taskIds` with the `newTask` last.
+   * The parts add up to 1. `null` or left out after changing the tasks means equal parts.
+   */
+  taskShares: z
+    .array(z.number().gt(0).max(1))
+    .max(21)
+    .refine((v) => Math.abs(v.reduce((a, b) => a + b, 0) - 1) <= 0.01, {
+      error: 'the multipliers have to add up to 1',
+    })
+    .nullable(),
+  /** Marks all the linked tasks as done in the same transaction. */
   completeTask: z.boolean(),
+  /** Marks only these linked tasks as done. */
+  completeTaskIds: z.array(IdSchema).max(20),
+  /** Marks the task made by `newTask` as done. */
+  completeNewTask: z.boolean(),
 };
 
-const oneTaskSource = (v: { taskId?: string | null | undefined; newTask?: unknown }) =>
-  !(v.taskId != null && v.newTask !== undefined);
-const oneTaskSourceError = { error: 'send either taskId or newTask, not both', path: ['newTask'] };
+const oneTaskSource = (v: {
+  taskId?: string | null | undefined;
+  taskIds?: string[] | undefined;
+  newTask?: unknown;
+}) => !(v.taskId != null && v.newTask !== undefined) && !(v.taskId !== undefined && v.taskIds);
+const oneTaskSourceError = {
+  error: 'send taskIds (with or without newTask), or one of taskId and newTask',
+  path: ['taskId'],
+};
 
 export const CreateEntryRequestSchema = z
   .strictObject({ start: IsoDateTimeSchema, end: IsoDateTimeSchema, ...text, ...links })
@@ -112,6 +143,8 @@ export const StartTimerRequestSchema = z
   .strictObject({
     ...text,
     taskId: links.taskId,
+    taskIds: links.taskIds,
+    taskShares: links.taskShares,
     categoryId: links.categoryId,
     newTask: links.newTask,
   })
@@ -154,6 +187,25 @@ export const EntryResponseSchema = z.object({
       status: TaskStatusSchema,
     })
     .nullable(),
+  /**
+   * Every linked task, `task` being the first. Each gets an equal share of the entry's time,
+   * and that share goes to `shareCategoryId`.
+   */
+  tasks: z.array(
+    z.object({
+      id: IdSchema,
+      name: z.string(),
+      goalId: IdSchema.nullable(),
+      goalName: z.string(),
+      categoryId: IdSchema.nullable(),
+      status: TaskStatusSchema,
+      shareCategoryId: IdSchema.nullable(),
+      /** The part of the entry's time that is this task's. */
+      share: z.number(),
+    }),
+  ),
+  /** Whether the parts were chosen by hand rather than being equal. */
+  customShares: z.boolean(),
   /** The category that applies: the goal's when a task is linked, the entry's own otherwise. */
   categoryId: IdSchema.nullable(),
   source: z.enum(['manual', 'timer', 'toggl', 'auto']),
@@ -167,7 +219,8 @@ export type EntryResponse = z.infer<typeof EntryResponseSchema>;
 export const TimerResponseSchema = z.object({ entry: EntryResponseSchema.nullable() });
 export type TimerResponse = z.infer<typeof TimerResponseSchema>;
 
-const MAX_RANGE_DAYS = 366;
+/** Long enough for "all time" statistics. */
+const MAX_RANGE_DAYS = 36_600;
 
 export const EntryListQuerySchema = z
   .strictObject({ from: DateStringSchema, to: DateStringSchema })
@@ -194,7 +247,9 @@ export type ResolveOverlapsResponse = z.infer<typeof ResolveOverlapsResponseSche
 // Statistics
 
 export const StatsQuerySchema = z.strictObject({
-  range: z.enum(['week', 'month', 'year']).default('month'),
+  range: z.enum(['week', 'month', 'year', 'all']).default('week'),
+  /** How many periods back from the current one: 0, -1, -2… */
+  offset: z.coerce.number().int().min(-5000).max(0).default(0),
 });
 export type StatsQuery = z.infer<typeof StatsQuerySchema>;
 
@@ -203,6 +258,20 @@ export const TaskTotalsResponseSchema = z.array(
   z.object({ taskId: IdSchema, minutes: z.number() }),
 );
 export type TaskTotalsResponse = z.infer<typeof TaskTotalsResponseSchema>;
+
+/** The entries on a goal's tasks, sub-goals included, that have a description. Newest first. */
+export const GoalNotesResponseSchema = z.array(
+  z.object({
+    id: IdSchema,
+    start: IsoDateTimeSchema,
+    /** `null` while the timer is running. */
+    end: IsoDateTimeSchema.nullable(),
+    title: z.string().nullable(),
+    description: z.string(),
+    tasks: z.array(z.object({ id: IdSchema, name: z.string(), goalName: z.string() })),
+  }),
+);
+export type GoalNotesResponse = z.infer<typeof GoalNotesResponseSchema>;
 
 export const GoalStatsResponseSchema = z.object({
   totalMinutes: z.number(),

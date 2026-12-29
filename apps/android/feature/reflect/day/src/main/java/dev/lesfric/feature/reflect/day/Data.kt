@@ -27,7 +27,14 @@ import retrofit2.http.Query
 import java.time.ZoneId
 
 @Serializable
-internal data class EntryTask(val id: String, val name: String, val goalId: String? = null, val goalName: String = "")
+internal data class EntryTask(
+    val id: String,
+    val name: String,
+    val goalId: String? = null,
+    val goalName: String = "",
+    val shareCategoryId: String? = null,
+    val share: Double = 1.0,
+)
 
 @Serializable
 internal data class Entry(
@@ -39,7 +46,20 @@ internal data class Entry(
     val task: EntryTask? = null,
     val categoryId: String? = null,
     val personIds: List<String> = emptyList(),
+    /** Every linked task, [task] being the first. The entry's time is shared between them. */
+    val tasks: List<EntryTask> = listOfNotNull(task),
+    /** The part of the time that counts, once the entry has been split between its tasks. */
+    val weight: Double = 1.0,
 )
+
+/**
+ * The entry as one part per task, each with its task, the category that part goes to, and its
+ * [Entry.weight] of the time. An entry on one task or none is its own only part.
+ */
+internal fun Entry.shares(): List<Entry> =
+    if (tasks.size <= 1) listOf(this)
+    else tasks.map { copy(task = it, tasks = listOf(it), categoryId = it.shareCategoryId, weight = weight * it.share) }
+
 
 @Serializable
 internal data class Feeling(
@@ -49,13 +69,15 @@ internal data class Feeling(
     val at: String,
     val moment: String = "day",
     val outcome: String? = null,
+    /** The time of day is not known: [at] holds a stand-in. */
+    val untimed: Boolean = false,
 )
 
 @Serializable
 internal data class FeelingType(val id: String, val name: String, val color: String, val tone: Int)
 
 @Serializable
-internal data class Thought(val id: String, val text: String, val at: String, val moment: String = "day")
+internal data class Thought(val id: String, val text: String, val at: String, val moment: String = "day", val actionable: Boolean = false, val doneAt: String? = null)
 
 @Serializable
 internal data class Event(val id: String, val description: String, val at: String)
@@ -139,6 +161,7 @@ internal interface DayService {
     @GET("$R/commit/schedule") suspend fun calendar(@Query("from") from: String, @Query("to") to: String): Calendar
     @POST("$R/commit/schedule") suspend fun schedule(@Body body: JsonObject): Response<Unit>
     @DELETE("$R/commit/schedule/{id}") suspend fun unschedule(@Path("id") id: String): Response<Unit>
+    @PATCH("$R/capture/thoughts/{id}") suspend fun patchThought(@Path("id") id: String, @Body body: JsonObject): Thought
     @POST("$R/commit/tasks") suspend fun createTask(@Body body: JsonObject): Task
     @PATCH("$R/commit/tasks/{id}") suspend fun patchTask(@Path("id") id: String, @Body body: JsonObject): Task
     @POST("$R/commit/tasks/{id}/completions") suspend fun complete(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
@@ -198,7 +221,16 @@ internal class Records(
     val events: List<Event>,
     val progress: List<Progress>,
     val plans: List<Plan>,
-)
+) {
+    fun withFeelings(kept: List<Feeling>) =
+        Records(entries, categories, kept, types, interactions, people, goals, tasks, events, progress, plans)
+}
+
+/** Earlier records were brought over from other apps to be kept, and would skew the Insights page. */
+internal const val INSIGHTS_SINCE = "2026-12-01"
+
+/** Feelings from before this weren't logged in a way that compares. */
+private const val FEELINGS_SINCE = "2026-12-10"
 
 /**
  * Reads across Reflect's modules for the day page and insights, plus the few writes the day
@@ -293,12 +325,20 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
         })
     }
 
-    internal suspend fun addTask(name: String, date: String) {
-        val task = write { service.createTask(buildJsonObject { put("name", name) }) }
+    internal suspend fun addTask(name: String, date: String, categoryId: String?) {
+        val task = write {
+            service.createTask(buildJsonObject {
+                put("name", name)
+                if (categoryId != null) put("categoryId", categoryId)
+            })
+        }
         schedule(task.id, date)
     }
 
     internal suspend fun unschedule(id: String) = writeUnit { service.unschedule(id) }
+
+    internal suspend fun setThoughtDone(id: String, done: Boolean) =
+        write { service.patchThought(id, buildJsonObject { put("done", done) }) }
 
     internal suspend fun tick(item: Scheduled, date: String) {
         if (item.task.kind == "recurring") {
@@ -392,6 +432,20 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
         val rev = revision.value
         val year = Year.of(records(Dates.addDays(today, -364), today), timezone)
         cachedYear = Triple(rev, today, year)
+        return year
+    }
+
+    private var cachedRecent: Triple<Int, String, Year>? = null
+
+    /** What the Insights page goes by: [year] without what was imported. */
+    internal suspend fun sinceDecember(timezone: String): Year {
+        val today = Dates.today(timezone)
+        cachedRecent?.let { (rev, day, year) -> if (rev == revision.value && day == today) return year }
+        val rev = revision.value
+        val all = records(maxOf(Dates.addDays(today, -364), INSIGHTS_SINCE), today)
+        val zone = ZoneId.of(timezone)
+        val year = Year.of(all.withFeelings(all.feelings.filter { localDate(it.at, zone) >= FEELINGS_SINCE }), timezone)
+        cachedRecent = Triple(rev, today, year)
         return year
     }
 }

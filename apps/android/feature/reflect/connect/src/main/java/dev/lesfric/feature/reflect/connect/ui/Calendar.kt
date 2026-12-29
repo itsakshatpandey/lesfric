@@ -100,7 +100,7 @@ internal fun Calendar(
     // All-day strip. Tapping an empty part of it records one for that day.
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, end = if (week) 6.dp else 16.dp)) {
         Box(Modifier.width(gutter).heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
-            Text(if (week) "all\nday" else "all day", style = Type.label.copy(color = Tokens.text3, fontSize = 10.sp, lineHeight = 12.sp))
+            Text(if (week) "here\n& there" else "here & there", style = Type.label.copy(color = Tokens.text3, fontSize = 10.sp, lineHeight = 12.sp))
         }
         dates.forEach { d ->
             Column(
@@ -108,7 +108,7 @@ internal fun Calendar(
                     .background(Tokens.surface.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(enabled = d <= today) { onCreateAllDay(d) }
-                    .semantics { contentDescription = "All day on $d" }
+                    .semantics { contentDescription = "Here and there on $d" }
                     .padding(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

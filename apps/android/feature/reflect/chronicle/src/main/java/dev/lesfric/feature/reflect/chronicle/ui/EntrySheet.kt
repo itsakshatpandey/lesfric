@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +60,13 @@ import dev.lesfric.core.ui.SearchChoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.putJsonArray
+import dev.lesfric.feature.reflect.chronicle.domain.ownCategory
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.abs
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -73,12 +81,60 @@ internal sealed interface EntryMode {
     data class Stop(val entry: Entry) : EntryMode
 }
 
-/** What the entry should be linked to. */
-internal sealed interface TaskChoice {
-    data object None : TaskChoice
-    data class Existing(val id: String, val name: String) : TaskChoice
-    data class New(val name: String, val goalId: String?) : TaskChoice
+/** A task ticked for the entry. */
+internal data class Picked(val id: String, val name: String, val goalId: String?, val categoryId: String?)
+
+internal data class NewTask(val name: String, val goalId: String?)
+
+private const val NEW = "new"
+
+/** What the entry should be linked to: any number of existing tasks, and maybe a new one. */
+internal data class TaskChoice(
+    val tasks: List<Picked> = emptyList(),
+    val newTask: NewTask? = null,
+    /** Multipliers as typed, by task id or [NEW]. A blank one takes an equal part of the rest. */
+    val multipliers: Map<String, String> = emptyMap(),
+) {
+    val isEmpty: Boolean get() = tasks.isEmpty() && newTask == null
+
+    /** The id and name of everything chosen, in the order it is sent. */
+    val named: List<Pair<String, String>>
+        get() = tasks.map { it.id to it.name } +
+            listOfNotNull(newTask?.let { NEW to it.name.ifBlank { "New task" } })
+
+    /** Whether the entry chooses a category: some task, or the lack of one, leaves it open. */
+    val takesCategory: Boolean
+        get() = isEmpty || tasks.any { it.goalId == null && it.categoryId == null } ||
+            (newTask != null && newTask.goalId == null)
+
+    /** The multipliers no longer mean anything once the tasks change. */
+    fun with(tasks: List<Picked> = this.tasks, newTask: NewTask? = this.newTask): TaskChoice {
+        val same = tasks.map { it.id } == this.tasks.map { it.id } && (newTask == null) == (this.newTask == null)
+        return copy(tasks = tasks, newTask = newTask, multipliers = if (same) multipliers else emptyMap())
+    }
+
+    /** What each task gets, in order, or null for equal parts; or else what is wrong. */
+    fun shares(): Pair<List<Double>?, String?> {
+        val typed = named.map { multipliers[it.first]?.trim().orEmpty() }
+        if (typed.size < 2 || typed.all { it.isEmpty() }) return null to null
+        val given = typed.map { if (it.isEmpty()) null else it.toDoubleOrNull() ?: -1.0 }
+        if (given.any { it != null && !(it > 0 && it <= 1) }) return null to "Each multiplier has to be more than 0 and at most 1."
+        val sum = given.sumOf { it ?: 0.0 }
+        val blanks = given.count { it == null }
+        if (blanks > 0 && sum >= 1) return null to "Nothing is left for the blank ones."
+        if (blanks == 0 && abs(sum - 1) > 0.01) return null to "The multipliers add up to ${tidy(sum)}, not 1."
+        val shares = given.map { it ?: ((1 - sum) / blanks) }
+        val total = shares.sum()
+        return shares.map { it / total } to null
+    }
 }
+
+private fun tidy(value: Double): String = BigDecimal.valueOf(value).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+private fun choiceOf(entry: Entry?) = TaskChoice(
+    tasks = entry?.tasks.orEmpty().map { Picked(it.id, it.name, it.goalId, it.categoryId) },
+    multipliers = if (entry?.customShares == true) entry.tasks.associate { it.id to tidy(it.share) } else emptyMap(),
+)
 
 private const val HOUR_MS = 3_600_000L
 
@@ -103,9 +159,12 @@ private fun EntryView(repo: ChronicleRepository, zone: ZoneId, entry: Entry, onE
     val from = Instant.parse(entry.start)
     val to = Instant.parse(entry.end ?: entry.start)
     val categoryName = categories.firstOrNull { it.id == entry.categoryId }?.name
-    ViewSheet(entry.title?.takeIf { it.isNotBlank() } ?: entry.task?.name ?: "Time entry", onEdit, onDismiss) {
+    ViewSheet(entry.title?.takeIf { it.isNotBlank() } ?: entry.tasks.joinToString(", ") { it.name }.ifEmpty { "Time entry" }, onEdit, onDismiss) {
         Fact("When", dateOf(from, zone) + " · " + clock(minutesOf(from, zone)) + "–" + clock(minutesOf(to, zone)) + " · " + duration(to.toEpochMilli() - from.toEpochMilli()))
-        Fact("Task", entry.task?.let { it.name + if (it.goalName.isNotBlank()) " · ${it.goalName}" else "" })
+        Fact(
+            if (entry.tasks.size > 1) "Tasks" else "Task",
+            entry.tasks.joinToString("\n") { it.name + if (it.goalName.isNotBlank()) " · ${it.goalName}" else "" }.ifEmpty { null },
+        )
         Fact("Category", categoryName)
         Fact("Focus", entry.focus?.let { "$it%" })
         Prose(if (entry.personIds.isEmpty()) "Notes" else "Interaction summary", entry.description)
@@ -141,13 +200,12 @@ private fun EntryForm(
     var people by remember {
         mutableStateOf(entry?.let { PeopleLink(it.personIds, it.medium, it.topic, it.reason, it.initiatedBy) } ?: PeopleLink())
     }
-    var task by remember {
-        mutableStateOf<TaskChoice>(entry?.task?.let { TaskChoice.Existing(it.id, it.name) } ?: TaskChoice.None)
-    }
-    var categoryId by remember { mutableStateOf(if (entry?.task == null) entry?.categoryId ?: "" else "") }
+    var task by remember { mutableStateOf(choiceOf(entry)) }
+    var categoryId by remember { mutableStateOf(entry?.ownCategory() ?: "") }
     var creatingCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
-    var complete by remember { mutableStateOf(false) }
+    // The tasks to mark as done, by id.
+    var complete by remember { mutableStateOf(emptySet<String>()) }
     var startDate by remember { mutableStateOf(dateOf(initialStart, zone)) }
     var startTime by remember { mutableStateOf(clock(minutesOf(initialStart, zone))) }
     var endDate by remember { mutableStateOf(dateOf(initialEnd, zone)) }
@@ -202,29 +260,34 @@ private fun EntryForm(
             error = "Write times like 9:30 or 18:05"
             return
         }
+        val (shares, problem) = task.shares()
+        if (problem != null) {
+            error = problem
+            return
+        }
         val body = buildJsonObject {
             put("title", JsonPrimitive(title.trim().ifEmpty { null }))
             put("description", JsonPrimitive(description.trim().ifEmpty { null }))
             put("focus", JsonPrimitive(focus.toIntOrNull()))
-            when (val t = task) {
-                is TaskChoice.New -> putJsonObject("newTask") {
-                    put("name", t.name.trim())
-                    put("goalId", JsonPrimitive(t.goalId))
-                }
-                is TaskChoice.Existing -> put("taskId", t.id)
-                TaskChoice.None -> {
-                    put("taskId", JsonPrimitive(null as String?))
-                    put("categoryId", JsonPrimitive(categoryId.ifEmpty { null }))
+            putJsonArray("taskIds") { task.tasks.forEach { add(it.id) } }
+            task.newTask?.let {
+                putJsonObject("newTask") {
+                    put("name", it.name.trim())
+                    put("goalId", JsonPrimitive(it.goalId))
                 }
             }
-            // A new task without a goal leaves the category to the entry.
-            (task as? TaskChoice.New)?.takeIf { it.goalId == null }?.let { put("categoryId", JsonPrimitive(categoryId.ifEmpty { null })) }
+            if (task.takesCategory) put("categoryId", JsonPrimitive(categoryId.ifEmpty { null }))
+            put("taskShares", shares?.let { list -> JsonArray(list.map(::JsonPrimitive)) } ?: JsonNull)
             put("personIds", JsonArray(people.personIds.map(::JsonPrimitive)))
             put("medium", JsonPrimitive(people.medium))
             put("initiatedBy", JsonArray(people.initiatedBy.filter { it == "me" || it in people.personIds }.map(::JsonPrimitive)))
             put("topic", JsonPrimitive(people.topic))
             put("reason", JsonPrimitive(people.reason))
-            if (complete && task != TaskChoice.None && mode != EntryMode.Start) put("completeTask", true)
+            if (mode != EntryMode.Start) {
+                val done = task.tasks.map { it.id }.filter { it in complete }
+                if (done.isNotEmpty()) putJsonArray("completeTaskIds") { done.forEach { add(it) } }
+                if (task.newTask != null && NEW in complete) put("completeNewTask", true)
+            }
             if (hasStart) put("start", startAt.toString())
             when {
                 mode is EntryMode.Stop -> if (endedEarlier) put("at", endAt.toString())
@@ -264,9 +327,9 @@ private fun EntryForm(
                 LButton("Keep this one", { run { onResolved(repo.resolveOverlaps(entry.id)) } }, enabled = !busy)
             }
         }
-        LTextField(if (task == TaskChoice.None) "What did you work on?" else "Title (optional)", title, { title = it })
+        LTextField(if (task.isEmpty) "What did you work on?" else "Title (optional)", title, { title = it })
         TaskPicker(repo, task) { task = it }
-        if (task == TaskChoice.None || (task as? TaskChoice.New)?.goalId == null && task is TaskChoice.New) {
+        if (task.takesCategory) {
             val categories = load(repo, Unit) { repo.categories() }.data.orEmpty()
                 .filter { !it.archived || it.id == categoryId }
             val options = listOf("" to "No category") + categories.map { it.id to it.name } + ("new" to "+  New category")
@@ -320,20 +383,25 @@ private fun EntryForm(
             if (people.personIds.isEmpty()) "Notes (optional)" else "Interaction summary (optional)",
             description, { description = it }, singleLine = false, minLines = 2,
         )
-        if (task != TaskChoice.None && mode != EntryMode.Start && (mode is EntryMode.Stop || !running)) {
-            val existing = entry?.task
-            if (existing != null && existing.status == "completed" && (task as? TaskChoice.Existing)?.id == existing.id) {
-                Text("This task is already completed.", style = Type.bodySmall)
-            } else {
-                Row(Modifier.fillMaxWidth().clickable { complete = !complete }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(complete, { complete = it })
-                    Text("Complete the task with this entry", style = Type.body)
+        if (mode != EntryMode.Start && (mode is EntryMode.Stop || !running)) {
+            val named = task.named
+            named.forEach { (id, name) ->
+                if (entry?.tasks.orEmpty().any { it.id == id && it.status == "completed" }) {
+                    Text(if (named.size > 1) "“$name” is already completed." else "This task is already completed.", style = Type.bodySmall)
+                } else {
+                    fun tick(on: Boolean) {
+                        complete = if (on) complete + id else complete - id
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { tick(id !in complete) }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(id in complete, { tick(it) })
+                        Text(if (named.size > 1) "Complete “$name”" else "Complete the task with this entry", style = Type.body)
+                    }
                 }
             }
         }
         if (creatingCategory) CategorySheet(repo, null, onSaved = { categoryId = it.id }, initialName = newCategoryName) { creatingCategory = false }
         ErrorNote(error)
-        val valid = !busy && (task as? TaskChoice.New)?.name?.isBlank() != true
+        val valid = !busy && task.newTask?.name?.isBlank() != true
         SheetActions(
             when (mode) {
                 EntryMode.Start -> "Start"
@@ -414,31 +482,30 @@ private fun SplitSheet(repo: ChronicleRepository, zone: ZoneId, entry: Entry, on
     }
 }
 
-/** Picks the task for a time entry. Only tasks that aren't completed are offered. */
+/** Picks the tasks for a time entry. Only tasks that aren't completed are offered. */
 @Composable
 private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (TaskChoice) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val goals = load(repo, "goals") { repo.goals() }.data.orEmpty()
-    fun choose(next: TaskChoice) {
-        onChange(next)
+    fun close() {
         open = false
         query = ""
     }
+    val chosen = value.tasks.map { it.id }.toSet()
+    fun toggle(task: Picked) =
+        onChange(value.with(tasks = if (task.id in chosen) value.tasks.filter { it.id != task.id } else value.tasks + task))
+    val names = value.tasks.map { it.name } + listOfNotNull(value.newTask?.let { "New task" })
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label("Task")
+        Label(if (names.size > 1) "Tasks" else "Task")
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Tokens.lineStrong, Shape)
                 .clickable { open = !open }.semantics { contentDescription = "Choose task" }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                when (value) {
-                    TaskChoice.None -> "No task"
-                    is TaskChoice.Existing -> value.name
-                    is TaskChoice.New -> "New task"
-                },
-                style = Type.body.copy(color = if (value == TaskChoice.None) Tokens.text3 else Tokens.text),
+                names.joinToString(", ").ifEmpty { "No task" },
+                style = Type.body.copy(color = if (names.isEmpty()) Tokens.text3 else Tokens.text),
                 modifier = Modifier.weight(1f),
             )
             Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Tokens.text2)
@@ -446,8 +513,13 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
         if (open) {
             val tasks = load(repo, "open-tasks") { repo.openTasks() }
             val needle = query.trim()
-            val shown = tasks.data.orEmpty().filter {
-                needle.isEmpty() || it.name.contains(needle, true) || it.goalName.contains(needle, true)
+            val all = tasks.data.orEmpty().map { Picked(it.id, it.name, it.goalId, it.categoryId) to it.goalName }
+            val goalOf = all.associate { it.first.id to it.second }
+            // Ticked tasks stay on top, including ones that are no longer open.
+            val shown = if (needle.isEmpty()) {
+                value.tasks + all.map { it.first }.filter { it.id !in chosen }
+            } else {
+                all.filter { it.first.name.contains(needle, true) || it.second.contains(needle, true) }.map { it.first }
             }
             Column(
                 Modifier.fillMaxWidth().background(Tokens.surface, Shape).border(1.dp, Tokens.line, Shape).padding(12.dp),
@@ -455,8 +527,13 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
             ) {
                 LTextField("Search open tasks", query, { query = it })
                 Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                    if (needle.isEmpty()) PickRow("No task", null) { choose(TaskChoice.None) }
-                    shown.forEach { t -> PickRow(t.name, t.goalName.ifEmpty { "No goal" }) { choose(TaskChoice.Existing(t.id, t.name)) } }
+                    if (needle.isEmpty()) PickRow("No task", null) {
+                        onChange(TaskChoice())
+                        close()
+                    }
+                    shown.forEach { t ->
+                        PickRow(t.name, goalOf[t.id]?.ifEmpty { "No goal" }, t.id in chosen) { toggle(t) }
+                    }
                     if (tasks.data != null && shown.isEmpty() && needle.isNotEmpty()) {
                         Text("No open task matches.", style = Type.bodySmall, modifier = Modifier.padding(10.dp))
                     }
@@ -464,26 +541,49 @@ private fun TaskPicker(repo: ChronicleRepository, value: TaskChoice, onChange: (
                 ErrorNote(tasks.error)
                 LButton(
                     if (needle.isEmpty()) "+  Create a new task" else "+  Create “$needle” as a new task",
-                    { choose(TaskChoice.New(needle, null)) },
+                    {
+                        onChange(value.with(newTask = NewTask(needle, null)))
+                        close()
+                    },
                 )
+                LButton("Done", ::close, variant = Variant.Ghost)
             }
         }
     }
-    if (value is TaskChoice.New) {
-        LTextField("New task", value.name, { onChange(value.copy(name = it)) })
+    value.newTask?.let { new ->
+        LTextField("New task", new.name, { onChange(value.with(newTask = new.copy(name = it))) })
         val options = listOf("" to "No goal") + goals.map { it.id to it.name }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        SearchChoice("In goal", options, value.goalId.orEmpty(), createLabel = "New goal", onCreate = { typed ->
-            if (typed.isNotBlank()) scope.launch { runCatching { repo.createGoal(typed) }.onSuccess { onChange(value.copy(goalId = it.id)) } }
-        }) { onChange(value.copy(goalId = it.ifEmpty { null })) }
+        SearchChoice("In goal", options, new.goalId.orEmpty(), createLabel = "New goal", onCreate = { typed ->
+            if (typed.isNotBlank()) scope.launch { runCatching { repo.createGoal(typed) }.onSuccess { onChange(value.with(newTask = new.copy(goalId = it.id))) } }
+        }) { onChange(value.with(newTask = new.copy(goalId = it.ifEmpty { null }))) }
+        LButton("Don’t create it", { onChange(value.with(newTask = null)) }, variant = Variant.Ghost)
+    }
+    val named = value.named
+    if (named.size > 1) {
+        Label("Multipliers, adding up to 1. Blank is an equal part.")
+        val equal = tidy(1.0 / named.size)
+        named.forEach { (id, name) ->
+            LTextField(name, value.multipliers[id].orEmpty(), { typed ->
+                val kept = typed.replace(',', '.').filter { it.isDigit() || it == '.' }.take(6)
+                onChange(value.copy(multipliers = value.multipliers + (id to kept)))
+            }, placeholder = equal)
+        }
+        value.shares().second?.let { Text(it, style = Type.bodySmall.copy(color = Tokens.warn)) }
     }
 }
 
 @Composable
-private fun PickRow(name: String, detail: String?, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
-        Text(name, style = Type.body)
-        if (detail != null) Text(detail, style = Type.label)
+private fun PickRow(name: String, detail: String?, ticked: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Text(name, style = Type.body)
+            if (detail != null) Text(detail, style = Type.label)
+        }
+        if (ticked) Icon(Icons.Rounded.Check, "Chosen", tint = Tokens.text)
     }
 }
 

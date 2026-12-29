@@ -27,6 +27,10 @@ export class InsightController {
     res.json(await this.stats.taskTotals(requireCtx(req)));
   };
 
+  goalNotes = async (req: Request, res: Response) => {
+    res.json(await this.stats.notesForGoal(requireCtx(req), parseParams(IdParams, req).id));
+  };
+
   goalStats = async (req: Request, res: Response) => {
     res.json(
       await this.stats.forGoal(

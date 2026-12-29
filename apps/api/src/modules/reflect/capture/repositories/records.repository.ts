@@ -9,6 +9,12 @@ import type {
   Progress,
 } from '../domain/types.js';
 
+/** At most `limit` items from days before `before`. */
+export interface DayPage {
+  limit?: number;
+  before?: DateString;
+}
+
 /** Both ends included. */
 export interface DateRange {
   from: DateString;
@@ -17,7 +23,11 @@ export interface DateRange {
 
 export interface EventRepository {
   /** Newest first. `from` is included and `to` is not. */
-  list(userId: string, range?: { from: Date; to: Date }): Promise<CaptureEvent[]>;
+  list(
+    userId: string,
+    range?: { from: Date; to: Date },
+    page?: { limit?: number; before?: { at: Date; id: string | undefined } },
+  ): Promise<CaptureEvent[]>;
   findById(userId: string, id: string): Promise<CaptureEvent | null>;
   countByIds(userId: string, ids: readonly string[]): Promise<number>;
   create(event: NewCaptureEvent): Promise<CaptureEvent>;
@@ -31,7 +41,10 @@ export interface EventRepository {
 
 export interface JournalRepository {
   /** Newest day first. */
-  list(userId: string, filter: { categoryId?: string; range?: DateRange }): Promise<Journal[]>;
+  list(
+    userId: string,
+    filter: { categoryId?: string; range?: DateRange } & DayPage,
+  ): Promise<Journal[]>;
   /** Writes the page for that category and day, creating it with `id` if there is none. */
   put(page: Pick<Journal, 'id' | 'userId' | 'categoryId' | 'date' | 'text'>): Promise<Journal>;
   /** Adds a paragraph after what the page already says, creating the page if there is none. */
@@ -46,7 +59,7 @@ export interface JournalRepository {
 
 export interface PlanRepository {
   /** Newest day first. */
-  list(userId: string, range?: DateRange): Promise<Plan[]>;
+  list(userId: string, range?: DateRange, page?: DayPage): Promise<Plan[]>;
   put(plan: Pick<Plan, 'id' | 'userId' | 'date' | 'text'>): Promise<Plan>;
   delete(userId: string, date: DateString): Promise<boolean>;
 }

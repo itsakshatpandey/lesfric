@@ -96,7 +96,7 @@ export function StartTaskTimer({ task }: { task: { id: string; name: string } })
     // The running timer may need attention first (it is over a day old).
     if (timer.data) setForm({ kind: 'stop', entry: timer.data });
   });
-  const active = timer.data?.task?.id === task.id;
+  const active = timer.data?.tasks.some((t) => t.id === task.id) ?? false;
   const label = active ? `Timer is running on ${task.name}` : `Start timer: ${task.name}`;
   return (
     <>

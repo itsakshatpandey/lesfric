@@ -28,7 +28,17 @@ data class Category(val id: String, val name: String, val color: String, val arc
 data class TaskTotal(val taskId: String, val minutes: Int)
 
 @Serializable
-data class EntryTask(val id: String, val name: String, val goalId: String?, val goalName: String, val status: String)
+data class EntryTask(
+    val id: String,
+    val name: String,
+    val goalId: String?,
+    val goalName: String,
+    val status: String,
+    val categoryId: String? = null,
+    /** The category this task's part of the entry goes to, and how big that part is. */
+    val shareCategoryId: String? = null,
+    val share: Double = 1.0,
+)
 
 @Serializable
 data class Entry(
@@ -41,6 +51,11 @@ data class Entry(
     /** Null while the timer is running. */
     val end: String? = null,
     val task: EntryTask? = null,
+    /** Every linked task, [task] being the first. The entry's time is shared between them. */
+    val tasks: List<EntryTask> = listOfNotNull(task),
+    val customShares: Boolean = false,
+    /** The part of the time that counts, once the entry has been split between its tasks. */
+    val weight: Double = 1.0,
     val categoryId: String? = null,
     val overlaps: Boolean = false,
     val personIds: List<String> = emptyList(),
@@ -50,11 +65,19 @@ data class Entry(
     val reason: String? = null,
 )
 
+/**
+ * The entry as one part per task, each with its task, the category that part goes to, and its
+ * [Entry.weight] of the time. An entry on one task or none is its own only part.
+ */
+fun Entry.shares(): List<Entry> =
+    if (tasks.size <= 1) listOf(this)
+    else tasks.map { copy(task = it, tasks = listOf(it), categoryId = it.shareCategoryId, weight = weight * it.share) }
+
 @Serializable
 data class TimerResponse(val entry: Entry? = null)
 
 @Serializable
-data class OpenTask(val id: String, val name: String, val goalName: String)
+data class OpenTask(val id: String, val name: String, val goalName: String, val goalId: String? = null, val categoryId: String? = null)
 
 @Serializable
 data class GoalOption(val id: String, val name: String, val parentGoalId: String? = null, val categoryId: String? = null)
@@ -93,13 +116,21 @@ internal interface ChronicleService {
     @DELETE("$H/timer") suspend fun discardTimer(): Response<Unit>
 
     @GET("$H/task-totals") suspend fun taskTotals(): List<TaskTotal>
-    @GET("$H/goals/{id}/stats") suspend fun goalStats(@Path("id") id: String, @Query("range") range: String): GoalStats
+    @GET("$H/goals/{id}/notes") suspend fun goalNotes(@Path("id") id: String): List<GoalNote>
+    @GET("$H/goals/{id}/stats") suspend fun goalStats(@Path("id") id: String, @Query("range") range: String, @Query("offset") offset: Int): GoalStats
 
     @GET("reflect/commit/tasks?open=true") suspend fun openTasks(): List<OpenTask>
     @GET("reflect/commit/goals") suspend fun goals(): List<GoalOption>
     @POST("reflect/commit/goals") suspend fun createGoal(@Body body: JsonObject): GoalOption
     @PATCH("reflect/commit/goals/{id}") suspend fun patchGoal(@Path("id") id: String, @Body body: JsonObject): GoalOption
 }
+
+@Serializable
+data class GoalNoteTask(val id: String, val name: String, val goalName: String)
+
+/** A time entry that has a description. */
+@Serializable
+data class GoalNote(val id: String, val start: String, val end: String? = null, val title: String? = null, val description: String, val tasks: List<GoalNoteTask>)
 
 /**
  * Time tracking over the API. Every write bumps [revision], which makes open screens reload,
@@ -166,7 +197,8 @@ class ChronicleRepository(retrofit: Retrofit, private val onWrite: () -> Unit = 
     }
 
     suspend fun taskTotals() = api { service.taskTotals() }
-    suspend fun goalStats(goalId: String, range: String) = api { service.goalStats(goalId, range) }
+    suspend fun goalStats(goalId: String, range: String, offset: Int = 0) = api { service.goalStats(goalId, range, offset) }
+    suspend fun goalNotes(goalId: String) = api { service.goalNotes(goalId) }
     suspend fun openTasks() = api { service.openTasks() }
     suspend fun goals() = api { service.goals() }
     suspend fun createGoal(name: String) = write { service.createGoal(buildJsonObject { put("name", name) }) }

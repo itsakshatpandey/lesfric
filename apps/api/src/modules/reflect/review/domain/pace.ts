@@ -1,7 +1,9 @@
 export interface Span {
   start: number;
   end: number;
-  taskId: string | null;
+  taskIds: string[];
+  /** The part of the span's time each of `taskIds` gets. */
+  taskWeights: number[];
 }
 
 export interface GoalNode {
@@ -22,7 +24,7 @@ export function chains(goals: readonly GoalNode[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const goal of goals) {
     const chain: string[] = [];
-    for (let g: GoalNode | undefined = goal; g && !chain.includes(g.id); ) {
+    for (let g: GoalNode | undefined = goal; g && !chain.includes(g.id);) {
       chain.push(g.id);
       g = g.parentGoalId ? byId.get(g.parentGoalId) : undefined;
     }
@@ -50,10 +52,13 @@ export function minutesIn(
     const minutes = (Math.min(s.end, to) - Math.max(s.start, from)) / 60_000;
     if (minutes <= 0) continue;
     out.total += minutes;
-    const chain = s.taskId ? taskGoals.get(s.taskId) : undefined;
-    if (!chain) continue;
-    out.onGoals += minutes;
-    for (const id of chain) out.byGoal.set(id, (out.byGoal.get(id) ?? 0) + minutes);
+    for (const [i, taskId] of s.taskIds.entries()) {
+      const chain = taskGoals.get(taskId);
+      if (!chain) continue;
+      const share = minutes * (s.taskWeights[i] ?? 0);
+      out.onGoals += share;
+      for (const id of chain) out.byGoal.set(id, (out.byGoal.get(id) ?? 0) + share);
+    }
   }
   return out;
 }

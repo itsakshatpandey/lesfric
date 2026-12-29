@@ -1,6 +1,8 @@
 package dev.lesfric.feature.reflect.chronicle.domain
 
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+import dev.lesfric.feature.reflect.chronicle.data.shares
 import dev.lesfric.core.network.Dates
 import dev.lesfric.feature.reflect.chronicle.data.Category
 import dev.lesfric.feature.reflect.chronicle.data.Entry
@@ -21,52 +23,41 @@ internal data class DateRange(val from: String, val to: String) {
 internal fun mondayOf(date: String): String =
     LocalDate.parse(date).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
 
-internal val presets = listOf(
-    "week" to "This week",
-    "last-week" to "Last week",
-    "month" to "This month",
-    "last-month" to "Last month",
-    "30" to "Last 30 days",
-    "90" to "Last 90 days",
-    "year" to "This year",
-    "custom" to "Custom dates",
-)
+/** Where each day of the range begins, and where the last one ends. */
+private fun dayBounds(range: DateRange, zone: ZoneId): LongArray {
+    val first = LocalDate.parse(range.from)
+    return LongArray(range.days + 1) { first.plusDays(it.toLong()).atStartOfDay(zone).toInstant().toEpochMilli() }
+}
 
-internal fun presetRange(preset: String, today: String): DateRange {
-    val monday = mondayOf(today)
-    val first = today.take(7) + "-01"
-    return when (preset) {
-        "week" -> DateRange(monday, today)
-        "last-week" -> DateRange(Dates.addDays(monday, -7), Dates.addDays(monday, -1))
-        "month" -> DateRange(first, today)
-        "last-month" -> Dates.addDays(first, -1).let { DateRange(it.take(7) + "-01", it) }
-        "90" -> DateRange(Dates.addDays(today, -89), today)
-        "year" -> DateRange(today.take(4) + "-01-01", today)
-        else -> DateRange(Dates.addDays(today, -29), today)
+private fun Entry.within(bounds: LongArray, now: Long): Long =
+    (maxOf(0, minOf(endMs(now), bounds.last()) - maxOf(startMs(), bounds.first())) * weight).roundToLong()
+
+/**
+ * Calls [each] with every day the entry has time on. It visits only those days: going through
+ * every entry for every day of a year is what used to freeze the app.
+ */
+private inline fun Entry.eachDay(bounds: LongArray, now: Long, each: (day: Int, ms: Long) -> Unit) {
+    val from = maxOf(startMs(), bounds.first())
+    val to = minOf(endMs(now), bounds.last())
+    if (to <= from) return
+    val found = bounds.binarySearch(from)
+    var day = if (found >= 0) found else -found - 2
+    while (bounds[day] < to) {
+        each(day, ((minOf(to, bounds[day + 1]) - maxOf(from, bounds[day])) * weight).roundToLong())
+        day++
     }
-}
-
-internal fun Entry.timeWithin(date: String, zone: ZoneId, now: Long): Long {
-    val from = maxOf(startMs(), dayStart(date, zone).toEpochMilli())
-    val to = minOf(endMs(now), dayStart(Dates.addDays(date, 1), zone).toEpochMilli())
-    return maxOf(0, to - from)
-}
-
-private fun Entry.inRange(range: DateRange, zone: ZoneId, now: Long): Long {
-    val from = maxOf(startMs(), dayStart(range.from, zone).toEpochMilli())
-    val to = minOf(endMs(now), dayStart(Dates.addDays(range.to, 1), zone).toEpochMilli())
-    return maxOf(0, to - from)
 }
 
 /** (Time tracked − time distracted) ÷ time tracked, over the time where focus was measured. */
 internal class Focus(val percent: Int, val measured: Long, val distracted: Long)
 
-internal fun focusOf(entries: List<Entry>, dates: List<String>, zone: ZoneId, now: Long): Focus? {
+internal fun focusOf(entries: List<Entry>, range: DateRange, zone: ZoneId, now: Long): Focus? {
+    val bounds = dayBounds(range, zone)
     var measured = 0L
     var distracted = 0.0
     for (entry in entries) {
         val focus = entry.focus ?: continue
-        val ms = dates.sumOf { entry.timeWithin(it, zone, now) }
+        val ms = entry.within(bounds, now)
         measured += ms
         distracted += ms * (100 - focus) / 100.0
     }
@@ -77,33 +68,48 @@ internal fun focusOf(entries: List<Entry>, dates: List<String>, zone: ZoneId, no
 internal class Totals(val total: Long, val perDay: Long, val daysTracked: Int, val entries: Int, val average: Long, val longest: Long)
 
 internal fun totals(entries: List<Entry>, range: DateRange, zone: ZoneId, now: Long): Totals {
-    val perDate = range.dates.map { d -> entries.sumOf { it.timeWithin(d, zone, now) } }
-    val lengths = entries.map { it.inRange(range, zone, now) }.filter { it > 0 }
+    val bounds = dayBounds(range, zone)
+    val perDate = LongArray(range.days)
+    // By entry: one split between tasks may arrive as several parts.
+    val lengths = HashMap<String, Long>()
+    for (entry in entries) {
+        entry.eachDay(bounds, now) { day, ms ->
+            perDate[day] += ms
+            lengths.merge(entry.id, ms, Long::plus)
+        }
+    }
+    val count = lengths.values.count { it > 0 }
+    val longest = lengths.values.maxOrNull() ?: 0L
     val total = perDate.sum()
-    return Totals(
-        total, total / perDate.size, perDate.count { it > 0 }, lengths.size,
-        if (lengths.isEmpty()) 0 else total / lengths.size, lengths.maxOrNull() ?: 0,
-    )
+    return Totals(total, total / perDate.size, perDate.count { it > 0 }, count, if (count == 0) 0 else total / count, longest)
 }
 
 internal class Bucket(val from: String, val unit: String, val parts: List<Pair<String?, Long>>) {
     val total = parts.sumOf { it.second }
 }
 
-/** Time over the range in days, weeks or months, split by category. */
+/** Time over the range in days, weeks, months or years, split by category. */
 internal fun buckets(entries: List<Entry>, range: DateRange, zone: ZoneId, now: Long): List<Bucket> {
-    val unit = if (range.days <= 45) "day" else if (range.days <= 190) "week" else "month"
+    val unit = when {
+        range.days <= 45 -> "day"
+        range.days <= 190 -> "week"
+        range.days <= 1100 -> "month"
+        else -> "year"
+    }
     fun key(d: String) = when (unit) {
         "day" -> d
         "week" -> mondayOf(d)
-        else -> d.take(7) + "-01"
+        "month" -> d.take(7) + "-01"
+        else -> d.take(4) + "-01-01"
     }
+    val keys = range.dates.map(::key)
     val map = LinkedHashMap<String, LinkedHashMap<String?, Long>>()
-    for (d in range.dates) {
-        val bucket = map.getOrPut(key(d)) { LinkedHashMap() }
-        for (e in entries) {
-            val ms = e.timeWithin(d, zone, now)
-            if (ms > 0) bucket[e.categoryId] = (bucket[e.categoryId] ?: 0) + ms
+    for (k in keys) map.getOrPut(k) { LinkedHashMap() }
+    val bounds = dayBounds(range, zone)
+    for (e in entries.flatMap { it.shares() }) {
+        e.eachDay(bounds, now) { day, ms ->
+            val bucket = map.getValue(keys[day])
+            bucket[e.categoryId] = (bucket[e.categoryId] ?: 0) + ms
         }
     }
     return map.map { (from, parts) -> Bucket(from, unit, parts.toList()) }
@@ -124,9 +130,13 @@ internal fun breakdown(
     zone: ZoneId,
     now: Long,
     nested: Boolean = true,
-): List<Group> = entries
-    .filter { it.inRange(range, zone, now) > 0 }
-    .groupBy {
+): List<Group> {
+    val bounds = dayBounds(range, zone)
+    return grouped(entries.flatMap { it.shares() }.map { it to it.within(bounds, now) }.filter { it.second > 0 }, by, categories, nested)
+}
+
+private fun grouped(entries: List<Pair<Entry, Long>>, by: String, categories: List<Category>, nested: Boolean): List<Group> = entries
+    .groupBy { (it, _) ->
         when (by) {
             "category" -> it.categoryId.orEmpty()
             "goal" -> it.task?.goalId.orEmpty()
@@ -135,7 +145,7 @@ internal fun breakdown(
         }
     }
     .map { (key, members) ->
-        val first = members.first()
+        val first = members.first().first
         val name = when (by) {
             "category" -> categories.firstOrNull { it.id == key }?.name ?: "No category"
             "goal" -> first.task?.goalName?.ifEmpty { null } ?: "No goal"
@@ -145,8 +155,8 @@ internal fun breakdown(
         val sub = subGrouping[by]?.takeIf { nested }
         Group(
             name, key.takeIf { by == "category" },
-            members.sumOf { it.inRange(range, zone, now) }, members.size,
-            if (sub == null) emptyList() else breakdown(members, sub, categories, range, zone, now, false),
+            members.sumOf { it.second }, members.distinctBy { it.first.id }.size,
+            if (sub == null) emptyList() else grouped(members, sub, categories, false),
         )
     }
     .sortedByDescending { it.ms }
@@ -154,6 +164,8 @@ internal fun breakdown(
 /** Time per weekday (Monday first) and hour of the day. */
 internal fun heatmap(entries: List<Entry>, range: DateRange, zone: ZoneId, now: Long): Array<LongArray> {
     val grid = Array(7) { LongArray(24) }
+    val first = LocalDate.parse(range.from)
+    val last = LocalDate.parse(range.to)
     for (entry in entries) {
         var t = entry.startMs()
         val end = entry.endMs(now)
@@ -161,8 +173,8 @@ internal fun heatmap(entries: List<Entry>, range: DateRange, zone: ZoneId, now: 
             val at = Instant.ofEpochMilli(t).atZone(zone)
             val next = at.truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
             val until = minOf(end, next)
-            val date = at.toLocalDate().toString()
-            if (date >= range.from && date <= range.to) grid[at.dayOfWeek.value - 1][at.hour] += until - t
+            val date = at.toLocalDate()
+            if (date >= first && date <= last) grid[at.dayOfWeek.value - 1][at.hour] += ((until - t) * entry.weight).roundToLong()
             t = until
         }
     }
@@ -177,12 +189,18 @@ private fun csvCell(value: String): String {
 
 internal fun toCsv(entries: List<Entry>, categories: List<Category>, zone: ZoneId): String {
     fun stamp(iso: String) = Instant.parse(iso).let { "${dateOf(it, zone)} ${clock(minutesOf(it, zone))}" }
-    val rows = entries.sortedBy { it.startMs() }.map { e ->
+    // An entry filtered to some of its tasks arrives as several parts: one row for them.
+    val rows = entries.groupBy { it.id }.values.sortedBy { it.first().startMs() }.map { parts ->
+        val e = parts.first()
+        val weight = parts.sumOf { it.weight }
+        val tasks = parts.flatMap { it.tasks }
         listOf(
             stamp(e.start),
             e.end?.let(::stamp).orEmpty(),
-            e.end?.let { ((Instant.parse(it).toEpochMilli() - e.startMs()) / 60_000).toString() }.orEmpty(),
-            e.title.orEmpty(), e.task?.name.orEmpty(), e.task?.goalName.orEmpty(),
+            e.end?.let { ((Instant.parse(it).toEpochMilli() - e.startMs()) * weight / 60_000).toLong().toString() }.orEmpty(),
+            e.title.orEmpty(),
+            tasks.joinToString("; ") { it.name },
+            tasks.filter { it.goalId != null }.map { it.goalName }.distinct().joinToString(", "),
             categories.firstOrNull { it.id == e.categoryId }?.name.orEmpty(), e.description.orEmpty(),
         )
     }

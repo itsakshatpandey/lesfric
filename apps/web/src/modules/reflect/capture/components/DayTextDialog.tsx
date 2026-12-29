@@ -11,12 +11,17 @@ import { Markdown } from '../../../../shared/ui/Markdown';
 import { useCaptureDeps } from '../hooks/capture-context';
 import s from './feelings.module.css';
 
+export interface DayText {
+  text: string;
+  body?: string;
+}
+
 interface Props {
   title: string;
   label: string;
   placeholder: string;
-  /** What has been written so far, by day. There is at most one text per day. */
-  existing: readonly { date: string; text: string; body?: string }[];
+  /** Looks up what a day already says. There is at most one text per day. A hook. */
+  useSaved: (date: string) => { saved: DayText | undefined; loading: boolean };
   /** The day the dialog opens on. */
   date: string;
   allowFuture?: boolean;
@@ -34,7 +39,9 @@ interface Props {
 export function DayTextDialog(props: Props) {
   const { timezone } = useCaptureDeps();
   const [editing, setEditing] = useState(!props.view);
-  const page = props.existing.find((e) => e.date === props.date);
+  const { saved: page, loading } = props.useSaved(props.date);
+  // Until the day is read it isn't known whether there is something to show first.
+  if (!editing && loading) return null;
   if (!editing && page) {
     const today = todayIn(timezone);
     return (
@@ -54,7 +61,7 @@ export function DayTextDialog(props: Props) {
 }
 
 function DayTextForm(props: Props) {
-  const { existing, onClose } = props;
+  const { useSaved, onClose } = props;
   const { timezone } = useCaptureDeps();
   const today = todayIn(timezone);
   const [date, setDate] = useState(props.date);
@@ -65,7 +72,8 @@ function DayTextForm(props: Props) {
   const [error, setError] = useState<unknown>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const saved = existing.find((e) => e.date === date);
+  // Writing waits for the day to be read, so an existing text is never saved over unseen.
+  const { saved, loading } = useSaved(date);
   const text = drafts[date] ?? saved?.text ?? '';
 
   async function run(work: () => Promise<unknown>) {
@@ -114,6 +122,7 @@ function DayTextForm(props: Props) {
           maxLength={50000}
           placeholder={props.placeholder}
           value={text}
+          readOnly={loading}
           onChange={(e) => {
             setDrafts({ ...drafts, [date]: e.target.value });
           }}
@@ -147,7 +156,7 @@ function DayTextForm(props: Props) {
         )}
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={pending}>
+          <Button type="submit" variant="primary" disabled={pending || loading}>
             Save
           </Button>
         </DialogActions>

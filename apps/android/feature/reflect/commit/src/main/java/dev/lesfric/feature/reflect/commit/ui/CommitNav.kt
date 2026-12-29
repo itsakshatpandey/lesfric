@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import androidx.compose.runtime.compositionLocalOf
 import dev.lesfric.feature.reflect.commit.data.NoTimeStats
 import dev.lesfric.feature.reflect.commit.data.TimeStatsSource
 import androidx.compose.runtime.Composable
@@ -26,6 +27,9 @@ internal class Slots(
 
 internal val LocalSlots = staticCompositionLocalOf { Slots(null, {}, {}) }
 
+/** Minutes tracked on each task, by task id, for the task lists. */
+internal val LocalTaskTotals = compositionLocalOf<Map<String, Int>> { emptyMap() }
+
 @Serializable internal data object GoalsRoute
 @Serializable internal data class TreeRoute(val id: String)
 @Serializable internal data class GoalRoute(val id: String)
@@ -42,7 +46,8 @@ fun CommitScreens(
 ) = CompositionLocalProvider(LocalSlots provides Slots(categories, taskAction, goalExtra)) {
     val nav = rememberNavController()
     val today = remember(timezone) { Dates.today(timezone) }
-    NavHost(nav, startDestination = GoalsRoute) {
+    val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data.orEmpty()
+    CompositionLocalProvider(LocalTaskTotals provides totals) { NavHost(nav, startDestination = GoalsRoute) {
         composable<GoalsRoute> {
             GoalsScreen(repo, timeStats, today, onOpen = { nav.navigate(TreeRoute(it)) })
         }
@@ -57,5 +62,5 @@ fun CommitScreens(
                 onOpenTree = { id -> nav.navigate(TreeRoute(id)) },
             )
         }
-    }
+    } }
 }

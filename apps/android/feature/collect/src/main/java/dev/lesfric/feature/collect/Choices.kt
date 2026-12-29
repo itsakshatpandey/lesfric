@@ -44,6 +44,10 @@ data class Choices(
 
 internal fun List<Pair<String, String>>.withNone(none: String) = listOf("" to none) + this
 
+/** The tasks to pick from, with the chosen one among them even if it is no longer open. */
+internal fun Choices.tasksWith(chosen: String) =
+    tasks.withNone("No task").let { if (it.any { task -> task.first == chosen }) it else it + (chosen to "Its current task") }
+
 internal fun List<Pair<String, String>>.nameOf(id: String?) = firstOrNull { it.first == id }?.second
 
 /**

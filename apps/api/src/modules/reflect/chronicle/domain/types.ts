@@ -33,8 +33,11 @@ export interface TimeEntry {
   start: Date;
   /** `null` while the timer is running. */
   end: Date | null;
-  taskId: string | null;
-  /** Only meaningful while `taskId` is null: an entry on a task has its goal's category. */
+  /** The tasks the time was spent on, sharing it. */
+  taskIds: string[];
+  /** The part each task gets, in the same order. `null` for equal parts. */
+  taskShares: number[] | null;
+  /** Used for the tasks that don't bring a category, and when there is no task. */
   categoryId: string | null;
   /** An entry with people on it is also an interaction with them. */
   personIds: string[];

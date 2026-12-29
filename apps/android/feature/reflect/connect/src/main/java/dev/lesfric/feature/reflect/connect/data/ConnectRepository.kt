@@ -142,7 +142,7 @@ internal interface ConnectService {
 
     @GET("reflect/chronicle/entries") suspend fun trackedEntries(@Query("from") from: String, @Query("to") to: String): List<TrackedEntry>
 
-    @GET("$C/stats") suspend fun stats(@Query("range") range: String): Stats
+    @GET("$C/stats") suspend fun stats(@Query("range") range: String, @Query("offset") offset: Int): Stats
 }
 
 /** People and interactions over the API. Every write bumps [revision] and calls [onWrite]. */
@@ -189,5 +189,5 @@ class ConnectRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}
 
     suspend fun trackedEntries(from: String, to: String) = api { service.trackedEntries(from, to) }
 
-    suspend fun stats(range: String) = api { service.stats(range) }
+    suspend fun stats(range: String, offset: Int) = api { service.stats(range, offset) }
 }

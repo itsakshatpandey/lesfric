@@ -18,5 +18,5 @@ export interface ReviewChronicle {
   listEntries(
     ctx: RequestContext,
     filter: { from?: Date; to?: Date },
-  ): Promise<{ start: Date; end: Date | null; taskId: string | null }[]>;
+  ): Promise<{ start: Date; end: Date | null; taskIds: string[]; taskWeights: number[] }[]>;
 }

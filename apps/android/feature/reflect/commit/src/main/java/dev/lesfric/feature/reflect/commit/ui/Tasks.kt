@@ -1,5 +1,7 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import dev.lesfric.feature.reflect.commit.domain.hours
+import dev.lesfric.feature.reflect.commit.domain.plural
 import dev.lesfric.feature.reflect.commit.domain.Goal
 import dev.lesfric.core.ui.SearchChoice
 import dev.lesfric.core.ui.Choice
@@ -168,6 +170,9 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         StatusLabel(task.status)
+                        LocalTaskTotals.current[task.id]?.takeIf { it > 0 }?.let {
+                            Text("${hours(it)} spent", style = Type.label.copy(color = Tokens.text2))
+                        }
                         if (recurring) Text(task.describeRecurrence(), style = Type.label.copy(color = Tokens.text2))
                         if (header && goalId == null && task.goalName.isNotEmpty()) Text(task.goalName, style = Type.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                         task.effectiveDeadline?.let {
@@ -175,6 +180,16 @@ internal fun TaskList(repo: CommitRepository, goalId: String?, tasks: List<Task>
                         }
                     }
                     if (recurring) History(repo, task.id, today)
+                    val notes = LocalTaskNotes.current[task.id].orEmpty()
+                    if (notes.isNotEmpty()) {
+                        var showNotes by remember { mutableStateOf(false) }
+                        Text(
+                            plural(notes.size, "note") + if (showNotes) "  ▾" else "  ▸",
+                            style = Type.label.copy(color = Tokens.text2),
+                            modifier = Modifier.clickable { showNotes = !showNotes }.padding(vertical = 4.dp),
+                        )
+                        if (showNotes) notes.forEach { NoteCard(it, today, named = false) }
+                    }
                 }
                 if (task.status !in listOf("completed", "cancelled")) LocalSlots.current.taskAction(task)
                 OverflowMenu(

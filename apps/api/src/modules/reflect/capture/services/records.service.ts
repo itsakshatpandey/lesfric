@@ -60,6 +60,10 @@ export class RecordsService {
         from: startOfDayInZone(days.from, ctx.timezone),
         to: startOfDayInZone(addDays(days.to, 1), ctx.timezone),
       },
+      {
+        ...(query.limit && { limit: query.limit }),
+        ...(query.before && { before: { at: new Date(query.before), id: query.beforeId } }),
+      },
     );
   }
 
@@ -107,13 +111,13 @@ export class RecordsService {
    */
   async listJournals(ctx: RequestContext, query: JournalListQuery): Promise<Journal[]> {
     const days = range(query);
-    const [stored, logged] = await Promise.all([
-      this.journals.list(ctx.userId, {
-        ...(query.categoryId && { categoryId: query.categoryId }),
-        ...(days && { range: days }),
-      }),
-      this.journaled(ctx, days),
-    ]);
+    const stored = await this.journals.list(ctx.userId, {
+      ...(query.categoryId && { categoryId: query.categoryId }),
+      ...(days && { range: days }),
+      ...(query.limit && { limit: query.limit }),
+      ...(query.before && { before: query.before }),
+    });
+    const logged = await this.journaled(ctx, this.pageDays(ctx, query, stored) ?? days);
     const starts = new Map(logged.map((e) => [e.id, e.start]));
     const byDay = new Map<string, typeof logged>();
     for (const entry of logged) {
@@ -141,6 +145,23 @@ export class RecordsService {
       });
     }
     return pages.sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  /**
+   * The days a page of journals covers, for finding its time entries: down to the oldest
+   * stored page, or all the way once there are no more stored ones.
+   */
+  private pageDays(
+    ctx: RequestContext,
+    { limit, before }: JournalListQuery,
+    stored: Journal[],
+  ): DateRange | undefined {
+    if (!limit) return undefined;
+    const oldest = stored.length === limit ? stored.at(-1)?.date : undefined;
+    return {
+      from: oldest ?? '1970-01-01',
+      to: before ? addDays(before, -1) : todayIn(ctx.timezone, this.clock),
+    };
   }
 
   /** Automatically journaled entries that started on the days asked for, each with its day. */
@@ -186,7 +207,10 @@ export class RecordsService {
   }
 
   listPlans(ctx: RequestContext, query: PlanListQuery): Promise<Plan[]> {
-    return this.plans.list(ctx.userId, range(query));
+    return this.plans.list(ctx.userId, range(query), {
+      ...(query.limit && { limit: query.limit }),
+      ...(query.before && { before: query.before }),
+    });
   }
 
   putPlan(ctx: RequestContext, date: DateString, text: string): Promise<Plan> {

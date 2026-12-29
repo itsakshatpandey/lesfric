@@ -4,6 +4,7 @@ import type { Tx } from '../../../../../shared/db/unit-of-work.js';
 import { ConflictError } from '../../../../../shared/errors/app-error.js';
 import { readInitiators } from '../../../../../shared/initiators.js';
 import { MAX_ENTRY_MS } from '../../domain/rules.js';
+import { taskWeights } from '../../domain/shares.js';
 import type { NewTimeEntry, TimeEntry } from '../../domain/types.js';
 import type { TimeEntryDoc, TimeEntryModel } from '../../models/time-entry.model.js';
 import type { EntryPatch, EntryRepository } from '../entry.repository.js';
@@ -20,7 +21,8 @@ function toEntry(doc: TimeEntryDoc): TimeEntry {
     focus: doc.focus ?? null,
     start: doc.start,
     end: doc.end,
-    taskId: doc.taskId,
+    taskIds: [...(doc.taskIds ?? (doc.taskId ? [doc.taskId] : []))],
+    taskShares: doc.taskShares?.length ? [...doc.taskShares] : null,
     categoryId: doc.categoryId,
     personIds,
     medium: doc.medium ?? null,
@@ -50,6 +52,18 @@ function overlapping(from: Date, to: Date | null) {
       { end: null, ...(to && { start: { $lt: to } }) },
     ],
   };
+}
+
+/** Entries on any of the tasks, older ones with a single `taskId` included. */
+function onTasks(taskIds: string[]) {
+  return {
+    $or: [{ taskIds: { $in: taskIds } }, { taskIds: { $exists: false }, taskId: { $in: taskIds } }],
+  };
+}
+
+/** `taskId` is kept as the first task, so the list and it never disagree. */
+function stored<T extends { taskIds?: string[] }>(fields: T) {
+  return fields.taskIds ? { ...fields, taskId: fields.taskIds[0] ?? null } : fields;
 }
 
 export class MongoEntryRepository implements EntryRepository {
@@ -99,7 +113,11 @@ export class MongoEntryRepository implements EntryRepository {
   async listForTasks(userId: string, taskIds: string[], from: Date, to: Date) {
     if (taskIds.length === 0) return [];
     const docs = await this.model
-      .find({ userId, taskId: { $in: taskIds }, reviewState: 'accepted', ...overlapping(from, to) })
+      .find({
+        userId,
+        reviewState: 'accepted',
+        $and: [onTasks(taskIds), overlapping(from, to)],
+      })
       .lean<TimeEntryDoc[]>();
     return docs.map(toEntry);
   }
@@ -139,7 +157,9 @@ export class MongoEntryRepository implements EntryRepository {
   async create(entry: NewTimeEntry, tx?: Tx): Promise<TimeEntry> {
     const { id, ...fields } = entry;
     try {
-      const [doc] = await this.model.create([{ _id: id, ...fields }], { session: sessionOf(tx) });
+      const [doc] = await this.model.create([{ _id: id, ...stored(fields) }], {
+        session: sessionOf(tx),
+      });
       if (!doc) throw new Error('Time entry was not created');
       return toEntry(doc.toObject());
     } catch (err) {
@@ -152,7 +172,7 @@ export class MongoEntryRepository implements EntryRepository {
 
   async update(userId: string, id: string, patch: EntryPatch, tx?: Tx): Promise<TimeEntry | null> {
     const doc = await this.model
-      .findOneAndUpdate({ _id: id, userId }, { $set: patch }, { returnDocument: 'after' })
+      .findOneAndUpdate({ _id: id, userId }, { $set: stored(patch) }, { returnDocument: 'after' })
       .session(sessionOf(tx) ?? null)
       .lean<TimeEntryDoc>();
     return doc ? toEntry(doc) : null;
@@ -165,13 +185,43 @@ export class MongoEntryRepository implements EntryRepository {
 
   async msPerTask(userId: string, now: Date): Promise<Map<string, number>> {
     const rows = await this.model.aggregate<{ _id: string; ms: number }>([
-      { $match: { userId, taskId: { $type: 'string' }, reviewState: 'accepted' } },
+      { $match: { userId, reviewState: 'accepted' } },
       {
-        $group: {
-          _id: '$taskId',
-          ms: { $sum: { $subtract: [{ $ifNull: ['$end', now] }, '$start'] } },
+        $project: {
+          ids: {
+            $ifNull: [
+              '$taskIds',
+              { $cond: [{ $eq: [{ $type: '$taskId' }, 'string'] }, ['$taskId'], []] },
+            ],
+          },
+          shares: { $ifNull: ['$taskShares', []] },
+          ms: { $subtract: [{ $ifNull: ['$end', now] }, '$start'] },
         },
       },
+      { $match: { 'ids.0': { $exists: true } } },
+      { $addFields: { count: { $size: '$ids' } } },
+      { $unwind: { path: '$ids', includeArrayIndex: 'at' } },
+      {
+        $project: {
+          ids: 1,
+          // The chosen part where there is one for every task, and an equal part otherwise.
+          share: {
+            $multiply: [
+              '$ms',
+              {
+                $cond: [
+                  { $eq: [{ $size: '$shares' }, '$count'] },
+                  {
+                    $divide: [{ $arrayElemAt: ['$shares', '$at'] }, { $sum: '$shares' }],
+                  },
+                  { $divide: [1, '$count'] },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      { $group: { _id: '$ids', ms: { $sum: '$share' } } },
     ]);
     return new Map(rows.map((r) => [r._id, r.ms]));
   }
@@ -182,17 +232,30 @@ export class MongoEntryRepository implements EntryRepository {
     tx: Tx,
   ): Promise<void> {
     const session = sessionOf(tx);
-    await this.model.updateMany(
-      { userId, taskId: task.id, title: null },
-      { $set: { title: task.name } },
-      { session },
-    );
-    await this.model.updateMany(
-      { userId, taskId: task.id },
-      // A task without a category leaves the entries with whatever category they had.
-      { $set: { taskId: null, ...(task.categoryId && { categoryId: task.categoryId }) } },
-      { session },
-    );
+    const docs = await this.model
+      .find({ userId, ...onTasks([task.id]) })
+      .session(session ?? null)
+      .lean<TimeEntryDoc[]>();
+    for (const entry of docs.map(toEntry)) {
+      const taskIds = entry.taskIds.filter((id) => id !== task.id);
+      // The others keep their proportions to each other.
+      const weights = taskWeights(entry).filter((_, i) => entry.taskIds[i] !== task.id);
+      const left = weights.reduce((a, b) => a + b, 0);
+      const alone = taskIds.length === 0;
+      await this.model.updateOne(
+        { _id: entry.id, userId },
+        {
+          $set: {
+            ...stored({ taskIds }),
+            taskShares: entry.taskShares && !alone ? weights.map((w) => w / left) : null,
+            ...(alone && entry.title === null && { title: task.name }),
+            // A task without a category leaves the entry with whatever category it had.
+            ...(alone && task.categoryId && { categoryId: task.categoryId }),
+          },
+        },
+        { session },
+      );
+    }
   }
 
   async clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {

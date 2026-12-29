@@ -58,3 +58,15 @@
   gap: 14px;
   margin-top: 20px;
 }
+
+.named {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.branch {
+  list-style: none;
+  margin: 0 0 0 8px;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--line);
+}

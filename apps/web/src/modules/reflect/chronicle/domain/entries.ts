@@ -1,4 +1,4 @@
-import { addDays, zonedInstant } from '../../../../shared/lib/dates';
+import { addDays, zonedInstant, zonedParts } from '../../../../shared/lib/dates';
 
 /** '45m', '2h', '3h 05m' */
 export function duration(ms: number): string {
@@ -36,8 +36,22 @@ export function parseClock(text: string): number | null {
   return h < 24 && m < 60 ? h * 60 + m : null;
 }
 
-export function entryLabel(entry: { title: string | null; task: { name: string } | null }): string {
-  return entry.title ?? entry.task?.name ?? 'No description';
+export function entryLabel(entry: { title: string | null; tasks: { name: string }[] }): string {
+  return entry.title ?? (entry.tasks.map((t) => t.name).join(', ') || 'No description');
+}
+
+/** The goals of an entry's tasks, each named once. */
+export function goalNames(entry: { tasks: { goalId: string | null; goalName: string }[] }) {
+  return [...new Set(entry.tasks.flatMap((t) => (t.goalId ? t.goalName : [])))].join(', ');
+}
+
+/** The category chosen on the entry itself, for the tasks that don't bring one. */
+export function ownCategory(entry: {
+  categoryId: string | null;
+  tasks: { goalId: string | null; categoryId: string | null; shareCategoryId: string | null }[];
+}): string | null {
+  if (entry.tasks.length === 0) return entry.categoryId;
+  return entry.tasks.find((t) => !t.goalId && !t.categoryId)?.shareCategoryId ?? null;
 }
 
 interface Placed {
@@ -86,6 +100,27 @@ export function timeWithin(
     zonedInstant(addDays(date, 1), 0, timezone).getTime(),
   );
   return Math.max(0, to - from);
+}
+
+/**
+ * The dates between `first` and `last` that the entry has time on, with how much. Only its own
+ * days are looked at, so a long range costs no more than a short one.
+ */
+export function timeByDay(
+  entry: { start: string; end: string | null },
+  { from: first, to: last }: { from: string; to: string },
+  timezone: string,
+  now: number,
+): { date: string; ms: number }[] {
+  const starts = zonedParts(new Date(entry.start), timezone).date;
+  const ends = zonedParts(new Date(entry.end ?? now), timezone).date;
+  const out: { date: string; ms: number }[] = [];
+  for (let date = starts > first ? starts : first; date <= ends && date <= last;) {
+    const ms = timeWithin(entry, date, timezone, now);
+    if (ms > 0) out.push({ date, ms });
+    date = addDays(date, 1);
+  }
+  return out;
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { CollectTrack } from '@lesfric/contracts';
+import type { DistractionLog } from '../domain/distractions.js';
 import type { Decision, Device, Event, Mark, Rule, Settings } from '../domain/types.js';
 
 export interface CollectRepository {
@@ -29,6 +30,14 @@ export interface CollectRepository {
 
   tracks(userId: string, date: string): Promise<CollectTrack[]>;
   saveTrack(userId: string, date: string, track: CollectTrack): Promise<void>;
+
+  /** Oldest first, both dates included. */
+  distractions(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<(DistractionLog & { savedOn: string })[]>;
+  saveDistractions(userId: string, savedOn: string, log: DistractionLog): Promise<void>;
 
   settings(userId: string): Promise<(Settings & { seeded: boolean }) | null>;
   saveSettings(userId: string, settings: Settings, seeded: boolean): Promise<void>;

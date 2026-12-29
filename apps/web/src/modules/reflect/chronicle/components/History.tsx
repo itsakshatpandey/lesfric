@@ -4,7 +4,7 @@ import { shortDate, zonedParts } from '../../../../shared/lib/dates';
 import { Menu, type MenuItem } from '../../../../shared/ui/Menu';
 import type { Category, Entry } from '../api/chronicle-api';
 import { categoryColors, NO_CATEGORY } from '../domain/colors';
-import { clock, duration, entryLabel } from '../domain/entries';
+import { clock, duration, entryLabel, goalNames } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import s from './history.module.css';
 
@@ -105,10 +105,10 @@ export function History({ entries, categories, today, now, ...actions }: Props) 
                         {from} – {to}
                       </span>
                       {category && <span>{category.name}</span>}
-                      {entry.task && (
+                      {entry.tasks.length > 0 && (
                         <span>
-                          {entry.title ? `${entry.task.name} · ` : ''}
-                          {entry.task.goalId ? entry.task.goalName : 'No goal'}
+                          {entry.title ? `${entry.tasks.map((t) => t.name).join(', ')} · ` : ''}
+                          {goalNames(entry) || 'No goal'}
                         </span>
                       )}
                       {entry.focus !== null && <span>{entry.focus}% focus</span>}

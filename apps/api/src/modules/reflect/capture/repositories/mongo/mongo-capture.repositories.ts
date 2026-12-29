@@ -127,15 +127,28 @@ class MongoEntryLikeRepository<
     {
       personId,
       eventId,
+      linked,
+      actionable,
       from,
       to,
-    }: { personId?: string; eventId?: string; from?: Date; to?: Date },
+    }: {
+      personId?: string;
+      eventId?: string;
+      linked?: boolean;
+      actionable?: boolean;
+      from?: Date;
+      to?: Date;
+    },
   ): Promise<T[]> {
     const docs = await this.model
       .find({
         userId,
         ...(personId && { personIds: personId }),
         ...(eventId && { eventIds: eventId }),
+        ...(linked && {
+          $or: [{ 'eventIds.0': { $exists: true } }, { 'interactionIds.0': { $exists: true } }],
+        }),
+        ...(actionable && { actionable: true }),
         ...(from && to && { at: { $gte: from, $lt: to } }),
       })
       .sort({ at: -1, _id: -1 })
@@ -199,7 +212,11 @@ export class MongoFeelingRepository
 {
   constructor(model: CaptureModels['feelings']) {
     // Feelings from before outcomes existed have nothing in that field.
-    super(model, (doc) => ({ ...plain(doc), outcome: doc.outcome ?? null }));
+    super(model, (doc) => ({
+      ...plain(doc),
+      outcome: doc.outcome ?? null,
+      untimed: doc.untimed ?? false,
+    }));
   }
 
   async existsOfType(userId: string, feelingTypeId: string): Promise<boolean> {
@@ -212,6 +229,11 @@ export class MongoThoughtRepository
   implements ThoughtRepository
 {
   constructor(model: CaptureModels['thoughts']) {
-    super(model, plain);
+    super(model, (doc) => ({
+      ...plain(doc),
+      actionable: doc.actionable ?? false,
+      doneAt: doc.doneAt ?? null,
+      taskId: doc.taskId ?? null,
+    }));
   }
 }

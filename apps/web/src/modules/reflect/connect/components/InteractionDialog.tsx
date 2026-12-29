@@ -1,6 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
-import { Photos } from '../../album';
+import { PendingPhotos, Photos, useAttachPhotos } from '../../album';
 import { todayIn, zonedInstant, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
@@ -135,6 +135,10 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
   const [entryTitle, setEntryTitle] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const attach = useAttachPhotos('interaction');
+  const [pictures, setPictures] = useState<File[]>([]);
+  // Set once a new interaction is saved, so that trying a failed picture again doesn't make a second one.
+  const [createdId, setCreatedId] = useState<string | null>(null);
 
   function instant(date: string, time: string): Date | null {
     const minutes = parseClock(time);
@@ -191,8 +195,10 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
     const when = allDay
       ? { date: startDate, start: null, end: null }
       : { date: null, start: startAt?.toISOString() ?? null, end: endAt?.toISOString() ?? null };
-    const link =
-      container && linkTo === container.id
+    // The time entry was dealt with when it was first saved.
+    const link = createdId
+      ? {}
+      : container && linkTo === container.id
         ? { timeEntryId: container.id }
         : free && alsoTrack
           ? { newTimeEntry: { title: (entryTitle ?? '').trim() || suggestedTitle } }
@@ -212,7 +218,30 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
     };
     const done = { onSuccess: onClose };
     if (current) update.mutate({ id: current.id, patch: fields }, done);
-    else create.mutate(fields, done);
+    else void createWithPictures(fields);
+  }
+
+  async function createWithPictures(fields: Parameters<typeof create.mutateAsync>[0]) {
+    try {
+      let id = createdId;
+      if (id) await update.mutateAsync({ id, patch: fields });
+      else {
+        id = (await create.mutateAsync(fields)).id;
+        setCreatedId(id);
+      }
+      if (pictures.length > 0) {
+        await attach.mutateAsync({
+          targetId: id,
+          files: pictures,
+          onAdded: (file) => {
+            setPictures((now) => now.filter((f) => f !== file));
+          },
+        });
+      }
+      onClose();
+    } catch {
+      // The dialog stays open and shows the error from the mutation that failed.
+    }
   }
 
   function onDelete() {
@@ -221,7 +250,7 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
     else remove.mutate(current.id, { onSuccess: onClose });
   }
 
-  const pending = create.isPending || update.isPending || remove.isPending;
+  const pending = create.isPending || update.isPending || remove.isPending || attach.isPending;
 
   return (
     <Dialog title={current ? 'Edit interaction' : 'New interaction'} onClose={onClose}>
@@ -236,8 +265,8 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
             }}
           />
           <span>
-            All day
-            <small>For when there’s no real start and end</small>
+            Here and there
+            <small>Small things with no time of their own, like sharing reels</small>
           </span>
         </label>
         {allDay ? (
@@ -356,9 +385,9 @@ function InteractionForm({ mode, onClose }: { mode: InteractionDialogMode; onClo
         {current ? (
           <Photos kind="interaction" targetId={current.id} plain />
         ) : (
-          <p className={s.note}>Save the interaction first to add pictures to it.</p>
+          <PendingPhotos files={pictures} onChange={setPictures} />
         )}
-        <ErrorNote error={create.error ?? update.error ?? remove.error} />
+        <ErrorNote error={create.error ?? update.error ?? remove.error ?? attach.error} />
         {current && (
           <Button
             variant={confirmingDelete ? 'danger' : 'ghost'}

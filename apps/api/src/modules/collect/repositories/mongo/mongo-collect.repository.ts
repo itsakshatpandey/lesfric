@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { toDomain } from '../../../../shared/db/schema-helpers.js';
 import type { CollectTrack } from '@lesfric/contracts';
+import type { DistractionLog } from '../../domain/distractions.js';
 import type { Decision, Device, Event, Mark, Rule, Settings } from '../../domain/types.js';
 import type {
   CollectModels,
   DecisionDoc,
   DeviceDoc,
+  DistractionDoc,
   MarkDoc,
   RuleDoc,
   TrackDoc,
@@ -143,6 +145,27 @@ export class MongoCollectRepository implements CollectRepository {
     await this.models.tracks.updateOne(
       { _id: `${userId}:${date}:${deviceId}` },
       { $set: { userId, date, deviceId, name, blocks } },
+      { upsert: true },
+    );
+  }
+
+  async distractions(userId: string, from: string, to: string) {
+    const docs = await this.models.distractions
+      .find({ userId, date: { $gte: from, $lte: to } })
+      .sort({ date: 1 })
+      .lean<DistractionDoc[]>();
+    return docs.map(({ date, savedOn, trackedSeconds, visits }) => ({
+      date,
+      savedOn,
+      trackedSeconds,
+      visits,
+    }));
+  }
+
+  async saveDistractions(userId: string, savedOn: string, log: DistractionLog): Promise<void> {
+    await this.models.distractions.updateOne(
+      { _id: `${userId}:${log.date}` },
+      { $set: { userId, savedOn, ...log } },
       { upsert: true },
     );
   }

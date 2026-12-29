@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import dev.lesfric.core.ui.StatPanels
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.LocalDocumentSlots
@@ -287,6 +288,7 @@ internal fun PersonScreen(
         LocalPhotoSlots.current?.Photos("person", id)
         BeforeYouMeet(repo, person, today)
         impressions(id, person.name)
+        StatPanels("person/$id")
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("History", style = Type.heading, modifier = Modifier.weight(1f))
             LButton("+  Interaction", onAddInteraction, variant = Variant.Primary)

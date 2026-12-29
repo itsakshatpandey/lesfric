@@ -1,14 +1,17 @@
 import type { ConnectStatsResponse, StatsQuery } from '@lesfric/contracts';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
 import type { Clock } from '../../../../shared/time/clock.js';
-import { addDays, startOfDayInZone, todayIn } from '../../../../shared/time/dates.js';
+import {
+  addDays,
+  periodAndPrevious,
+  startOfDayInZone,
+  todayIn,
+} from '../../../../shared/time/dates.js';
 import type { CaptureApi } from '../../capture/index.js';
 import type { ChronicleApi } from '../../chronicle/index.js';
 import { computeStats } from '../domain/stats.js';
 import type { PersonRepository } from '../repositories/connect.repository.js';
 import type { MeetingSource } from './meetings.js';
-
-const DAYS = { week: 7, month: 30, year: 365 };
 
 export class ConnectStatsService {
   constructor(
@@ -19,19 +22,30 @@ export class ConnectStatsService {
     private readonly clock: Clock,
   ) {}
 
-  async compute(ctx: RequestContext, { range }: StatsQuery): Promise<ConnectStatsResponse> {
+  async compute(ctx: RequestContext, { range, offset }: StatsQuery): Promise<ConnectStatsResponse> {
     const now = this.clock.now();
     const today = todayIn(ctx.timezone, this.clock);
-    const days = DAYS[range];
-    const from = startOfDayInZone(addDays(today, 1 - days), ctx.timezone);
+    const { current, previous } =
+      range === 'all'
+        ? { current: { from: '1970-01-01', to: today }, previous: null }
+        : periodAndPrevious(range, offset, today);
+    const start = (day: string) => startOfDayInZone(day, ctx.timezone);
+    const from = start(current.from);
+    const to = new Date(Math.min(now.getTime() + 1, start(addDays(current.to, 1)).getTime()));
+
+    // The period is compared with the one before, and habits are judged on the year up to it.
+    const yearBefore = addDays(current.to, -365);
+    const earliest = previous && previous.from < yearBefore ? previous.from : yearBefore;
+    const since = start(current.from < earliest ? current.from : earliest);
+    const inRange = { from, to };
 
     const [people, meetings, entries, categories, feelings, thoughts] = await Promise.all([
       this.people.list(ctx.userId),
-      this.meetings.all(ctx),
+      this.meetings.all(ctx, { since }),
       this.chronicle.listEntries(ctx, { from }),
       this.chronicle.categories(ctx),
-      this.capture.listFeelings(ctx.userId),
-      this.capture.listThoughts(ctx.userId),
+      this.capture.listFeelings(ctx.userId, inRange),
+      this.capture.listThoughts(ctx.userId, inRange),
     ]);
 
     const tracked = entries.map((e) => ({ start: e.start, end: e.end ?? now }));
@@ -46,8 +60,9 @@ export class ConnectStatsService {
     );
 
     return computeStats({
-      today,
-      days,
+      today: current.to,
+      firstDay: current.from,
+      previous,
       now,
       timezone: ctx.timezone,
       people,

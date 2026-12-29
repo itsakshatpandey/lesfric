@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createHttpAuthApi } from '../modules/identity';
 import * as collect from '../modules/collect';
 import * as record from '../modules/record';
+import { createHttpStatsApi } from '../modules/stats';
 import { album, capture, chronicle, commit, connect, day } from '../modules/reflect';
 import { createHttpClient } from '../shared/http/client';
 import '../shared/styles/global.css';
@@ -14,6 +15,7 @@ const auth = createHttpAuthApi('/api/v1');
 const http = createHttpClient('/api/v1', auth.tokens);
 const chronicleApi = chronicle.createHttpChronicleApi(http);
 const modules = {
+  stats: createHttpStatsApi(http),
   album: album.createHttpAlbumApi(http, auth.tokens),
   commit: {
     api: commit.createHttpCommitApi(http),

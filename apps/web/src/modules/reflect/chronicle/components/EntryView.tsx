@@ -1,3 +1,4 @@
+import { goalNames } from '../domain/entries';
 import { Photos } from '../../album';
 import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Fact, Facts, Heading, Prose, ViewDialog } from '../../../../shared/ui/Detail';
@@ -44,8 +45,10 @@ export function EntryView({
       />
       {entry.description && <Prose text={entry.description} />}
       <Facts>
-        <Fact label="Task">{entry.task?.name}</Fact>
-        <Fact label="Goal">{entry.task?.goalId ? entry.task.goalName : undefined}</Fact>
+        <Fact label={entry.tasks.length > 1 ? 'Tasks' : 'Task'}>
+          {entry.tasks.map((t) => t.name).join(', ') || undefined}
+        </Fact>
+        <Fact label="Goal">{goalNames(entry) || undefined}</Fact>
         <Fact label="Category">{category?.name}</Fact>
         <Fact label="Focus">{entry.focus === null ? undefined : `${String(entry.focus)}%`}</Fact>
         <Fact label="Running">{entry.end === null ? 'The timer is still going' : undefined}</Fact>

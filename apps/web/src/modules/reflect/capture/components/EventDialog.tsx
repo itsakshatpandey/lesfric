@@ -1,7 +1,7 @@
 import { ExternalLink, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
-import { Photos } from '../../album';
+import { PendingPhotos, Photos, useAttachPhotos } from '../../album';
 import { shortDate } from '../../../../shared/lib/dates';
 import { Heading, Prose, ViewDialog } from '../../../../shared/ui/Detail';
 import { todayIn, zonedInstant, zonedParts } from '../../../../shared/lib/dates';
@@ -74,6 +74,10 @@ function EventForm({ event, onClose, onDeleted, preset }: Props) {
   const [description, setDescription] = useState(event?.description ?? '');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const attach = useAttachPhotos('event');
+  const [pictures, setPictures] = useState<File[]>([]);
+  // Set once a new event is saved, so that trying a failed picture again doesn't make a second one.
+  const [createdId, setCreatedId] = useState<string | null>(null);
 
   function submit(e: SyntheticEvent) {
     e.preventDefault();
@@ -96,9 +100,29 @@ function EventForm({ event, onClose, onDeleted, preset }: Props) {
           ).toISOString(),
         };
     const fields = { description: description.trim(), ...at };
-    save.mutate(event ? { id: event.id, patch: fields } : { input: fields }, {
-      onSuccess: onClose,
-    });
+    if (event) save.mutate({ id: event.id, patch: fields }, { onSuccess: onClose });
+    else void createWithPictures(fields);
+  }
+
+  async function createWithPictures(fields: { description: string; at?: string }) {
+    try {
+      const saved = await save.mutateAsync(
+        createdId ? { id: createdId, patch: fields } : { input: fields },
+      );
+      setCreatedId(saved.id);
+      if (pictures.length > 0) {
+        await attach.mutateAsync({
+          targetId: saved.id,
+          files: pictures,
+          onAdded: (file) => {
+            setPictures((now) => now.filter((f) => f !== file));
+          },
+        });
+      }
+      onClose();
+    } catch {
+      // The dialog stays open and shows the error from the mutation that failed.
+    }
   }
 
   return (
@@ -125,9 +149,9 @@ function EventForm({ event, onClose, onDeleted, preset }: Props) {
         {event ? (
           <Photos kind="event" targetId={event.id} plain />
         ) : (
-          <p>Save the event first to add pictures to it.</p>
+          <PendingPhotos files={pictures} onChange={setPictures} />
         )}
-        <ErrorNote error={save.error ?? remove.error} />
+        <ErrorNote error={save.error ?? remove.error ?? attach.error} />
         {event && (
           <Button
             variant={confirmingDelete ? 'danger' : 'ghost'}
@@ -149,7 +173,7 @@ function EventForm({ event, onClose, onDeleted, preset }: Props) {
         )}
         <DialogActions>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
+          <Button type="submit" variant="primary" disabled={save.isPending || attach.isPending}>
             Save
           </Button>
         </DialogActions>

@@ -2,7 +2,12 @@ import { Schema, type Connection, type Model } from 'mongoose';
 import { baseSchemaOptions, idField } from '../../../../shared/db/schema-helpers.js';
 import type { TimeEntry } from '../domain/types.js';
 
-export type TimeEntryDoc = Omit<TimeEntry, 'id'> & { _id: string };
+export type TimeEntryDoc = Omit<TimeEntry, 'id' | 'taskIds'> & {
+  _id: string;
+  /** The first of `taskIds`, and all that entries from before several tasks have. */
+  taskId: string | null;
+  taskIds?: string[];
+};
 export type TimeEntryModel = Model<TimeEntryDoc>;
 
 export function createTimeEntryModel(conn: Connection): TimeEntryModel {
@@ -16,6 +21,8 @@ export function createTimeEntryModel(conn: Connection): TimeEntryModel {
       start: { type: Date, required: true },
       end: { type: Date, default: null },
       taskId: { type: String, default: null },
+      taskIds: { type: [String], default: undefined },
+      taskShares: { type: [Number], default: null },
       categoryId: { type: String, default: null },
       personIds: { type: [String], default: [] },
       medium: { type: String, default: null },
@@ -30,6 +37,7 @@ export function createTimeEntryModel(conn: Connection): TimeEntryModel {
   );
   schema.index({ userId: 1, start: -1 });
   schema.index({ userId: 1, taskId: 1, start: 1 });
+  schema.index({ userId: 1, taskIds: 1, start: 1 });
   schema.index({ userId: 1, categoryId: 1 });
   schema.index({ userId: 1, personIds: 1 });
   // At most one running timer per user.

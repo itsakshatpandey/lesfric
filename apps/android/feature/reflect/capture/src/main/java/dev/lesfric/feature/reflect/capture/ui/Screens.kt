@@ -2,6 +2,11 @@
 
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.ui.StatPanels
+import androidx.compose.runtime.mutableIntStateOf
+import dev.lesfric.core.ui.PeriodPicker
+import dev.lesfric.core.network.Period
+import dev.lesfric.core.network.FIRST_DATE
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,7 +60,7 @@ import dev.lesfric.feature.reflect.capture.data.Thought
 import java.time.Instant
 import java.time.ZoneId
 
-private val tabs = listOf("feelings", "thoughts", "events", "journal", "plans", "progress", "categories")
+private val tabs = listOf("feelings", "thoughts", "to act on", "events", "journal", "plans", "progress", "categories")
 
 private class Row2(
     val key: String,
@@ -69,14 +74,14 @@ private class Row2(
     val goals: List<String> = emptyList(),
 )
 
-private val ranges = mapOf("week" to 7, "month" to 30, "year" to 365)
-
 /** Capture: feelings, thoughts, events, the category journal, plans and progress. */
 @Composable
 fun CaptureScreen(repo: CaptureRepository, timezone: String) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
-    var range by rememberSaveable { mutableStateOf("month") }
+    var unit by rememberSaveable { mutableStateOf("week") }
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    val period = Period(unit, offset)
     var typeId by rememberSaveable { mutableStateOf<String?>(null) }
     var people by remember { mutableStateOf(emptyList<String>()) }
     var goalId by rememberSaveable { mutableStateOf("") }
@@ -88,32 +93,34 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
     fun dayOf(at: String) = Instant.parse(at).atZone(zone).toLocalDate().toString()
     // Feelings and thoughts are looked at over a chosen period; the rest over the last year.
     val dated = tab == "feelings" || tab == "thoughts"
-    val from = Dates.addDays(today, if (dated) 1L - ranges.getValue(range) else -364L)
+    val span = period.span(today)
+    val from = if (dated) span?.from ?: FIRST_DATE else Dates.addDays(today, -364L)
+    val to = if (dated) span?.to ?: today else today
     val categories = load(repo, "categories") { repo.categories() }
     val active = categories.data.orEmpty().let { all -> all.filter { !it.archived }.ifEmpty { all } }
     val category = categories.data.orEmpty().firstOrNull { it.id == categoryId } ?: active.firstOrNull()
 
-    val loaded = load(repo, tab to from) {
+    val loaded = load(repo, Triple(tab, from, to)) {
         when (tab) {
             "feelings" -> {
                 val types = repo.feelingTypes().associateBy { it.id }
-                repo.feelingsIn(from, today).sortedByDescending { Instant.parse(it.at) }.map {
+                repo.feelingsIn(from, to).sortedByDescending { Instant.parse(it.at) }.map {
                     val type = types[it.feelingTypeId]
                     val text = listOfNotNull(it.note, it.outcome?.let { o -> "How it turned out: $o" }).joinToString("\n")
                     Row2(it.id, dayOf(it.at), type?.name ?: "Feeling", text, type?.color, CaptureRequest("feeling", it.id, dayOf(it.at)), it.personIds, type)
                 }
             }
-            "thoughts" -> repo.thoughtsIn(from, today).sortedByDescending { Instant.parse(it.at) }
+            "thoughts" -> repo.thoughtsIn(from, to).sortedByDescending { Instant.parse(it.at) }
                 .map { Row2(it.id, dayOf(it.at), "Thought", it.text, null, CaptureRequest("thought", it.id, dayOf(it.at)), it.personIds) }
-            "events" -> repo.events(from, today).sortedByDescending { Instant.parse(it.at) }
+            "events" -> repo.events(from, to).sortedByDescending { Instant.parse(it.at) }
                 .map { Row2(it.id, dayOf(it.at), "Event", it.description, null, CaptureRequest("event", it.id, dayOf(it.at))) }
-            "journal" -> repo.journals(from, today).sortedByDescending { it.date }
+            "journal" -> repo.journals(from, to).sortedByDescending { it.date }
                 .map { Row2(it.id, it.date, it.categoryId, it.body, null, CaptureRequest("journal", it.categoryId, it.date)) }
-            "plans" -> repo.plans(from, today).sortedByDescending { it.date }
+            "plans" -> repo.plans(from, to).sortedByDescending { it.date }
                 .map { Row2(it.id, it.date, "Plan", it.text, null, CaptureRequest("plan", date = it.date)) }
             "progress" -> {
                 val names = repo.goals().associate { it.id to it.name }
-                repo.progress(from, today).sortedByDescending { it.date }.map {
+                repo.progress(from, to).sortedByDescending { it.date }.map {
                     val goals = it.goalIds.mapNotNull(names::get).joinToString(", ")
                     Row2(it.id, it.date, goals.ifEmpty { "Progress" }, it.text, null, CaptureRequest("progress", it.id, it.date), goals = it.goalIds)
                 }
@@ -145,17 +152,22 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
         })
         if (tab == "categories") {
             FeelingCategories(repo)
+        } else if (tab == "to act on") {
+            ToActList(repo, zone)
         } else {
             LButton("+  New ${kind.orEmpty()}", {
                 request = CaptureRequest(kind.orEmpty(), category?.id.takeIf { tab == "journal" })
             }, Modifier.fillMaxWidth(), variant = Variant.Primary)
             if (dated) {
-                Segmented(ranges.keys.toList(), range, { range = it })
+                PeriodPicker(listOf("week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
                 LocalPeopleSlots.current?.Picker("About", people) { people = it }
             }
             if (tab == "feelings") {
-                MoodCard(about.mapNotNull { row -> row.type?.let { row.date to it.tone } }, from, today)
+                // All time starts at the first feeling rather than the date asked from.
+                val felt = about.mapNotNull { row -> row.type?.let { row.date to it.tone } }
+                MoodCard(felt, if (span == null) felt.minOfOrNull { it.first } ?: today else from, to)
                 MostFelt(about.mapNotNull { it.type }, typeId) { typeId = it }
+                StatPanels("capture")
             }
             if (tab == "journal") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

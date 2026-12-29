@@ -1,5 +1,10 @@
 package dev.lesfric.feature.reflect.commit.ui
 
+import java.time.ZoneId
+import androidx.compose.runtime.mutableIntStateOf
+import dev.lesfric.core.ui.PeriodPicker
+import dev.lesfric.core.network.Period
+import dev.lesfric.core.network.Dates
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +33,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.Shape
-import dev.lesfric.core.ui.Tabs
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.feature.reflect.commit.data.CommitRepository
@@ -44,11 +48,15 @@ private fun hours(minutes: Int) = when {
 
 @Composable
 internal fun TimePanels(repo: CommitRepository, source: TimeStatsSource, goalId: String) {
-    var range by remember { mutableStateOf("month") }
+    var unit by remember { mutableStateOf("week") }
+    var offset by remember { mutableIntStateOf(0) }
+    val period = Period(unit, offset)
+    val range = period.api
     Label("Time spent")
     if (source.available) {
-        Tabs(listOf("week", "month", "year"), range, { range = it })
-        val series = load(repo, goalId to range) { source.series(goalId, range) }.data.orEmpty()
+        val today = Dates.today(ZoneId.systemDefault().id)
+        PeriodPicker(listOf("week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
+        val series = load(repo, Triple(goalId, range, offset)) { source.series(goalId, range, offset) }.data.orEmpty()
         if (series.size >= 2) {
             val max = series.maxOf { it.minutes }.coerceAtLeast(1)
             Text("peak ${hours(max)}", style = Type.label)
@@ -74,7 +82,7 @@ internal fun TimePanels(repo: CommitRepository, source: TimeStatsSource, goalId:
     }
     Label("Where it went", Modifier.padding(top = 12.dp))
     if (source.available) {
-        val slices = load(repo, Triple(goalId, range, "slices")) { source.breakdown(goalId, range) }.data.orEmpty()
+        val slices = load(repo, listOf(goalId, range, offset, "slices")) { source.breakdown(goalId, range, offset) }.data.orEmpty()
             .sortedByDescending { it.minutes }
             .let { all -> if (all.size <= 5) all else all.take(4) + all.drop(4).let { rest -> rest.first().copy(name = "Other", minutes = rest.sumOf { it.minutes }) } }
         val total = slices.sumOf { it.minutes }

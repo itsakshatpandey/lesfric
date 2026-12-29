@@ -43,8 +43,11 @@ export interface Meeting {
 }
 
 export interface StatsInput {
+  /** The last day of the period: today, unless an earlier period is being looked at. */
   today: DateString;
-  days: number;
+  firstDay: DateString;
+  /** The days to compare the time with. `null` for all time. */
+  previous: { from: DateString; to: DateString } | null;
   timezone: string;
   now: Date;
   people: { id: string; name: string }[];
@@ -99,16 +102,16 @@ function unionMs(spans: { start: Date; end: Date }[], from: Date, to: Date): num
 }
 
 export function computeStats(input: StatsInput): ConnectStats {
-  const { today, days, timezone } = input;
-  const firstDay = addDays(today, 1 - days);
+  const { today, firstDay, previous, timezone } = input;
   const from = startOfDayInZone(firstDay, timezone);
-  const to = input.now;
-  const previousFirstDay = addDays(firstDay, -days);
-  const previousFrom = startOfDayInZone(previousFirstDay, timezone);
+  const end = startOfDayInZone(addDays(today, 1), timezone);
+  const to = input.now < end ? input.now : end;
+  const previousFrom = previous ? startOfDayInZone(previous.from, timezone) : from;
+  const previousTo = previous ? startOfDayInZone(addDays(previous.to, 1), timezone) : from;
   const inRange = (day: DateString) => day >= firstDay && day <= today;
 
-  const feelings = input.feelings.filter((f) => f.at >= from && f.at <= to);
-  const thoughts = input.thoughts.filter((t) => t.at >= from && t.at <= to);
+  const feelings = input.feelings.filter((f) => f.at >= from && f.at < to);
+  const thoughts = input.thoughts.filter((t) => t.at >= from && t.at < to);
 
   const people: ConnectStats['people'] = [];
   const mood: ConnectStats['mood']['people'] = [];
@@ -127,7 +130,7 @@ export function computeStats(input: StatsInput): ConnectStats {
       if (!meeting.span) continue;
       const here = clippedMs(meeting.span, from, to);
       ms += here;
-      previousMs += clippedMs(meeting.span, previousFrom, from);
+      previousMs += clippedMs(meeting.span, previousFrom, previousTo);
       const index = input.categories.findIndex((c) => c.id === meeting.categoryId);
       if (index >= 0) byCategory[index] = (byCategory[index] ?? 0) + here;
     }

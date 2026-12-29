@@ -2,10 +2,13 @@
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
   gap: 20px;
-  align-items: start;
+  /* The list and the note fill the window and each scrolls by itself. */
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  box-sizing: border-box;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 18px 28px 40px;
+  padding: 18px 28px;
 }
 .side,
 .content {
@@ -13,6 +16,11 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   padding: 16px;
+  min-height: 0;
+  overflow: auto;
+}
+.side > * {
+  flex-shrink: 0;
 }
 .side {
   display: flex;
@@ -21,7 +29,6 @@
 }
 .content {
   padding: 22px 28px 60px;
-  min-height: 60vh;
 }
 .quiet {
   color: var(--text-2);
@@ -260,7 +267,17 @@
 @media (max-width: 860px) {
   .page {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    height: auto;
     padding: 12px;
+  }
+  /* One column on a phone: the whole page scrolls, as before. */
+  .side,
+  .content {
+    overflow: visible;
+  }
+  .content {
+    min-height: 60vh;
   }
 }
 
@@ -339,4 +356,16 @@
   align-items: center;
   justify-content: center;
   flex: none;
+}
+
+.goalNotesToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }

@@ -20,6 +20,18 @@ class ReviewTest {
     }
 
     @Test
+    fun goalsThatOnlyPassTimeDownAreSkipped() {
+        fun g(id: String, parent: String?, minutes: Int, aim: Aim? = null) = GoalPace(id, id, parent, "active", minutes, aim = aim)
+        fun show(nodes: List<PaceNode>): String = nodes.joinToString(",") { n ->
+            n.goal.goalId + if (n.children.isEmpty()) "" else "(" + show(n.children) + ")"
+        }
+        val chain = listOf(g("A", null, 600), g("B", "A", 600), g("C", "B", 600), g("D", "C", 600))
+        assertEquals("A(D)", show(paceTree(chain)))
+        assertEquals("A(C(D))", show(paceTree(chain.map { if (it.goalId == "C") g("C", "B", 600, Aim(hours = 1.0)) else it })))
+        assertEquals("A(B(C,D))", show(paceTree(listOf(g("A", null, 600), g("B", "A", 600), g("C", "B", 300), g("D", "B", 300)))))
+    }
+
+    @Test
     fun twoShortWeeksAreOfferedASmallerAim() {
         assertEquals(emptyList<Suggestion>(), suggestions(listOf(goal("a", null, 6.0, 1))))
         assertEquals(2.0, suggestions(listOf(goal("a", null, 6.0, 2))).single().lowerTo!!, 0.0)

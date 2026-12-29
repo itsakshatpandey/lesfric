@@ -86,7 +86,10 @@ internal val swatches = listOf(
     "#c9855f", "#c3a15c", "#a38b73", "#7c8591", "#4f6d7a", "#2b2b2b",
 )
 
-internal val tones = listOf(-2 to "Bad", -1 to "Meh", 0 to "Neutral", 1 to "Good", 2 to "Great")
+internal val tones = listOf(
+    -4 to "Awful", -3 to "Bad", -2 to "Low", -1 to "Meh", 0 to "Neutral",
+    1 to "Okay", 2 to "Good", 3 to "Great", 4 to "Amazing",
+)
 
 /** The nearest word for an average tone. */
 internal fun toneLabel(average: Double): String {
@@ -98,13 +101,13 @@ internal class Starter(val name: String, val color: String, val tone: Int)
 
 /** Offered while the user has no feelings of their own yet. */
 internal val starterFeelings = listOf(
-    Starter("Joy", "#c3a15c", 2),
-    Starter("Nice", "#7f9f74", 1),
-    Starter("At ease", "#5f9e9a", 1),
-    Starter("Grateful", "#9283b5", 2),
+    Starter("Joy", "#c3a15c", 4),
+    Starter("Nice", "#7f9f74", 2),
+    Starter("At ease", "#5f9e9a", 2),
+    Starter("Grateful", "#9283b5", 4),
     Starter("Neutral", "#7c8591", 0),
-    Starter("Awkward", "#bf7a8a", -1),
-    Starter("Drained", "#6f8fb5", -1),
-    Starter("Irritated", "#c9855f", -2),
-    Starter("Hurt", "#d9787c", -2),
+    Starter("Awkward", "#bf7a8a", -2),
+    Starter("Drained", "#6f8fb5", -2),
+    Starter("Irritated", "#c9855f", -4),
+    Starter("Hurt", "#d9787c", -4),
 )

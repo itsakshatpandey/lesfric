@@ -1,5 +1,6 @@
 package dev.lesfric.feature.collect
 
+import dev.lesfric.core.ui.StatPanels
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
@@ -165,7 +166,10 @@ fun CollectScreen(
                     }, Modifier.fillMaxWidth(), variant = Variant.Primary)
                 }
             }
-            DISTRACTIONS -> DistractionsTab(now, date, ::act)
+            DISTRACTIONS -> {
+                    DistractionsTab(now, date, ::act)
+                    StatPanels("collect")
+                }
             REVIEW -> ReviewTab(now, date, choices, ::act)
             TRACKED -> TrackedTab(now, date)
         }

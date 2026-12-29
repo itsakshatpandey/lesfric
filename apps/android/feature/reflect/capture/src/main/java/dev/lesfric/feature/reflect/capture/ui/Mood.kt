@@ -62,9 +62,9 @@ internal fun MoodCard(felt: List<Pair<String, Int>>, from: String, to: String) {
                 val pad = 8.dp.toPx()
                 fun at(point: Pair<Int, Float>) = Offset(
                     pad + point.first.toFloat() / span * (size.width - 2 * pad),
-                    pad + (2 - point.second) / 4 * (size.height - 2 * pad),
+                    pad + (4 - point.second) / 8 * (size.height - 2 * pad),
                 )
-                listOf(2f, 0f, -2f).forEach {
+                listOf(4f, 0f, -4f).forEach {
                     val y = at(0 to it).y
                     drawLine(line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
                 }
@@ -78,7 +78,7 @@ internal fun MoodCard(felt: List<Pair<String, Int>>, from: String, to: String) {
         }
         Row {
             Label(Dates.short(from, to), Modifier.weight(1f))
-            Label("Today")
+            Label(Dates.short(to, Dates.today(java.time.ZoneId.systemDefault().id)))
         }
     }
 }

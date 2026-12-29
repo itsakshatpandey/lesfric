@@ -93,3 +93,40 @@ export function startOfDayInZone(d: DateString, tz: string): Date {
   guess = utc - offsetMs(guess, tz);
   return new Date(guess);
 }
+
+export type PeriodRange = 'week' | 'month' | 'year';
+
+export interface Days {
+  from: DateString;
+  to: DateString;
+}
+
+/** The calendar week (Monday first), month or year `offset` periods from the one `today` is in. */
+export function periodDays(range: PeriodRange, offset: number, today: DateString): Days {
+  const year = Number(today.slice(0, 4));
+  const first = (y: number, month: number) =>
+    new Date(Date.UTC(y, month, 1)).toISOString().slice(0, 10);
+  if (range === 'week') {
+    const sinceMonday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const from = addDays(today, 7 * offset - sinceMonday);
+    return { from, to: addDays(from, 6) };
+  }
+  if (range === 'month') {
+    const month = Number(today.slice(5, 7)) - 1 + offset;
+    return { from: first(year, month), to: addDays(first(year, month + 1), -1) };
+  }
+  return { from: first(year + offset, 0), to: addDays(first(year + offset + 1, 0), -1) };
+}
+
+/**
+ * A period stopping at today, and the one to compare it with: the period before, cut to as many
+ * days while the current one is still under way.
+ */
+export function periodAndPrevious(range: PeriodRange, offset: number, today: DateString) {
+  const whole = periodDays(range, offset, today);
+  const current = { from: whole.from, to: whole.to > today ? today : whole.to };
+  const before = periodDays(range, offset - 1, today);
+  if (offset < 0) return { current, previous: before };
+  const same = addDays(before.from, daysBetween(current.from, current.to));
+  return { current, previous: { from: before.from, to: same < before.to ? same : before.to } };
+}

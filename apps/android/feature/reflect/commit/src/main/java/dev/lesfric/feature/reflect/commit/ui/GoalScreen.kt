@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -130,7 +131,15 @@ internal fun GoalScreen(
             Progress(repo, timeStats, tree.data)
             Readout(goal, tree.data, today)
             Box(Modifier.height(6.dp))
-            tree.data?.let { TaskList(repo, id, it.tasks, today) }
+            val notes = load(repo, "notes-$id") { timeStats.notes(id) }
+            tree.data?.let { root ->
+                CompositionLocalProvider(LocalTaskNotes provides byTask(notes.data.orEmpty())) {
+                    TaskList(repo, id, root.tasks, today)
+                    SubGoalTasks(repo, root, today, onOpenGoal)
+                }
+            }
+            notes.error?.let { ErrorNote(it) }
+            TimeNotesSection(notes.data.orEmpty(), today)
             LocalSlots.current.goalExtra(id)
             LocalPhotoSlots.current?.Photos("goal", id)
             Box(Modifier.height(6.dp))
@@ -159,6 +168,32 @@ internal fun GoalScreen(
         GoalSheet.Edit -> GoalFormSheet(repo, goal, null, dismiss)
         GoalSheet.Delete -> DeleteGoalSheet(repo, goal, goal.path.lastOrNull()?.name, dismiss, onDeleted = onBack)
         null -> Unit
+    }
+}
+
+/** Every goal under this one that has tasks, in tree order, named by the way down to it. */
+private fun goalsBelow(tree: GoalTree, path: List<String> = emptyList()): List<Pair<String, GoalTree>> =
+    tree.children.flatMap { child ->
+        val names = path + child.name
+        listOf(names.joinToString(" › ") to child) + goalsBelow(child, names)
+    }
+
+/** The tasks of the goals under this one, grouped by goal. */
+@Composable
+private fun SubGoalTasks(repo: CommitRepository, tree: GoalTree, today: String, onOpenGoal: (String) -> Unit) {
+    var folded by remember { mutableStateOf(emptySet<String>()) }
+    goalsBelow(tree).filter { it.second.tasks.isNotEmpty() }.forEach { (name, goal) ->
+        key(goal.id) {
+            val open = goal.id !in folded
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label(
+                    "${if (open) "▾" else "▸"}  $name (${goal.tasks.size})",
+                    Modifier.weight(1f).clickable { folded = if (open) folded + goal.id else folded - goal.id }.padding(vertical = 8.dp),
+                )
+                LButton("Open", { onOpenGoal(goal.id) }, variant = Variant.Ghost)
+            }
+            if (open) TaskList(repo, goal.id, goal.tasks, today, header = false)
+        }
     }
 }
 

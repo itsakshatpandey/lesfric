@@ -14,11 +14,15 @@ export const feelingSwatches = [
 ];
 
 export const tones = [
-  { value: -2, label: 'Bad' },
+  { value: -4, label: 'Awful' },
+  { value: -3, label: 'Bad' },
+  { value: -2, label: 'Low' },
   { value: -1, label: 'Meh' },
   { value: 0, label: 'Neutral' },
-  { value: 1, label: 'Good' },
-  { value: 2, label: 'Great' },
+  { value: 1, label: 'Okay' },
+  { value: 2, label: 'Good' },
+  { value: 3, label: 'Great' },
+  { value: 4, label: 'Amazing' },
 ];
 
 /** The nearest word for an average tone. */
@@ -28,13 +32,13 @@ export function toneLabel(average: number): string {
 
 /** Offered while the user has no feelings of their own yet. */
 export const starterFeelings = [
-  { name: 'Joy', color: '#c3a15c', tone: 2 },
-  { name: 'Nice', color: '#7f9f74', tone: 1 },
-  { name: 'At ease', color: '#5f9e9a', tone: 1 },
-  { name: 'Grateful', color: '#9283b5', tone: 2 },
+  { name: 'Joy', color: '#c3a15c', tone: 4 },
+  { name: 'Nice', color: '#7f9f74', tone: 2 },
+  { name: 'At ease', color: '#5f9e9a', tone: 2 },
+  { name: 'Grateful', color: '#9283b5', tone: 4 },
   { name: 'Neutral', color: '#7c8591', tone: 0 },
-  { name: 'Awkward', color: '#bf7a8a', tone: -1 },
-  { name: 'Drained', color: '#6f8fb5', tone: -1 },
-  { name: 'Irritated', color: '#c9855f', tone: -2 },
-  { name: 'Hurt', color: '#d9787c', tone: -2 },
+  { name: 'Awkward', color: '#bf7a8a', tone: -2 },
+  { name: 'Drained', color: '#6f8fb5', tone: -2 },
+  { name: 'Irritated', color: '#c9855f', tone: -4 },
+  { name: 'Hurt', color: '#d9787c', tone: -4 },
 ];

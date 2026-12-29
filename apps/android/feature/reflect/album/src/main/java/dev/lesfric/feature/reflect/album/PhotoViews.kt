@@ -6,6 +6,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
 import android.content.ActivityNotFoundException
+import android.content.Context
+import androidx.compose.runtime.MutableState
+import dev.lesfric.core.ui.PhotoDraft
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -63,6 +66,93 @@ import java.io.File
 fun photoSlots(repo: AlbumRepository): PhotoSlots = object : PhotoSlots {
     @Composable
     override fun Photos(kind: String, targetId: String) = PhotoCard(repo, kind, targetId)
+
+    @Composable
+    override fun rememberDraft(): PhotoDraft {
+        val context = LocalContext.current.applicationContext
+        // Survives the app being put aside while the camera is open.
+        val picked = rememberSaveable { mutableStateOf(listOf<String>()) }
+        return remember { Draft(repo, context, picked) }
+    }
+}
+
+private class Draft(private val repo: AlbumRepository, private val context: Context, picked: MutableState<List<String>>) : PhotoDraft {
+    private var uris by picked
+
+    @Composable
+    override fun Card() {
+        var error by remember { mutableStateOf<String?>(null) }
+        Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Pictures", style = Type.heading)
+            PickButtons(true, { error = it }) { added -> uris = uris + added.map(Uri::toString) }
+            ErrorNote(error)
+            if (uris.isNotEmpty()) Text("Added when you save. Tap one to take it out.", style = Type.bodySmall)
+            uris.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { uri ->
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Tokens.raised)
+                                .clickable { uris = uris - uri }.semantics { contentDescription = "Remove picture" },
+                        ) { Preview(uri) }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Preview(uri: String) {
+        val bitmap by produceState(Thumbnails.get(uri), uri) {
+            if (value == null) {
+                value = withContext(Dispatchers.IO) {
+                    try {
+                        decode(readForUpload(context, Uri.parse(uri)).first, 360)
+                    } catch (e: Exception) {
+                        null // The tile stays blank; saving says what is wrong with it.
+                    }
+                }?.also { Thumbnails.put(uri, it) }
+            }
+        }
+        bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+
+    override suspend fun upload(kind: String, targetId: String) {
+        // One at a time, so they keep the order they were picked in.
+        for (uri in uris) {
+            val (bytes, type) = withContext(Dispatchers.IO) { readForUpload(context, Uri.parse(uri)) }
+            repo.add(kind, targetId, null, bytes, type)
+            uris = uris - uri
+        }
+    }
+}
+
+/** The camera and the gallery, side by side. */
+@Composable
+private fun PickButtons(enabled: Boolean, onError: (String) -> Unit, onPicked: (List<Uri>) -> Unit) {
+    val context = LocalContext.current
+    // Survives the app being put aside while the camera is open.
+    var taking by rememberSaveable { mutableStateOf<String?>(null) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { if (it.isNotEmpty()) onPicked(it) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val file = taking?.let(::File)
+        taking = null
+        if (taken && file != null) onPicked(listOf(Uri.fromFile(file)))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LButton("Camera", {
+            val file = File(context.cacheDir, "camera").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.jpg")
+            taking = file.absolutePath
+            try {
+                camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.photos", file))
+            } catch (e: ActivityNotFoundException) {
+                onError("There's no camera app on this phone")
+            }
+        }, Modifier.weight(1f), enabled = enabled)
+        LButton("Gallery", {
+            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }, Modifier.weight(1f), enabled = enabled)
+    }
 }
 
 @Composable
@@ -77,8 +167,6 @@ private fun PhotoCard(repo: AlbumRepository, kind: String, targetId: String) {
     // A person and a goal have no date of their own, so it is asked for.
     val dated = kind == "person" || kind == "goal"
     var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    // Survives the app being put aside while the camera is open.
-    var taking by rememberSaveable { mutableStateOf<String?>(null) }
 
     suspend fun attempt(block: suspend () -> Unit) {
         try {
@@ -110,30 +198,10 @@ private fun PhotoCard(repo: AlbumRepository, kind: String, targetId: String) {
         }
     }
 
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { add(it) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val file = taking?.let(::File)
-        taking = null
-        if (taken && file != null) add(listOf(Uri.fromFile(file)))
-    }
-
     Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (busy) "Pictures · adding…" else "Pictures", style = Type.heading)
         if (dated) DateField("Date of the pictures you add", date) { date = it ?: LocalDate.now().toString() }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LButton("Camera", {
-                val file = File(context.cacheDir, "camera").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.jpg")
-                taking = file.absolutePath
-                try {
-                    camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.photos", file))
-                } catch (e: ActivityNotFoundException) {
-                    error = "There's no camera app on this phone"
-                }
-            }, Modifier.weight(1f), enabled = !busy)
-            LButton("Gallery", {
-                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }, Modifier.weight(1f), enabled = !busy)
-        }
+        PickButtons(!busy, { error = it }, ::add)
         ErrorNote(error)
         if (photos?.isEmpty() == true) Text("No pictures yet.", style = Type.bodySmall)
         photos.orEmpty().withIndex().chunked(3).forEach { row ->

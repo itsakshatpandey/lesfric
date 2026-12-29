@@ -8,6 +8,7 @@ import type { Clock } from '../../../../shared/time/clock.js';
 import type { CommitApi } from '../../commit/index.js';
 import type { ChronicleApi, EntryInfo } from '../chronicle.api.js';
 import { checkTimes } from '../domain/rules.js';
+import { shareCategory, taskWeights } from '../domain/shares.js';
 import type { TimeEntry } from '../domain/types.js';
 import type { CategoryRepository } from '../repositories/category.repository.js';
 import type { EntryRepository } from '../repositories/entry.repository.js';
@@ -63,7 +64,8 @@ export class ChroniclePublicApi implements ChronicleApi {
         ...input,
         description: null,
         focus: null,
-        taskId: null,
+        taskIds: [],
+        taskShares: null,
         categoryId: null,
         personIds: [],
         medium: null,
@@ -81,7 +83,13 @@ export class ChroniclePublicApi implements ChronicleApi {
 
   async categories(ctx: RequestContext) {
     const all = await this.categoryRepo.list(ctx.userId);
-    return all.map(({ id, name, color, autoJournal }) => ({ id, name, color, autoJournal }));
+    return all.map(({ id, name, color, autoJournal, leisure }) => ({
+      id,
+      name,
+      color,
+      autoJournal,
+      leisure,
+    }));
   }
 
   detachPerson(userId: string, personId: string, tx: Tx): Promise<void> {
@@ -91,14 +99,16 @@ export class ChroniclePublicApi implements ChronicleApi {
   private async describe(ctx: RequestContext, entries: TimeEntry[], tx?: Tx): Promise<EntryInfo[]> {
     const tasks = await this.commit.describeTasks(
       ctx,
-      entries.flatMap((e) => e.taskId ?? []),
+      entries.flatMap((e) => e.taskIds),
       tx,
     );
     return entries.map((e) => {
-      const task = e.taskId ? tasks.get(e.taskId) : undefined;
+      const linked = e.taskIds.flatMap((id) => tasks.get(id) ?? []);
+      const shares = linked.length > 0 ? linked : [undefined];
+      const categories = shares.map((task) => shareCategory(task, e.categoryId));
       return {
         id: e.id,
-        label: e.title ?? task?.name ?? 'Untitled',
+        label: e.title ?? (linked.map((t) => t.name).join(', ') || 'Untitled'),
         description: e.description,
         start: e.start,
         end: e.end,
@@ -107,9 +117,11 @@ export class ChroniclePublicApi implements ChronicleApi {
         initiatedBy: e.initiatedBy,
         topic: e.topic,
         reason: e.reason,
-        categoryId: task?.goalId || task?.categoryId ? task.categoryId : e.categoryId,
+        categoryId: categories[0] ?? null,
+        categoryIds: [...new Set(categories.flatMap((c) => c ?? []))],
         focus: e.focus,
-        taskId: e.taskId,
+        taskIds: e.taskIds,
+        taskWeights: taskWeights(e),
       };
     });
   }

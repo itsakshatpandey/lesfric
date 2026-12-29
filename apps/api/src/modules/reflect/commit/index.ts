@@ -139,7 +139,7 @@ export async function createCommitModule(
         new ScheduleService(scheduleRepo, taskRepo, goalRepo, completionRepo, ids),
       ),
     }),
-    api: new PublicApiService(goalRepo, taskRepo, completionRepo, activity, ids),
+    api: new PublicApiService(goalRepo, taskRepo, completionRepo, activity, ids, scheduleRepo),
     jobs: [autoPause],
   };
 }

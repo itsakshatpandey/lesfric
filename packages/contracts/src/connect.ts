@@ -147,7 +147,7 @@ export const ConnectStatsResponseSchema = z.object({
     }),
   ),
   mood: z.object({
-    /** Average tone (-2..2) of every feeling in the range. */
+    /** Average tone (-4..4) of every feeling in the range. */
     baseline: z.number().nullable(),
     /** How many feelings a person needs before they are ranked. */
     minSamples: z.number(),

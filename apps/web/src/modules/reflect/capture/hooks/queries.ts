@@ -1,4 +1,13 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useCallback } from 'react';
 import type {
   CreateEventRequest,
   CreateFeelingRequest,
@@ -40,9 +49,80 @@ export function useThoughts(filter: EntryFilter) {
   });
 }
 
-export function useEvents() {
+/** How many a long list brings at a time. */
+const PAGE = 50;
+
+/** The pages fetched so far as one list, with what `LoadMore` needs to get the next. */
+function usePaged<T, TCursor>(
+  queryKey: readonly unknown[],
+  load: (cursor: TCursor | undefined) => Promise<T[]>,
+  cursorOf: (last: T) => TCursor,
+  enabled = true,
+) {
+  const query = useInfiniteQuery<
+    T[],
+    Error,
+    InfiniteData<T[]>,
+    readonly unknown[],
+    TCursor | undefined
+  >({
+    queryKey,
+    queryFn: ({ pageParam }) => load(pageParam as TCursor | undefined),
+    initialPageParam: undefined,
+    getNextPageParam: (page) => {
+      const last = page.at(-1);
+      return last !== undefined && page.length >= PAGE ? cursorOf(last) : undefined;
+    },
+    enabled,
+  });
+  const { fetchNextPage } = query;
+  const more = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+  return {
+    data: query.data?.pages.flat(),
+    error: query.error,
+    hasMore: query.hasNextPage,
+    busy: query.isFetching || query.isError,
+    more,
+  };
+}
+
+export function useEventPages() {
   const { api } = useCaptureDeps();
-  return useQuery({ queryKey: ['capture', 'events'], queryFn: () => api.listEvents() });
+  return usePaged(
+    ['capture', 'events', 'pages'],
+    (after: { before: string; beforeId: string } | undefined) =>
+      api.listEvents({ limit: PAGE, ...after }),
+    (event) => ({ before: event.at, beforeId: event.id }),
+  );
+}
+
+export function useEventsOn(date: string) {
+  const { api } = useCaptureDeps();
+  return useQuery({
+    queryKey: ['capture', 'events', 'on', date],
+    queryFn: () => api.listEvents({ from: date, to: date }),
+  });
+}
+
+/** The newest `count` events. */
+export function useRecentEvents(count: number) {
+  const { api } = useCaptureDeps();
+  return useQuery({
+    queryKey: ['capture', 'events', 'recent', count],
+    queryFn: () => api.listEvents({ limit: count }),
+  });
+}
+
+/** Particular events, each fetched by id. One that can't be read is left out. */
+export function useEventsById(ids: readonly string[]) {
+  const { api } = useCaptureDeps();
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['capture', 'event', id],
+      queryFn: () => api.getEvent(id),
+    })),
+    combine: (results) => results.flatMap((r) => r.data ?? []),
+  });
 }
 
 export function useEvent(id: string) {
@@ -50,13 +130,14 @@ export function useEvent(id: string) {
   return useQuery({ queryKey: ['capture', 'event', id], queryFn: () => api.getEvent(id) });
 }
 
-export function useJournals(categoryId: string) {
+export function useJournalPages(categoryId: string) {
   const { api } = useCaptureDeps();
-  return useQuery({
-    queryKey: ['capture', 'journals', categoryId],
-    queryFn: () => api.listJournals(categoryId),
-    enabled: categoryId !== '',
-  });
+  return usePaged(
+    ['capture', 'journals', categoryId],
+    (before: string | undefined) => api.listJournals(categoryId, PAGE, before),
+    (page) => page.date,
+    categoryId !== '',
+  );
 }
 
 export function useJournalsOn(date: string) {
@@ -67,14 +148,66 @@ export function useJournalsOn(date: string) {
   });
 }
 
-export function usePlans() {
+export function usePlanPages() {
   const { api } = useCaptureDeps();
-  return useQuery({ queryKey: ['capture', 'plans'], queryFn: () => api.listPlans() });
+  return usePaged(
+    ['capture', 'plans', 'pages'],
+    (before: string | undefined) => api.listPlans({ limit: PAGE, ...(before && { before }) }),
+    (plan) => plan.date,
+  );
+}
+
+export function usePlanOn(date: string) {
+  const { api } = useCaptureDeps();
+  return useQuery({
+    queryKey: ['capture', 'plans', 'on', date],
+    queryFn: () => api.listPlans({ from: date, to: date }),
+    select: (plans) => plans[0],
+  });
+}
+
+/** What a day's plan says, for the dialog that writes it. */
+export function useSavedPlan(date: string) {
+  const plan = usePlanOn(date);
+  return { saved: plan.data, loading: plan.isPending };
+}
+
+export function useDayMark(date: string) {
+  const { api } = useCaptureDeps();
+  return useQuery({
+    queryKey: ['capture', 'day-marks', date],
+    queryFn: () => api.listDayMarks(date, date),
+  });
+}
+
+export function useSaveDayMark() {
+  const { api } = useCaptureDeps();
+  // Nothing left to say about the day removes the mark.
+  return useWrite(
+    async (v: { date: string; title: string | null; rating: number | null }): Promise<void> => {
+      if (v.title === null && v.rating === null) await api.deleteDayMark(v.date);
+      else await api.writeDayMark(v.date, { title: v.title, rating: v.rating });
+    },
+  );
+}
+
+/** What a category's journal page for a day says, for the dialog that writes it. */
+export function useSavedJournal(categoryId: string, date: string) {
+  const pages = useJournalsOn(date);
+  return { saved: pages.data?.find((p) => p.categoryId === categoryId), loading: !pages.data };
 }
 
 export function useProgressNotes() {
   const { api } = useCaptureDeps();
   return useQuery({ queryKey: ['capture', 'progress'], queryFn: () => api.listProgress() });
+}
+
+export function useProgressOn(date: string) {
+  const { api } = useCaptureDeps();
+  return useQuery({
+    queryKey: ['capture', 'progress', date],
+    queryFn: () => api.listProgress({ from: date, to: date }),
+  });
 }
 
 export function useCategoryOptions() {
@@ -122,6 +255,15 @@ export function useSaveThought() {
   return useWrite((v: Save<CreateThoughtRequest, PatchThoughtRequest>) =>
     'id' in v ? api.updateThought(v.id, v.patch) : api.createThought(v.input),
   );
+}
+/** Turns a thought into a task, so that time can be tracked on it. */
+export function useThoughtToTask() {
+  const { api, createTask } = useCaptureDeps();
+  return useWrite(async (thought: { id: string; text: string }) => {
+    const firstLine = thought.text.trim().split('\n')[0] ?? '';
+    const taskId = await createTask(firstLine.slice(0, 200));
+    await api.updateThought(thought.id, { actionable: true, taskId });
+  });
 }
 export function useDeleteThought() {
   const { api } = useCaptureDeps();

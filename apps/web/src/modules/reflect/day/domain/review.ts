@@ -1,3 +1,4 @@
+import { shares } from '../../../../shared/lib/shares';
 import type { GoalPace, Plan } from '@lesfric/contracts';
 import { hoursText } from './format';
 
@@ -88,7 +89,8 @@ interface Block {
 interface Tracked {
   start: string;
   end: string | null;
-  task: { id: string } | null;
+  tasks: { id: string; shareCategoryId: string | null; share: number }[];
+  categoryId: string | null;
 }
 
 export interface Compared {
@@ -116,9 +118,10 @@ export function plannedVsActual(
     row.planned += b.end - b.start;
     out.set(b.task.id, row);
   }
-  for (const e of entries) {
+  for (const e of entries.flatMap((entry) => shares(entry))) {
     const row = e.task ? out.get(e.task.id) : undefined;
-    if (row) row.actual += ((e.end ? Date.parse(e.end) : now) - Date.parse(e.start)) / 60_000;
+    if (!row) continue;
+    row.actual += (((e.end ? Date.parse(e.end) : now) - Date.parse(e.start)) / 60_000) * e.weight;
   }
   return [...out.values()].map((r) => ({ ...r, actual: Math.round(r.actual) }));
 }
@@ -134,10 +137,10 @@ export function estimateRatio(
   today: string,
 ): { ratio: number; samples: number } | null {
   const tracked = new Map<string, number>();
-  for (const e of entries) {
+  for (const e of entries.flatMap((entry) => shares(entry))) {
     if (!e.task || !e.end) continue;
     const key = `${dateOf(e.start)} ${e.task.id}`;
-    const minutes = (Date.parse(e.end) - Date.parse(e.start)) / 60_000;
+    const minutes = ((Date.parse(e.end) - Date.parse(e.start)) / 60_000) * e.weight;
     tracked.set(key, (tracked.get(key) ?? 0) + minutes);
   }
   const planned = new Map<string, number>();
@@ -160,3 +163,51 @@ export function estimateRatio(
       : ((ratios[mid - 1] as number) + (ratios[mid] as number)) / 2;
   return { ratio, samples: ratios.length };
 }
+
+export interface PaceNode {
+  goal: GoalPace;
+  children: PaceNode[];
+}
+
+/**
+ * The goals worth a line, under the goals they belong to. A goal in the middle of a chain is
+ * left out when the goal above it, itself and its one goal below all got the same time: it says
+ * nothing the two ends don't. One with an aim of its own stays.
+ */
+export function paceTree(goals: readonly GoalPace[]): PaceNode[] {
+  const byId = new Map(goals.map((g) => [g.goalId, g]));
+  const shown = new Set<string>();
+  for (const goal of inPlay(goals)) {
+    for (let g: GoalPace | undefined = goal; g && !shown.has(g.goalId);) {
+      shown.add(g.goalId);
+      g = g.parentGoalId ? byId.get(g.parentGoalId) : undefined;
+    }
+  }
+  const below = new Map<string | null, GoalPace[]>();
+  for (const g of goals) {
+    if (!shown.has(g.goalId)) continue;
+    const parent = g.parentGoalId && shown.has(g.parentGoalId) ? g.parentGoalId : null;
+    below.set(parent, [...(below.get(parent) ?? []), g]);
+  }
+  const same = (a: GoalPace, b: GoalPace) => Math.round(a.minutes) === Math.round(b.minutes);
+  const childrenOf = (id: string) =>
+    [...(below.get(id) ?? [])].sort((a, b) => b.minutes - a.minutes);
+  const node = (goal: GoalPace): PaceNode => ({
+    goal,
+    children: childrenOf(goal.goalId).map((child) => {
+      let next = child;
+      for (;;) {
+        const [only, ...others] = childrenOf(next.goalId);
+        if (!only || others.length > 0 || next.aim) break;
+        if (!same(goal, next) || !same(next, only)) break;
+        next = only;
+      }
+      return node(next);
+    }),
+  });
+  return [...(below.get(null) ?? [])].sort((a, b) => b.minutes - a.minutes).map(node);
+}
+
+/** A goal's part of all the time tracked in the week, in percent. */
+export const weekShare = (minutes: number, totalMinutes: number): number =>
+  totalMinutes > 0 ? Math.round((minutes / totalMinutes) * 100) : 0;

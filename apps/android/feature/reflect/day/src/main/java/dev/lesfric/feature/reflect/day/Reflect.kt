@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.day
 
+import dev.lesfric.core.ui.StatPanels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,7 +90,7 @@ fun GoalFeeling(repo: DayRepository, timezone: String, goalId: String) {
         Text("How this goal feels", style = Type.heading)
         Text(signed(feel.average), style = Type.title)
         Text(
-            "On the ${feel.days} days you gave it time and logged a feeling, on a scale of −2 to +2. Your days overall average ${signed(feel.overall)}.",
+            "On the ${feel.days} days you gave it time and logged a feeling, on a scale of −4 to +4. Your days overall average ${signed(feel.overall)}.",
             style = Type.bodySmall,
         )
     }
@@ -138,7 +139,7 @@ private fun Bars(buckets: List<Bucket>) {
                 Text(b.label, style = Type.label, modifier = Modifier.width(96.dp))
                 Box(Modifier.weight(1f).height(8.dp).background(Tokens.raised, Pill)) {
                     b.average?.let {
-                        if (abs(it) > 0.01) Box(Modifier.fillMaxWidth((abs(it) / 2).toFloat().coerceAtMost(1f)).height(8.dp).background(if (it < 0) Tokens.bad else Tokens.good, Pill))
+                        if (abs(it) > 0.01) Box(Modifier.fillMaxWidth((abs(it) / 4).toFloat().coerceAtMost(1f)).height(8.dp).background(if (it < 0) Tokens.bad else Tokens.good, Pill))
                     }
                 }
                 Text(b.average?.let(::signed) ?: "–", style = Type.mono, modifier = Modifier.width(38.dp))
@@ -155,7 +156,7 @@ private fun theDayBefore(f: Factor) = if (f.kind == "person") "You had seen ${f.
 internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () -> Unit) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
-    val loaded = load(repo, "insights") { repo.year(timezone) to repo.calendar(Dates.addDays(today, -90), today) }
+    val loaded = load(repo, "insights") { repo.sinceDecember(timezone) to repo.calendar(maxOf(Dates.addDays(today, -90), INSIGHTS_SINCE), today) }
     Page(onBack) {
         SceneTitle(Place.Stars, "Insights", "What your days add up to")
         ErrorNote(loaded.error)
@@ -163,7 +164,7 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
             if (loaded.error == null) Text("Working it out…", style = Type.bodySmall)
             return@Page
         }
-        Text("Computed from the last year of what you’ve recorded. These are things that happened together, which isn’t the same as one causing the other.", style = Type.bodySmall)
+        Text("Computed from what you’ve recorded since December 2026, with feelings from the 10th. These are things that happened together, which isn’t the same as one causing the other.", style = Type.bodySmall)
         val records = year.records
         val moodDays = year.days.values.count { it.mood != null }
         val needMood = "Shows up once you have logged feelings on $MIN_DAYS different days. You have $moodDays."
@@ -180,7 +181,7 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
                 }
             }
         }
-        Panel("Mood by time and weekday", "Feelings from −2 (bad) to +2 (good). The small number is how many.") {
+        Panel("Mood by time and weekday", "Feelings from −4 (bad) to +4 (good). The small number is how many.") {
             val rhythm = moodRhythm(records.feelings, records.types, zone)
             if (rhythm.days < MIN_DAYS) Empty(needMood)
             else {
@@ -214,7 +215,7 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
                 }
             }
         }
-        Panel("Intended and actual", "Of the tasks you picked for a day, how many were done that day. Last 90 days.") {
+        Panel("Intended and actual", "Of the tasks you picked for a day, how many were done that day. Last 90 days, from December 2026.") {
             val follow = intendedVsActual(calendar.scheduled, records.tasks, today, zone)
             if (follow.planned == 0) Empty("Pick tasks for your days and this fills in once those days have passed.")
             else {
@@ -233,7 +234,7 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
                 AvoidedActions(repo, it, today)
             }
         }
-        Panel("Your time estimates", "Time tracked against the time a task was given on the calendar. Last 90 days.") {
+        Panel("Your time estimates", "Time tracked against the time a task was given on the calendar. Last 90 days, from December 2026.") {
             val estimate = estimateRatio(calendar.scheduled, records.entries, { localDate(it, zone) }, today)
             if (estimate == null) Empty("Shows up after 5 tasks that had a time on the calendar and were tracked.")
             else Text(estimateText(estimate), style = Type.body)
@@ -251,6 +252,7 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
                 Fact(YearMonth.parse(m.month).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)), detail, m.mood?.let(::signed) ?: "–")
             }
         }
+        StatPanels("reflect")
     }
 }
 
@@ -317,7 +319,7 @@ internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, 
             if (seen.isNotEmpty()) Text("You spent some of it with ${list(seen)}.", style = Type.body)
             Text(
                 if (moods.isEmpty()) "You didn’t log how you felt."
-                else "You logged feelings on ${moods.size} ${if (moods.size == 1) "day" else "days"}, averaging ${signed(moods.average())} on a scale of −2 to +2.",
+                else "You logged feelings on ${moods.size} ${if (moods.size == 1) "day" else "days"}, averaging ${signed(moods.average())} on a scale of −4 to +4.",
                 style = Type.body,
             )
         }

@@ -1,3 +1,4 @@
+import { StatPanels } from '../../../stats';
 import { ChevronLeft } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -71,7 +72,7 @@ function Bars({ buckets }: { buckets: Bucket[] }) {
             {b.average !== null && (
               <i
                 data-down={b.average < 0 || undefined}
-                style={{ '--w': Math.abs(b.average) / 2 } as CSSProperties}
+                style={{ '--w': Math.abs(b.average) / 4 } as CSSProperties}
               />
             )}
           </span>
@@ -144,7 +145,7 @@ const monthName = new Intl.DateTimeFormat('en-US', {
 export function InsightsPage() {
   const { timezone } = useInsightsDeps();
   const today = useToday();
-  const year = useYear();
+  const year = useYear({ sinceDecember: true });
   const schedule = useRecentSchedule();
   if (!year.data || !schedule.data) {
     return (
@@ -186,8 +187,8 @@ export function InsightsPage() {
       </Link>
       <h1 className={`${s.title ?? ''} rise`}>Insights</h1>
       <p className={s.lead}>
-        Computed from the last year of what you’ve recorded. These are things that happened
-        together, which isn’t the same as one causing the other.
+        Computed from what you’ve recorded since December 2026, with feelings from the 10th. These
+        are things that happened together, which isn’t the same as one causing the other.
       </p>
       <div className={s.grid}>
         <Panel
@@ -223,7 +224,7 @@ export function InsightsPage() {
         <Panel
           index={1}
           title="Mood by time and weekday"
-          about="Feelings from −2 (bad) to +2 (good). The small number is how many."
+          about="Feelings from −4 (bad) to +4 (good). The small number is how many."
         >
           {rhythm.days < MIN_DAYS ? (
             <Empty>{needMood}</Empty>
@@ -299,7 +300,7 @@ export function InsightsPage() {
         <Panel
           index={4}
           title="Intended and actual"
-          about="Of the tasks you picked for a day, how many were done that day. Last 90 days."
+          about="Of the tasks you picked for a day, how many were done that day. Last 90 days, from December 2026."
         >
           {follow.planned === 0 ? (
             <Empty>Pick tasks for your days and this fills in once those days have passed.</Empty>
@@ -421,6 +422,7 @@ export function InsightsPage() {
         </Panel>
       </div>
       <chronicle.FocusPanel from={addDays(today, -29)} to={today} />
+      <StatPanels section="reflect" />
     </div>
   );
 }

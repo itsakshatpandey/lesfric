@@ -1,6 +1,19 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import dev.lesfric.core.ui.StatPanels
+import java.time.Instant
+import androidx.compose.runtime.mutableIntStateOf
+import dev.lesfric.core.ui.PeriodPicker
+import dev.lesfric.core.network.Period
+import dev.lesfric.core.network.FIRST_DATE
+import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.IOException
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,6 +35,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import dev.lesfric.feature.reflect.chronicle.domain.Focus
+import dev.lesfric.feature.reflect.chronicle.domain.Totals
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,7 +65,9 @@ import dev.lesfric.core.ui.card
 import dev.lesfric.feature.reflect.chronicle.data.Category
 import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.chronicle.data.Entry
+import dev.lesfric.feature.reflect.chronicle.data.shares
 import dev.lesfric.feature.reflect.chronicle.domain.focusOf
+import dev.lesfric.feature.reflect.chronicle.domain.startMs
 import dev.lesfric.feature.reflect.chronicle.domain.Bucket
 import dev.lesfric.feature.reflect.chronicle.domain.DateRange
 import dev.lesfric.feature.reflect.chronicle.domain.Group
@@ -56,8 +76,6 @@ import dev.lesfric.feature.reflect.chronicle.domain.buckets
 import dev.lesfric.feature.reflect.chronicle.domain.duration
 import dev.lesfric.feature.reflect.chronicle.domain.groupings
 import dev.lesfric.feature.reflect.chronicle.domain.heatmap
-import dev.lesfric.feature.reflect.chronicle.domain.presetRange
-import dev.lesfric.feature.reflect.chronicle.domain.presets
 import dev.lesfric.feature.reflect.chronicle.domain.toCsv
 import dev.lesfric.feature.reflect.chronicle.domain.totals
 import java.time.ZoneId
@@ -67,38 +85,74 @@ import kotlin.math.roundToInt
 /** Time statistics for a period: all tracked time, or one category's. */
 @Composable
 internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, now: Long, categoryId: String? = null) {
-    var preset by rememberSaveable { mutableStateOf("30") }
-    var from by rememberSaveable { mutableStateOf(presetRange("30", today).from) }
+    var unit by rememberSaveable { mutableStateOf("week") }
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    var from by rememberSaveable { mutableStateOf(Dates.addDays(today, -29)) }
     var to by rememberSaveable { mutableStateOf(today) }
-    val chosen = if (preset == "custom") DateRange(from, to) else presetRange(preset, today)
-    val valid = chosen.from <= chosen.to && chosen.days <= 366
-    val range = if (valid) chosen else presetRange("30", today)
-    val before = range.previous()
-
+    val period = Period(unit, offset)
+    val everything = unit == "all time"
+    val chosen = if (unit == "custom") DateRange(from, to)
+    else period.span(today)?.let { DateRange(it.from, it.to) } ?: DateRange(FIRST_DATE, today)
+    val valid = chosen.from <= chosen.to
+    val asked = if (valid) chosen else DateRange(today, today)
+    val before = period.previous(today)?.let { DateRange(it.from, it.to) } ?: asked.previous()
     val categories = load(repo, "categories") { repo.categories() }.data.orEmpty()
-    val current = load(repo, range) { repo.entries(range.from, range.to) }
+    val current = load(repo, asked) { repo.entries(asked.from, asked.to) }
     val previous = load(repo, before) { repo.entries(before.from, before.to) }
-    fun keep(list: List<Entry>?) = list.orEmpty().filter {
-        categoryId == null || (if (categoryId == NO_CATEGORY) it.categoryId == null else it.categoryId == categoryId)
+    // On a category's own page, only the shares of the entries that went to it.
+    fun keep(list: List<Entry>?) = if (categoryId == null) list.orEmpty() else list.orEmpty().flatMap { it.shares() }.filter {
+        if (categoryId == NO_CATEGORY) it.categoryId == null else it.categoryId == categoryId
     }
-    val entries = keep(current.data)
-    val sum = totals(entries, range, zone, now)
-    val past = totals(keep(previous.data), before, zone, now)
+    // Only a running timer makes the figures move with the clock.
+    val at = if (current.data.orEmpty().any { it.end == null }) now else 0L
+    val asking = listOf(unit, asked, categoryId)
+    // A year of entries takes a while to add up, so never on the UI thread.
+    val computed by produceState<Figures?>(null, asking, current.data, previous.data, categories, at) {
+        value = withContext(Dispatchers.Default) {
+            val entries = keep(current.data)
+            // All time starts where the records do, and has nothing before it.
+            val range = if (!everything) asked else DateRange(
+                entries.minOfOrNull { it.startMs() }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() } ?: today,
+                today,
+            )
+            // Leisure isn't work to be focused on, so it stays out of the figure.
+            val leisure = categories.filter { it.leisure }.map { it.id }.toSet()
+            Figures(
+                asking, current.data != null, entries, range,
+                totals(entries, range, zone, at),
+                totals(if (everything) emptyList() else keep(previous.data), before, zone, at),
+                focusOf(entries.flatMap { it.shares() }.filterNot { it.categoryId in leisure }, range, zone, at),
+                buckets(entries, range, zone, at),
+                heatmap(entries, range, zone, at),
+            )
+        }
+    }
+    // Not the last period's numbers under this one's name.
+    val result = computed?.takeIf { it.asking == asking }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exportError by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Choice("Period", presets, preset) { preset = it }
-        if (preset == "custom") {
+        PeriodPicker(listOf("week", "month", "year", "all time", "custom"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
+        if (unit == "custom") {
             DateField("From", from) { if (it != null) from = it }
             DateField("To", to) { if (it != null) to = it }
-            if (!valid) ErrorNote("Pick a start date before the end date, at most a year apart.")
-        } else {
-            Text("${Dates.short(range.from, today)} – ${Dates.short(range.to, today)}", style = Type.bodySmall)
+            if (!valid) ErrorNote("Pick a start date before the end date.")
         }
         ErrorNote(current.error ?: previous.error)
+
+        if (result == null || (!result.loaded && current.error == null)) {
+            Text("Adding it up…", style = Type.bodySmall)
+            return@Column
+        }
+        val entries = result.entries
+        val range = result.range
+        val sum = result.sum
+        val past = result.past
 
         val figures = listOf(
             Triple("Total tracked", duration(sum.total), sum.total to past.total),
@@ -116,9 +170,7 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
             }
         }
 
-        // Leisure isn't work to be focused on, so it stays out of the figure.
-        val leisure = categories.filter { it.leisure }.map { it.id }.toSet()
-        focusOf(entries.filterNot { it.categoryId in leisure }, range.dates, zone, now)?.let { focus ->
+        result.focus?.let { focus ->
             Text(
                 "${focus.percent}% focus · ${duration(focus.distracted)} distracted, measured on ${duration(focus.measured)}",
                 style = Type.body,
@@ -126,21 +178,59 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
         }
 
         if (sum.entries == 0) {
-            if (current.data != null) Text("No time tracked in this period.", style = Type.bodySmall)
+            if (result.loaded) Text("No time tracked in this period.", style = Type.bodySmall)
         } else {
-            Trend(buckets(entries, range, zone, now), categories, today)
-            Breakdown(entries, categories, range, zone, now, inCategory = categoryId != null)
-            Heat(heatmap(entries, range, zone, now))
+            Trend(result.trend, categories, today)
+            Breakdown(entries, categories, range, zone, at, inCategory = categoryId != null)
+            Heat(result.heat)
             LButton("Export CSV", {
-                val send = Intent(Intent.ACTION_SEND)
-                    .setType("text/csv")
-                    .putExtra(Intent.EXTRA_SUBJECT, "chronicle-${range.from}-to-${range.to}.csv")
-                    .putExtra(Intent.EXTRA_TEXT, toCsv(entries, categories, zone))
-                context.startActivity(Intent.createChooser(send, "Export CSV"))
+                scope.launch {
+                    try {
+                        shareCsv(context, "chronicle-${range.from}-to-${range.to}.csv") { toCsv(entries, categories, zone) }
+                        exportError = null
+                    } catch (e: IOException) {
+                        exportError = "Couldn't write the file"
+                    }
+                }
             }, Modifier.fillMaxWidth())
+            ErrorNote(exportError)
         }
+        if (categoryId == null) StatPanels("chronicle")
     }
 }
+
+/** Shares the CSV as a file: a year of it is too big to hand over as text, which crashes the app. */
+private suspend fun shareCsv(context: Context, name: String, csv: () -> String) {
+    val file = withContext(Dispatchers.IO) {
+        File(context.cacheDir, "export").apply { mkdirs() }.resolve(name).apply { writeText(csv()) }
+    }
+    // The album feature declares this provider, and the export folder in it.
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.photos", file)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/csv")
+        .putExtra(Intent.EXTRA_SUBJECT, name)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The chooser takes its permission to read from the clip.
+    send.clipData = ClipData.newRawUri(name, uri)
+    context.startActivity(Intent.createChooser(send, "Export CSV"))
+}
+
+/** Everything on the screen that has to be added up from the entries. */
+private class Figures(
+    val asking: List<Any?>,
+    val loaded: Boolean,
+    val entries: List<Entry>,
+    val range: DateRange,
+    val sum: Totals,
+    val past: Totals,
+    val focus: Focus?,
+    val trend: List<Bucket>,
+    val heat: Array<LongArray>,
+)
+
+/** A year can have thousands of descriptions; more rows than this are shown only on request. */
+private const val ROWS = 30
 
 @Composable
 private fun Figure(label: String, value: String, now: Long, before: Long, hero: Boolean, modifier: Modifier) {
@@ -215,14 +305,20 @@ private fun Trend(data: List<Bucket>, categories: List<Category>, today: String)
 @Composable
 private fun Breakdown(entries: List<Entry>, categories: List<Category>, range: DateRange, zone: ZoneId, now: Long, inCategory: Boolean) {
     var by by rememberSaveable { mutableStateOf(if (inCategory) "goal" else "category") }
-    val groups = breakdown(entries, by, categories, range, zone, now)
+    val groups by produceState(emptyList<Group>(), entries, by, categories, range, now) {
+        value = withContext(Dispatchers.Default) { breakdown(entries, by, categories, range, zone, now) }
+    }
+    var shown by remember(by, range) { mutableIntStateOf(ROWS) }
     val total = groups.sumOf { it.ms }.coerceAtLeast(1)
     Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Where it went", style = Type.heading)
         Choice("Group by", groupings.filter { !inCategory || it.first != "category" }, by) { by = it }
-        groups.forEach { group ->
+        groups.take(shown).forEach { group ->
             val color = if (group.categoryId != null) look(group.categoryId, categories).second else Tokens.signal
             GroupRow(by, group, total, color)
+        }
+        if (groups.size > shown) {
+            LButton("Show more · ${groups.size - shown} left", { shown += ROWS }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -246,11 +342,14 @@ private fun GroupRow(by: String, group: Group, total: Long, color: Color) {
             Box(Modifier.fillMaxWidth(share).height(6.dp).background(color, Pill))
         }
         if (open) {
-            group.children.forEach { child ->
+            group.children.take(ROWS).forEach { child ->
                 Row(Modifier.padding(start = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(child.name, style = Type.bodySmall.copy(color = Tokens.text), modifier = Modifier.weight(1f))
                     Text(duration(child.ms), style = Type.mono)
                 }
+            }
+            if (group.children.size > ROWS) {
+                Text("and ${group.children.size - ROWS} more", style = Type.bodySmall, modifier = Modifier.padding(start = 10.dp))
             }
         }
     }

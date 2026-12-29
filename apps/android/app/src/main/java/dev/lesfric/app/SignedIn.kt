@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.lesfric.core.ui.LocalPeopleSlots
 import dev.lesfric.core.ui.LocalPhotoSlots
+import dev.lesfric.core.ui.LocalStatSlots
 import dev.lesfric.feature.record.RecordScreens
 import dev.lesfric.feature.collect.CollectScreen
 import dev.lesfric.feature.reflect.album.photoSlots
@@ -77,6 +78,11 @@ import dev.lesfric.feature.reflect.commit.ui.CategoryOption
 import dev.lesfric.feature.reflect.commit.ui.CommitScreens
 import dev.lesfric.feature.reflect.commit.ui.DayTimeline
 import dev.lesfric.feature.reflect.commit.ui.TaskDetails
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import dev.lesfric.feature.reflect.commit.data.TimeNote
+import dev.lesfric.feature.reflect.commit.data.NotedTask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -89,13 +95,23 @@ import dev.lesfric.feature.reflect.day.ReflectScreens
 import kotlinx.coroutines.launch
 
 /** Feeds the charts on Commit's goal page from Chronicle. */
-private class ChronicleStats(private val repo: ChronicleRepository) : TimeStatsSource {
+private class ChronicleStats(private val repo: ChronicleRepository, private val zone: ZoneId) : TimeStatsSource {
     override val available = true
-    override suspend fun series(goalId: String, range: String) =
-        repo.goalStats(goalId, range).series.map { TimePoint(it.label, it.minutes) }
-    override suspend fun breakdown(goalId: String, range: String) =
-        repo.goalStats(goalId, range).breakdown.map { TimeSlice(it.name, it.minutes) }
+    override suspend fun series(goalId: String, range: String, offset: Int) =
+        repo.goalStats(goalId, range, offset).series.map { TimePoint(it.label, it.minutes) }
+    override suspend fun breakdown(goalId: String, range: String, offset: Int) =
+        repo.goalStats(goalId, range, offset).breakdown.map { TimeSlice(it.name, it.minutes) }
     override suspend fun taskTotals() = repo.taskTotals().associate { it.taskId to it.minutes }
+    override suspend fun notes(goalId: String) = repo.goalNotes(goalId).map { note ->
+        val start = Instant.parse(note.start)
+        TimeNote(
+            start.atZone(zone).toLocalDate().toString(),
+            note.end?.let { Duration.between(start, Instant.parse(it)).toMinutes().toInt() },
+            note.title,
+            note.description,
+            note.tasks.map { NotedTask(it.id, it.name, it.goalName) },
+        )
+    }
 }
 
 private enum class Section(val title: String) {
@@ -107,7 +123,7 @@ fun SignedIn(container: AppContainer, user: User) {
     var section by rememberSaveable { mutableStateOf(Section.Chronicle) }
     val screens = rememberSaveableStateHolder()
     val chronicle = container.chronicle
-    val stats = remember(chronicle) { ChronicleStats(chronicle) }
+    val stats = remember(chronicle, user.timezone) { ChronicleStats(chronicle, ZoneId.of(user.timezone)) }
 
     KeepTimerInSync(container)
     KeepReminders(container, user.timezone)
@@ -131,9 +147,11 @@ fun SignedIn(container: AppContainer, user: User) {
 
     val documents = remember(container.record) { documentSlots(container.record) }
 
+    val patterns = remember(container.stats, day) { statSlots(container.stats) { day.revision.collectAsState().value } }
+
     CompositionLocalProvider(
         LocalPeopleSlots provides people, LocalCaptureSlots provides captureForms,
-        LocalPhotoSlots provides photos, LocalDocumentSlots provides documents,
+        LocalPhotoSlots provides photos, LocalDocumentSlots provides documents, LocalStatSlots provides patterns,
     ) {
     Column(Modifier.fillMaxSize()) {
         // The bar below takes care of the keyboard and navigation insets, so the screens must not add them again.

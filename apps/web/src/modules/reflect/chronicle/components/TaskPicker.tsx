@@ -6,47 +6,23 @@ import type { TaskOption } from '../api/chronicle-api';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import { useGoalOptions, useOpenTasks } from '../hooks/queries';
 import s from './entry-form.module.css';
-
-/** What the entry should be linked to: nothing, an existing task, or a task to create. */
-export type TaskChoice =
-  | { kind: 'none' }
-  | {
-      kind: 'task';
-      id: string;
-      name: string;
-      goalId: string | null;
-      goalName: string;
-      categoryId: string | null;
-    }
-  | { kind: 'new'; name: string; goalId: string | null };
+import { NEW_TASK, NO_TASK, sharesOf, type TaskChoice } from './task-choice';
 
 interface Props {
   value: TaskChoice;
   onChange: (value: TaskChoice) => void;
-  /** A chip without a label and without task creation, for the timer bar. */
+  /**
+   * A chip without a label and without task creation, for the timer bar. It reports the
+   * choice once the list closes, since each report there is saved.
+   */
   compact?: boolean;
 }
 
-/** Field by field: the task from the API has a `kind` of its own. */
-function choiceOf(task: TaskOption): TaskChoice {
-  return {
-    kind: 'task',
-    id: task.id,
-    name: task.name,
-    goalId: task.goalId,
-    goalName: task.goalName,
-    categoryId: task.categoryId,
-  };
-}
-
-/** Whether the entry chooses its own category: a task under a goal, or with one, brings it. */
-export function takesCategory(choice: TaskChoice): boolean {
-  if (choice.kind === 'task') return choice.goalId === null && !choice.categoryId;
-  return choice.kind === 'none' || choice.goalId === null;
-}
-
-/** Picks the task for a time entry. Only tasks that aren't completed are offered. */
-export function TaskPicker({ value, onChange, compact }: Props) {
+/** Picks the tasks for a time entry. Only tasks that aren't completed are offered. */
+export function TaskPicker({ value: given, onChange, compact }: Props) {
+  // What has been ticked while the compact list is open.
+  const [draft, setDraft] = useState<TaskChoice | null>(null);
+  const value = draft ?? given;
   const id = useId();
   const tasks = useOpenTasks();
   const goals = useGoalOptions();
@@ -72,22 +48,51 @@ export function TaskPicker({ value, onChange, compact }: Props) {
     el.style.bottom = up ? `${String(window.innerHeight - box.top + 6)}px` : 'auto';
   }
 
-  function choose(next: TaskChoice) {
-    onChange(next);
+  function choose(picked: TaskChoice) {
+    // Multipliers chosen for one set of tasks mean nothing for another.
+    const same =
+      picked.tasks.map((t) => t.id).join() === value.tasks.map((t) => t.id).join() &&
+      !picked.newTask === !value.newTask;
+    const next = same ? picked : { ...picked, multipliers: {} };
+    if (compact) setDraft(next);
+    else onChange(next);
+  }
+
+  function toggle(task: TaskOption) {
+    const without = value.tasks.filter((t) => t.id !== task.id);
+    choose({
+      ...value,
+      tasks: without.length < value.tasks.length ? without : [...value.tasks, task],
+    });
+  }
+
+  function close() {
     panel.current?.hidePopover();
     trigger.current?.focus();
   }
 
+  const chosen = new Set(value.tasks.map((t) => t.id));
+  const names = [...value.tasks.map((t) => t.name), ...(value.newTask ? ['New task'] : [])];
+  function setNew(patch: Partial<NonNullable<TaskChoice['newTask']>>) {
+    if (value.newTask) choose({ ...value, newTask: { ...value.newTask, ...patch } });
+  }
+
+  const { error } = sharesOf(value);
+  // What a blank multiplier stands for while none are typed.
+  const equal = String(Math.round(1000 / Math.max(1, names.length)) / 1000);
+
   const needle = query.trim().toLowerCase();
-  const shown = (tasks.data ?? []).filter(
-    (t) =>
-      !needle || t.name.toLowerCase().includes(needle) || t.goalName.toLowerCase().includes(needle),
-  );
+  // Chosen tasks stay on top, including ones that are no longer open.
+  const shown = needle
+    ? (tasks.data ?? []).filter(
+        (t) => t.name.toLowerCase().includes(needle) || t.goalName.toLowerCase().includes(needle),
+      )
+    : [...value.tasks, ...(tasks.data ?? []).filter((t) => !chosen.has(t.id))];
 
   return (
     <>
       <div className={compact ? s.compact : ui.field}>
-        <span id={`${id}-label`}>Task</span>
+        <span id={`${id}-label`}>{names.length > 1 ? 'Tasks' : 'Task'}</span>
         <button
           ref={trigger}
           type="button"
@@ -96,10 +101,8 @@ export function TaskPicker({ value, onChange, compact }: Props) {
           aria-haspopup="listbox"
           aria-labelledby={`${id}-label ${id}-value`}
         >
-          <span id={`${id}-value`} className={value.kind === 'none' ? ui.placeholder : s.clip}>
-            {value.kind === 'none' && 'No task'}
-            {value.kind === 'task' && value.name}
-            {value.kind === 'new' && 'New task'}
+          <span id={`${id}-value`} className={names.length === 0 ? ui.placeholder : s.clip}>
+            {names.join(', ') || 'No task'}
           </span>
           <ChevronDown size={17} />
         </button>
@@ -114,7 +117,12 @@ export function TaskPicker({ value, onChange, compact }: Props) {
             place();
           }}
           onToggle={(e) => {
-            if (e.newState === 'open') search.current?.focus();
+            if (e.newState === 'open') {
+              search.current?.focus();
+            } else if (draft) {
+              onChange(draft);
+              setDraft(null);
+            }
           }}
         >
           <label className={s.search}>
@@ -132,23 +140,29 @@ export function TaskPicker({ value, onChange, compact }: Props) {
                 if (e.key !== 'Enter') return;
                 e.preventDefault();
                 const [first] = shown;
-                if (first) choose(choiceOf(first));
+                if (first) toggle(first);
               }}
             />
           </label>
-          <div className={s.choices} role="listbox" aria-label="Open tasks">
+          <div
+            className={s.choices}
+            role="listbox"
+            aria-label="Open tasks"
+            aria-multiselectable="true"
+          >
             {!needle && (
               <button
                 type="button"
                 role="option"
-                aria-selected={value.kind === 'none'}
+                aria-selected={names.length === 0}
                 className={s.choice}
                 onClick={() => {
-                  choose({ kind: 'none' });
+                  choose(NO_TASK);
+                  close();
                 }}
               >
                 <span>No task</span>
-                {value.kind === 'none' && <Check size={16} />}
+                {names.length === 0 && <Check size={16} />}
               </button>
             )}
             {shown.map((t) => (
@@ -156,17 +170,17 @@ export function TaskPicker({ value, onChange, compact }: Props) {
                 key={t.id}
                 type="button"
                 role="option"
-                aria-selected={value.kind === 'task' && value.id === t.id}
+                aria-selected={chosen.has(t.id)}
                 className={s.choice}
                 onClick={() => {
-                  choose(choiceOf(t));
+                  toggle(t);
                 }}
               >
                 <span>
                   {t.name}
                   <small>{t.goalId ? t.goalName : 'No goal'}</small>
                 </span>
-                {value.kind === 'task' && value.id === t.id && <Check size={16} />}
+                {chosen.has(t.id) && <Check size={16} />}
               </button>
             ))}
             {tasks.data && shown.length === 0 && needle && (
@@ -178,7 +192,8 @@ export function TaskPicker({ value, onChange, compact }: Props) {
               type="button"
               className={s.create}
               onClick={() => {
-                choose({ kind: 'new', name: query.trim(), goalId: null });
+                choose({ ...value, newTask: { name: query.trim(), goalId: null } });
+                close();
               }}
             >
               <Plus size={16} />
@@ -187,23 +202,51 @@ export function TaskPicker({ value, onChange, compact }: Props) {
           )}
         </div>
       </div>
-      {value.kind === 'new' && (
+      {!compact && names.length > 1 && (
+        <fieldset className={s.newTask}>
+          <legend className={s.length}>Multipliers, adding up to 1. Blank is an equal part.</legend>
+          {[
+            ...value.tasks,
+            ...(value.newTask ? [{ id: NEW_TASK, name: value.newTask.name || 'New task' }] : []),
+          ].map((t) => (
+            <TextField
+              key={t.id}
+              label={t.name}
+              type="number"
+              min={0}
+              max={1}
+              step="any"
+              placeholder={equal}
+              value={value.multipliers[t.id] ?? ''}
+              onChange={(e) => {
+                choose({ ...value, multipliers: { ...value.multipliers, [t.id]: e.target.value } });
+              }}
+            />
+          ))}
+          {error && (
+            <p className={s.problem} role="alert">
+              {error}
+            </p>
+          )}
+        </fieldset>
+      )}
+      {value.newTask && (
         <div className={s.newTask}>
           <TextField
             label="New task"
             required
             autoFocus
             maxLength={200}
-            value={value.name}
+            value={value.newTask.name}
             onChange={(e) => {
-              onChange({ ...value, name: e.target.value });
+              setNew({ name: e.target.value });
             }}
           />
           <Select
             label="In goal"
-            value={value.goalId ?? ''}
+            value={value.newTask.goalId ?? ''}
             onChange={(goalId) => {
-              onChange({ ...value, goalId: goalId || null });
+              setNew({ goalId: goalId || null });
             }}
             searchable
             options={[
@@ -218,13 +261,22 @@ export function TaskPicker({ value, onChange, compact }: Props) {
             <NewGoal
               initialName={newGoal}
               onSaved={(goalId) => {
-                onChange({ ...value, goalId });
+                setNew({ goalId });
               }}
               onClose={() => {
                 setNewGoal(null);
               }}
             />
           )}
+          <button
+            type="button"
+            className={s.link}
+            onClick={() => {
+              choose({ ...value, newTask: null });
+            }}
+          >
+            Don’t create it
+          </button>
         </div>
       )}
     </>

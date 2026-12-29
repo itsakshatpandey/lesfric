@@ -76,7 +76,12 @@ export async function createAlbumModule({
     const { id } = parseParams(PhotoIdParamsSchema, req);
     const file = await photos.file(requireCtx(req), id);
     if (!file) throw new NotFoundError('Picture', id);
-    res.set('X-Content-Type-Options', 'nosniff').type(file.mimeType).send(Buffer.from(file.bytes));
+    res
+      .set('X-Content-Type-Options', 'nosniff')
+      // A picture never changes under its id, so a browser need not ask for it twice.
+      .set('Cache-Control', 'private, max-age=31536000, immutable')
+      .type(file.mimeType)
+      .send(Buffer.from(file.bytes));
   });
   router.delete('/photos/:id', async (req, res) => {
     await photos.delete(requireCtx(req), parseParams(PhotoIdParamsSchema, req).id);

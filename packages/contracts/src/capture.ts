@@ -22,8 +22,8 @@ const feelingTypeFields = {
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, { error: 'a colour like #7f9f74' })
     .transform((v) => v.toLowerCase()),
-  /** From -2 (bad) to 2 (good). It is what mood statistics average. */
-  tone: z.int().min(-2).max(2),
+  /** From -4 (bad) to 4 (good). It is what mood statistics average. */
+  tone: z.int().min(-4).max(4),
 };
 
 export const CreateFeelingTypeRequestSchema = z.strictObject(feelingTypeFields);
@@ -91,6 +91,8 @@ export const FeelingResponseSchema = z.object({
   moment: MomentSchema,
   eventIds: z.array(IdSchema),
   interactionIds: z.array(IdSchema),
+  /** Only the day and moment are known: `at` holds a stand-in time. */
+  untimed: z.boolean(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -105,6 +107,11 @@ const thoughtFields = {
   moment: MomentSchema,
   eventIds: EventIdsSchema,
   interactionIds: InteractionIdsSchema,
+  /** Something to do, not only to remember. */
+  actionable: z.boolean(),
+  done: z.boolean(),
+  /** The task it was turned into, if it was. */
+  taskId: IdSchema.nullable(),
 };
 
 export const CreateThoughtRequestSchema = z
@@ -127,6 +134,9 @@ export const ThoughtResponseSchema = z.object({
   moment: MomentSchema,
   eventIds: z.array(IdSchema),
   interactionIds: z.array(IdSchema),
+  actionable: z.boolean(),
+  doneAt: IsoDateTimeSchema.nullable(),
+  taskId: IdSchema.nullable(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -134,7 +144,8 @@ export type ThoughtResponse = z.infer<typeof ThoughtResponseSchema>;
 
 // Listing thoughts and feelings
 
-const MAX_RANGE_DAYS = 366;
+/** Long enough for "all time" statistics. */
+const MAX_RANGE_DAYS = 36_600;
 
 const range = { from: DateStringSchema.optional(), to: DateStringSchema.optional() };
 type Range = { from?: string | undefined; to?: string | undefined };
@@ -150,7 +161,15 @@ const orderedError = {
 };
 
 export const CaptureListQuerySchema = z
-  .strictObject({ personId: IdSchema.optional(), eventId: IdSchema.optional(), ...range })
+  .strictObject({
+    personId: IdSchema.optional(),
+    eventId: IdSchema.optional(),
+    /** Only what is about some event or interaction. */
+    linked: z.literal('true').optional(),
+    /** Only thoughts marked as something to do. */
+    actionable: z.literal('true').optional(),
+    ...range,
+  })
   .refine(bothEnds, bothEndsError)
   .refine(ordered, orderedError);
 export type CaptureListQuery = z.infer<typeof CaptureListQuerySchema>;
@@ -185,8 +204,17 @@ export const EventResponseSchema = z.object({
 });
 export type EventResponse = z.infer<typeof EventResponseSchema>;
 
+/** A page of a long list. Without `limit`, everything asked for comes at once. */
+const limit = z.coerce.number().int().min(1).max(200).optional();
+
 export const EventListQuerySchema = z
-  .strictObject(range)
+  .strictObject({
+    ...range,
+    limit,
+    /** Continues after this event: its `at`, and its id to settle a tie. */
+    before: z.iso.datetime({ offset: true }).optional(),
+    beforeId: IdSchema.optional(),
+  })
   .refine(bothEnds, bothEndsError)
   .refine(ordered, orderedError);
 export type EventListQuery = z.infer<typeof EventListQuerySchema>;
@@ -212,9 +240,19 @@ export const JournalResponseSchema = z.object({
 export type JournalResponse = z.infer<typeof JournalResponseSchema>;
 
 export const JournalListQuerySchema = z
-  .strictObject({ categoryId: IdSchema.optional(), ...range })
+  .strictObject({
+    categoryId: IdSchema.optional(),
+    ...range,
+    limit,
+    /** Continues with the days before this one. */
+    before: DateStringSchema.optional(),
+  })
   .refine(bothEnds, bothEndsError)
-  .refine(ordered, orderedError);
+  .refine(ordered, orderedError)
+  // Across categories a day has several pages, and a cut between days would lose some.
+  .refine((q) => q.limit === undefined || q.categoryId !== undefined, {
+    error: 'send a categoryId to page through journals',
+  });
 export type JournalListQuery = z.infer<typeof JournalListQuerySchema>;
 
 export const JournalParamsSchema = z.object({ categoryId: IdSchema, date: DateStringSchema });
@@ -231,12 +269,34 @@ export const PlanResponseSchema = z.object({
 export type PlanResponse = z.infer<typeof PlanResponseSchema>;
 
 export const PlanListQuerySchema = z
-  .strictObject(range)
+  .strictObject({ ...range, limit, before: DateStringSchema.optional() })
   .refine(bothEnds, bothEndsError)
   .refine(ordered, orderedError);
 export type PlanListQuery = z.infer<typeof PlanListQuerySchema>;
 
 export const PlanParamsSchema = z.object({ date: DateStringSchema });
+
+// Day marks: what a day is called and how it went, at most one per day
+
+export const DayMarkResponseSchema = z.object({
+  date: DateStringSchema,
+  title: z.string().nullable(),
+  /** Out of 10. */
+  rating: z.number().nullable(),
+  /** Rated on an earlier scale, so not comparable with the ratings after it. */
+  oldScale: z.boolean(),
+});
+export type DayMarkResponse = z.infer<typeof DayMarkResponseSchema>;
+
+export const WriteDayMarkRequestSchema = z
+  .strictObject({
+    title: z.string().trim().min(1).max(300).nullable(),
+    rating: z.number().min(0).max(10).nullable(),
+  })
+  .refine((m) => m.title !== null || m.rating !== null, {
+    error: 'send a title, a rating, or both',
+  });
+export type WriteDayMarkRequest = z.infer<typeof WriteDayMarkRequestSchema>;
 
 // Progress
 

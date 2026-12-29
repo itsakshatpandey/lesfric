@@ -1,6 +1,7 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
 import androidx.compose.ui.unit.sp
+import dev.lesfric.feature.reflect.chronicle.domain.DateRange
 import dev.lesfric.feature.reflect.chronicle.domain.focusOf
 import dev.lesfric.feature.reflect.chronicle.domain.drawnEnd
 import androidx.compose.foundation.horizontalScroll
@@ -89,19 +90,24 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.add
+import dev.lesfric.feature.reflect.chronicle.domain.goalNames
+import dev.lesfric.feature.reflect.chronicle.domain.ownCategory
 import androidx.compose.material.icons.rounded.PlayArrow
 import java.time.Instant
 import java.time.ZoneId
 
 /** The same thing again: same task if it is still open, otherwise same name and category. */
 private fun continuing(entry: Entry) = buildJsonObject {
-    val task = entry.task
-    if (task != null && task.status != "completed" && task.status != "cancelled") {
+    val open = entry.tasks.filter { it.status != "completed" && it.status != "cancelled" }
+    if (open.isNotEmpty()) {
         put("title", JsonPrimitive(entry.title))
-        put("taskId", task.id)
+        putJsonArray("taskIds") { open.forEach { add(it.id) } }
+        put("categoryId", JsonPrimitive(entry.ownCategory()))
     } else {
         put("title", entry.label())
-        put("categoryId", JsonPrimitive(if (task == null) entry.categoryId else null))
+        put("categoryId", JsonPrimitive(if (entry.tasks.isEmpty()) entry.categoryId else null))
     }
 }
 
@@ -259,7 +265,7 @@ private fun DayView(
         IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous day", { onDate(Dates.addDays(date, -1)) })
         Column(Modifier.weight(1f).clickable { onDate(today) }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (date == today) "Today" else Dates.short(date, today), style = Type.heading)
-            val focus = focusOf(day.data.orEmpty(), listOf(date), zone, now)?.let { " · ${it.percent}% focus" }.orEmpty()
+            val focus = focusOf(day.data.orEmpty(), DateRange(date, date), zone, now)?.let { " · ${it.percent}% focus" }.orEmpty()
             Text(if (total > 0) "${duration(total)} tracked$focus" else "Nothing tracked", style = Type.label)
         }
         IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next day", { if (date < today) onDate(Dates.addDays(date, 1)) })
@@ -401,7 +407,7 @@ private fun ListView(
                         val start = clock(minutesOf(Instant.ofEpochMilli(entry.startMs()), zone))
                         val end = entry.end?.let { clock(minutesOf(Instant.parse(it), zone)) } ?: "now"
                         Text(
-                            listOfNotNull("$start – $end", entry.focus?.let { "$it% focus" }, entry.task?.goalName?.ifEmpty { null }, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
+                            listOfNotNull("$start – $end", entry.focus?.let { "$it% focus" }, entry.goalNames().ifEmpty { null }, "overlaps".takeIf { entry.overlaps }).joinToString(" · "),
                             style = Type.label.copy(color = if (entry.overlaps) Tokens.warn else Tokens.text2),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )

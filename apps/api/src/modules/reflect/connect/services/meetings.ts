@@ -13,10 +13,28 @@ export class MeetingSource {
     private readonly clock: Clock,
   ) {}
 
-  async all(ctx: RequestContext): Promise<Meeting[]> {
+  /** Every meeting, or only one person's, or only those since a moment. */
+  async all(
+    ctx: RequestContext,
+    { personId, since }: { personId?: string; since?: Date } = {},
+  ): Promise<Meeting[]> {
     const [standalone, entries] = await Promise.all([
-      this.interactions.list(ctx.userId, {}),
-      this.chronicle.listEntries(ctx, { withPerson: true }),
+      this.interactions.list(ctx.userId, {
+        ...(personId && { personId }),
+        ...(since && {
+          range: {
+            from: since,
+            // Nothing is logged ahead of time, so these only need to be past any date.
+            to: new Date('9999-01-01'),
+            fromDate: toDateStringInZone(since, ctx.timezone),
+            toDate: '9999-12-31',
+          },
+        }),
+      }),
+      this.chronicle.listEntries(ctx, {
+        withPerson: personId ?? true,
+        ...(since && { from: since }),
+      }),
     ]);
     const linkedIds = [...new Set(standalone.flatMap((i) => i.timeEntryId ?? []))];
     const linked = new Map(

@@ -254,7 +254,9 @@ private fun ThoughtForm(
     onDismiss: () -> Unit,
     initialEvents: List<String> = emptyList(),
     initialInteractions: List<String> = emptyList(),
+    initialActionable: Boolean = false,
 ) {
+    var actionable by remember { mutableStateOf(thought?.actionable ?: initialActionable) }
     var text by remember { mutableStateOf(thought?.text ?: "") }
     var moment by remember { mutableStateOf(thought?.moment ?: initialMoment) }
     var personIds by remember { mutableStateOf(thought?.personIds ?: initialPeople) }
@@ -264,6 +266,7 @@ private fun ThoughtForm(
     val action = rememberAction()
     Sheet(if (thought == null) "New thought" else "Edit thought", onDismiss) {
         LTextField("What’s on your mind?", text, { text = it }, singleLine = false, minLines = 4)
+        Chip(if (actionable) "✓ Something to act on" else "Something to act on", actionable, { actionable = !actionable })
         MomentChips(moment) { moment = it }
         WhenFields(time)
         LocalPeopleSlots.current?.Picker("About", personIds) { personIds = it }
@@ -278,6 +281,7 @@ private fun ThoughtForm(
             var problem: String? = null
             val body = buildJsonObject {
                 put("text", text.trim())
+                put("actionable", actionable)
                 put("moment", moment)
                 put("personIds", ids(personIds))
                 put("eventIds", ids(eventIds))
@@ -298,10 +302,13 @@ private fun EventForm(repo: CaptureRepository, zone: ZoneId, event: Event?, date
     val firstDay = remember { event?.let { Instant.parse(it.at).atZone(zone).toLocalDate().toString() } ?: date ?: today }
     var day by remember { mutableStateOf(firstDay) }
     val action = rememberAction()
+    val draft = LocalPhotoSlots.current?.rememberDraft()
+    // Set once a new event is saved, so that trying a failed picture again doesn't make a second one.
+    var createdId by remember { mutableStateOf<String?>(null) }
     Sheet(if (event == null) "New event" else "Edit event", onDismiss) {
         LTextField("What happened?", text, { text = it }, singleLine = false, minLines = 3)
         DateField("On", day) { if (it != null) day = it }
-        if (event == null) Text("Save the event first to add pictures to it.", style = Type.bodySmall)
+        if (event == null) draft?.Card()
         else LocalPhotoSlots.current?.Photos("event", event.id)
         ErrorNote(action.error)
         SheetActions("Save", {
@@ -315,7 +322,13 @@ private fun EventForm(repo: CaptureRepository, zone: ZoneId, event: Event?, date
                 }
             }
             if (day > today) action.error = "That hasn’t happened yet"
-            else action.run(then = onDismiss) { repo.saveEvent(event?.id, body) }
+            else action.run(then = onDismiss) {
+                val saved = repo.saveEvent(event?.id ?: createdId, body)
+                if (event == null) {
+                    createdId = saved.id
+                    draft?.upload("event", saved.id)
+                }
+            }
         }, onDismiss, enabled = !action.busy && text.isNotBlank())
         if (event != null) DeleteButton("event", action, onDismiss) { repo.deleteEvent(event.id) }
     }
@@ -443,17 +456,24 @@ internal fun FeelingSheet(
 internal fun ThoughtSheet(
     repo: CaptureRepository, zone: ZoneId, thought: Thought?, initialPeople: List<String>, date: String? = null,
     initialMoment: String = "day", onDismiss: () -> Unit, initialEvents: List<String> = emptyList(),
-    initialInteractions: List<String> = emptyList(),
+    initialInteractions: List<String> = emptyList(), initialActionable: Boolean = false,
 ) {
     var editing by remember { mutableStateOf(thought == null) }
     if (editing || thought == null) {
-        ThoughtForm(repo, zone, thought, initialPeople, date, initialMoment, onDismiss, initialEvents, initialInteractions)
+        ThoughtForm(repo, zone, thought, initialPeople, date, initialMoment, onDismiss, initialEvents, initialInteractions, initialActionable)
         return
     }
+    val action = rememberAction()
     ViewSheet("Thought", { editing = true }, onDismiss) {
         Fact("When", whenLabel(thought.at, zone) + (momentLabel(thought.moment)?.let { " · $it" } ?: ""))
         Prose("Thought", thought.text)
         LocalPeopleSlots.current?.Names("About", thought.personIds)
+        ErrorNote(action.error)
+        if (thought.actionable) Fact("To act on", if (thought.doneAt != null) "Done" else "Open")
+        // Closed after either, since what is shown here is from before the change.
+        if (!thought.actionable) LButton("Mark to act on", { action.run(then = onDismiss) { repo.markActionable(thought.id) } })
+        else if (thought.taskId != null) Text("Made into a task", style = Type.bodySmall)
+        else LButton("Make it a task", { action.run(then = onDismiss) { repo.makeTask(thought) } })
     }
 }
 

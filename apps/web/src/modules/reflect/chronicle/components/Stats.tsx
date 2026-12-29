@@ -1,10 +1,13 @@
+import { shares } from '../../../../shared/lib/shares';
 import { ArrowDownRight, ArrowUpRight, ChevronRight, Download } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
-import { shortDate, todayIn } from '../../../../shared/lib/dates';
+import { addDays, shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
+import { periodSpan, previousSpan, THIS_WEEK, type Period } from '../../../../shared/lib/period';
 import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Select } from '../../../../shared/ui/Field';
+import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
 import type { Category, Entry } from '../api/chronicle-api';
 import { categoryColors, NO_CATEGORY } from '../domain/colors';
 import { duration } from '../domain/entries';
@@ -14,15 +17,12 @@ import {
   dayCount,
   groupings,
   heatmap,
-  presetRange,
-  presets,
   previousRange,
   toCsv,
   totals,
   type Bucket,
   type Group,
   type Grouping,
-  type Preset,
   type Range,
 } from '../domain/stats';
 import { FocusView } from './FocusPanel';
@@ -38,24 +38,39 @@ export function Stats({ categoryId }: { categoryId?: string | null }) {
   const { timezone } = useChronicleDeps();
   const today = todayIn(timezone);
   const now = useNow(60_000);
-  const [preset, setPreset] = useState<Preset>('30');
-  const [custom, setCustom] = useState<Range>(() => presetRange('30', today));
-  const range = preset === 'custom' ? custom : presetRange(preset, today);
-  const valid = range.from <= range.to && dayCount(range) <= 366;
-  const safe = valid ? range : presetRange('30', today);
-  const before = previousRange(safe);
+  const [period, setPeriod] = useState<Period>(THIS_WEEK);
+  const [custom, setCustom] = useState<Range>(() => ({ from: addDays(today, -29), to: today }));
+  const everything = period.unit === 'all time';
+  const picked =
+    period.unit === 'custom'
+      ? custom
+      : (periodSpan(period, today) ?? { from: '2000-01-01', to: today });
+  const valid = picked.from <= picked.to && dayCount(picked) <= 36_600;
+  const asked = valid ? picked : { from: today, to: today };
+  // All time has nothing before it to compare with.
+  const before = everything ? null : (previousSpan(period, today) ?? previousRange(asked));
 
   const categories = useCategories();
-  const current = useEntries(safe.from, safe.to);
-  const previous = useEntries(before.from, before.to);
+  const current = useEntries(asked.from, asked.to);
+  const previous = useEntries(before?.from ?? today, before?.to ?? today);
 
-  const keep = (list: Entry[] | undefined) =>
-    (list ?? []).filter((e) => categoryId === undefined || e.categoryId === categoryId);
+  // On a category's own page, only the shares of the entries that went to it.
+  const keep = (list: Entry[] | undefined): Entry[] =>
+    categoryId === undefined
+      ? (list ?? [])
+      : (list ?? []).flatMap((e) => shares(e)).filter((e) => e.categoryId === categoryId);
   const entries = keep(current.data);
   const all = categories.data ?? [];
+  // All time starts where the records do, not where the request did.
+  const first = entries.reduce((min, e) => (min === '' || e.start < min ? e.start : min), '');
+  const safe = everything
+    ? { from: first ? zonedParts(new Date(first), timezone).date : today, to: today }
+    : asked;
   const ctx = { range: safe, timezone, now };
   const sum = totals(entries, ctx);
-  const past = totals(keep(previous.data), { range: before, timezone, now });
+  const past = before
+    ? totals(keep(previous.data), { range: before, timezone, now })
+    : { total: 0, perDay: 0, daysTracked: 0, entries: 0, average: 0, longest: 0 };
 
   function download() {
     const url = URL.createObjectURL(
@@ -71,10 +86,8 @@ export function Stats({ categoryId }: { categoryId?: string | null }) {
   return (
     <div className={s.stats}>
       <div className={s.controls}>
-        <div className={s.preset}>
-          <Select label="Period" value={preset} options={presets} onChange={setPreset} />
-        </div>
-        {preset === 'custom' ? (
+        <PeriodPicker value={period} onChange={setPeriod} today={today} custom />
+        {period.unit === 'custom' && (
           <>
             <div className={s.date}>
               <DateField
@@ -97,10 +110,6 @@ export function Stats({ categoryId }: { categoryId?: string | null }) {
               />
             </div>
           </>
-        ) : (
-          <span className={s.span}>
-            {shortDate(safe.from, today)} – {shortDate(safe.to, today)}
-          </span>
         )}
         <Button onClick={download} disabled={sum.entries === 0}>
           <Download size={16} />
@@ -109,7 +118,7 @@ export function Stats({ categoryId }: { categoryId?: string | null }) {
       </div>
       {!valid && (
         <p className={s.problem} role="alert">
-          Pick a start date before the end date, at most a year apart.
+          Pick a start date before the end date.
         </p>
       )}
       <ErrorNote error={current.error ?? previous.error ?? categories.error} />
@@ -213,7 +222,11 @@ function Figure({
   );
 }
 
-const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+const month = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  year: '2-digit',
+  timeZone: 'UTC',
+});
 
 function Trend({
   data,
@@ -233,10 +246,11 @@ function Trend({
       : { name: 'No category', color: NO_CATEGORY as string };
   };
   const ids = [...new Set(data.flatMap((b) => b.parts.map((p) => p.id)))];
-  const label = (b: Bucket) =>
-    b.unit === 'month'
-      ? month.format(new Date(`${b.from}T00:00:00Z`))
-      : (b.unit === 'week' ? 'Week of ' : '') + shortDate(b.from, today);
+  const label = (b: Bucket) => {
+    if (b.unit === 'year') return b.from.slice(0, 4);
+    if (b.unit === 'month') return month.format(new Date(`${b.from}T00:00:00Z`)).replace(' ', ' ’');
+    return (b.unit === 'week' ? 'Week of ' : '') + shortDate(b.from, today);
+  };
   const shown = active === null ? undefined : data[active];
   const unit = data[0]?.unit ?? 'day';
 

@@ -59,7 +59,8 @@ export class ReviewService {
     const spans: Span[] = entries.map((e) => ({
       start: e.start.getTime(),
       end: e.end?.getTime() ?? now,
-      taskId: e.taskId,
+      taskIds: e.taskIds,
+      taskWeights: e.taskWeights,
     }));
     const taskGoals = chains(goals);
     const weekOf = (monday: string, upTo = WEEK_MS): Minutes =>
@@ -107,7 +108,7 @@ export class ReviewService {
         };
         const since: string[] = [];
         // Only whole weeks after the one it was made in: a part week would look like a drop.
-        for (let m = addDays(decided, 7); m <= week && start(m) + WEEK_MS <= now; ) {
+        for (let m = addDays(decided, 7); m <= week && start(m) + WEEK_MS <= now;) {
           since.push(m);
           m = addDays(m, 7);
         }

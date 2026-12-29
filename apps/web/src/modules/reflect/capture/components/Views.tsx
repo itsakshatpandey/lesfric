@@ -1,10 +1,20 @@
+import { ListPlus, SquareCheck } from 'lucide-react';
+import { Link } from 'react-router';
 import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Fact, Facts, Heading, Prose, ViewDialog } from '../../../../shared/ui/Detail';
 import { Tags } from '../../../../shared/ui/Detail';
+import { Button } from '../../../../shared/ui/Button';
+import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Feeling, Moment, Progress, Thought } from '../api/capture-api';
 import { clockText } from '../domain/when';
 import { useCaptureDeps } from '../hooks/capture-context';
-import { useEvents, useFeelingTypes, useGoalOptions } from '../hooks/queries';
+import {
+  useEventsById,
+  useFeelingTypes,
+  useGoalOptions,
+  useSaveThought,
+  useThoughtToTask,
+} from '../hooks/queries';
 
 const momentName: Record<Moment, string> = {
   start: 'Start of the day',
@@ -21,12 +31,12 @@ function useWhen(at: string) {
 
 /** The events a record is about. */
 function EventNames({ ids }: { ids: string[] }) {
-  const events = useEvents();
+  const events = useEventsById(ids);
   if (ids.length === 0) return null;
   return (
     <Tags>
       {ids.map((id) => (
-        <li key={id}>{events.data?.find((e) => e.id === id)?.description ?? 'An event'}</li>
+        <li key={id}>{events.find((e) => e.id === id)?.description ?? 'An event'}</li>
       ))}
     </Tags>
   );
@@ -82,11 +92,49 @@ export function FeelingView({ feeling, onEdit, onClose }: Common & { feeling: Fe
 
 export function ThoughtView({ thought, onEdit, onClose }: Common & { thought: Thought }) {
   const when = useWhen(thought.at);
+  const save = useSaveThought();
+  const toTask = useThoughtToTask();
+  // The dialog keeps the thought it was opened with, so what was done here is remembered.
+  const actionable = save.isSuccess || toTask.isSuccess || thought.actionable;
+  const hasTask = toTask.isSuccess || thought.taskId !== null;
   return (
     <ViewDialog title="Thought" onEdit={onEdit} onClose={onClose}>
       <Heading title="Thought" sub={when} />
       <Prose text={thought.text} />
+      <ErrorNote error={save.error ?? toTask.error} />
+      <div>
+        {!actionable && (
+          <Button
+            variant="ghost"
+            disabled={save.isPending}
+            onClick={() => {
+              save.mutate({ id: thought.id, patch: { actionable: true } });
+            }}
+          >
+            <SquareCheck size={16} />
+            Mark to act on
+          </Button>
+        )}
+        {actionable &&
+          (hasTask ? (
+            <Link to="/commit/tasks" onClick={onClose}>
+              Made into a task
+            </Link>
+          ) : (
+            <Button
+              variant="ghost"
+              disabled={toTask.isPending}
+              onClick={() => {
+                toTask.mutate(thought);
+              }}
+            >
+              <ListPlus size={16} />
+              Make it a task
+            </Button>
+          ))}
+      </div>
       <Facts>
+        <Fact label="To act on">{thought.actionable && (thought.doneAt ? 'Done' : 'Open')}</Fact>
         <Fact label="Part of the day">{momentName[thought.moment]}</Fact>
         <About
           personIds={thought.personIds}

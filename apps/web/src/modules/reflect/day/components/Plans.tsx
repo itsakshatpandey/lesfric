@@ -147,8 +147,7 @@ export function PlansCard() {
   const choices = useChoices();
   const remove = useChange((api, id: string) => api.deletePlan(id));
   const [open, setOpen] = useState<{ plan?: Plan } | null>(null);
-  const category = (id: string) =>
-    choices.data?.categories.find((c) => c.id === id)?.name ?? '…';
+  const category = (id: string) => choices.data?.categories.find((c) => c.id === id)?.name ?? '…';
   return (
     <DayCard
       title="If-then plans"

@@ -4,15 +4,16 @@ import { Link } from 'react-router';
 import { shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { LoadMore } from '../../../../shared/ui/LoadMore';
 import { EventDialog } from '../components/EventDialog';
 import { Linked } from '../components/Linked';
 import { useCaptureDeps } from '../hooks/capture-context';
-import { useEvents } from '../hooks/queries';
+import { useEventPages } from '../hooks/queries';
 import s from './capture-page.module.css';
 
 export function EventsPage() {
   const { timezone } = useCaptureDeps();
-  const events = useEvents();
+  const events = useEventPages();
   const [adding, setAdding] = useState(false);
   const today = todayIn(timezone);
   return (
@@ -49,6 +50,7 @@ export function EventsPage() {
           })}
         </ul>
       )}
+      {events.hasMore && <LoadMore onMore={events.more} busy={events.busy} />}
       {events.data?.length === 0 && (
         <p className={`${s.panel ?? ''} ${s.muted ?? ''} rise`}>
           Moments worth remembering go here: got the interview, power cut, first run in months.

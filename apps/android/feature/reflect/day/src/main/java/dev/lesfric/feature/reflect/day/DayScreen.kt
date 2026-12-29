@@ -62,6 +62,7 @@ import dev.lesfric.core.ui.LocalCaptureSlots
 import dev.lesfric.core.ui.LocalPeopleSlots
 import dev.lesfric.core.ui.Pill
 import dev.lesfric.core.ui.Place
+import dev.lesfric.core.ui.SearchChoice
 import dev.lesfric.core.ui.Sheet
 import dev.lesfric.core.ui.SheetActions
 import dev.lesfric.core.ui.Tokens
@@ -155,6 +156,20 @@ internal fun DayScreen(
     }
     val day = LocalDate.parse(date)
 
+    val thoughtScope = rememberCoroutineScope()
+    var tickError by remember { mutableStateOf<String?>(null) }
+    fun tickThought(id: String, done: Boolean) {
+        thoughtScope.launch {
+            try {
+                tickError = null
+                repo.setThoughtDone(id, done)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                tickError = e.displayMessage()
+            }
+        }
+    }
     fun add(kind: String, moment: String = "day") {
         request = CaptureRequest(kind, date = date, moment = moment)
     }
@@ -185,7 +200,7 @@ internal fun DayScreen(
                 if (date != today) LButton("Today", { go(today) })
             }
         }
-        ErrorNote(loaded.error)
+        ErrorNote(loaded.error ?: tickError)
         if (future) Text("This day hasn’t happened yet. You can plan it and pick its tasks.", style = Type.bodySmall, modifier = Modifier.padding(horizontal = 6.dp))
         if (data == null) {
             if (loaded.error == null) Text("Loading…", style = Type.bodySmall, modifier = Modifier.padding(16.dp))
@@ -201,10 +216,11 @@ internal fun DayScreen(
         if (date == today) PaceCard(repo, today)
         DayTasks(repo, data, today, taskDetails)
         calendar(date, today, data.calendar)
-        if (!future) PlannedActualCard(data)
         if (date >= today) PlansCard(repo)
         if (!future) {
-            Moment(data, zone, "start", ::add, ::open)
+            Moment(data, zone, "start", ::add, ::open, ::tickThought)
+            if (worry != null) DidItComeTrue(repo, timezone, worry)
+            OnThisDay(earlier)
 
             Chapter(Place.Day, "During the day", "Who and what filled it")
             DayCard("Interactions", null, {}) {
@@ -217,7 +233,7 @@ internal fun DayScreen(
                     Page(data.categories[j.categoryId] ?: "Journal", j.body) { open("journal", j.categoryId) }
                 }
             }
-            Moment(data, zone, "day", ::add, ::open)
+            Moment(data, zone, "day", ::add, ::open, ::tickThought)
             DayCard("Events", "+  Event", { add("event") }) {
                 if (data.events.isEmpty()) Empty("Nothing noted.")
                 data.events.sortedBy { Instant.parse(it.at) }.forEach { e ->
@@ -227,7 +243,8 @@ internal fun DayScreen(
             LocalPhotoSlots.current?.Photos("day", date)
 
             Chapter(Place.Night, "End of day", "What you’re left with")
-            Moment(data, zone, "end", ::add, ::open)
+            PlannedActualCard(data)
+            Moment(data, zone, "end", ::add, ::open, ::tickThought)
             DayCard("Progress", "+  Progress", { add("progress") }) {
                 if (data.progress.isEmpty()) Empty("Nothing noted.")
                 data.progress.forEach { p -> Line(p.text, "") { open("progress", p.id) } }
@@ -242,8 +259,6 @@ internal fun DayScreen(
                 }
             }
             TimeCard(data)
-            if (worry != null) DidItComeTrue(repo, timezone, worry)
-            OnThisDay(earlier)
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LButton("Your week", { onWeek(date) }, Modifier.weight(1f))
@@ -313,7 +328,7 @@ private fun Line(title: String, text: String, dot: Color? = null, onClick: (() -
 
 /** The feelings and thoughts of one part of the day. */
 @Composable
-private fun Moment(data: DayRecords, zone: ZoneId, moment: String, add: (String, String) -> Unit, open: (String, String?) -> Unit) {
+private fun Moment(data: DayRecords, zone: ZoneId, moment: String, add: (String, String) -> Unit, open: (String, String?) -> Unit, tick: (String, Boolean) -> Unit) {
     DayCard("Feelings and thoughts", null, {}) {
         val feelings = data.feelings.filter { it.moment == moment }.sortedBy { Instant.parse(it.at) }
         val thoughts = data.thoughts.filter { it.moment == moment }.sortedBy { Instant.parse(it.at) }
@@ -323,7 +338,13 @@ private fun Moment(data: DayRecords, zone: ZoneId, moment: String, add: (String,
             val text = listOfNotNull(f.note, f.outcome?.let { "How it turned out: $it" }).joinToString("\n")
             Line("${type?.name ?: "Feeling"}  ·  ${clock(f.at, zone)}", text, type?.let { colorOf(it.color) }) { open("feeling", f.id) }
         }
-        thoughts.forEach { t -> Line(t.text, clock(t.at, zone)) { open("thought", t.id) } }
+        thoughts.forEach { t ->
+            Line(t.text, clock(t.at, zone)) { open("thought", t.id) }
+            if (t.actionable) {
+                val done = t.doneAt != null
+                LButton(if (done) "✓  Done" else "Mark done", { tick(t.id, !done) })
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LButton("+  Feeling", { add("feeling", moment) })
             LButton("+  Thought", { add("thought", moment) })
@@ -338,6 +359,9 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
     var error by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
+    // Empty means none.
+    var category by remember { mutableStateOf("") }
+    var categories by remember { mutableStateOf(emptyList<Named>()) }
     var query by rememberSaveable { mutableStateOf("") }
     var browsing by rememberSaveable { mutableStateOf(false) }
     fun run(block: suspend () -> Unit) {
@@ -422,12 +446,27 @@ private fun DayTasks(repo: DayRepository, data: DayRecords, today: String, detai
     }
     if (adding) Sheet("Add a task to this day", { adding = false }) {
         val choices = data.open.filter { it.id !in taken }
+        // Without them the task can still be added, just with no category.
+        LaunchedEffect(Unit) {
+            try {
+                categories = repo.choices().second.filter { !it.archived }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.displayMessage()
+            }
+        }
         LTextField("New task", name, { name = it })
+        if (categories.isNotEmpty()) {
+            SearchChoice("Category", listOf("" to "No category") + categories.map { it.id to it.name }, category) { category = it }
+        }
         SheetActions("Add", {
             val text = name.trim()
             adding = false
+            val chosen = category.ifEmpty { null }
             name = ""
-            run { repo.addTask(text, date) }
+            category = ""
+            run { repo.addTask(text, date, chosen) }
         }, { adding = false }, enabled = name.isNotBlank())
         if (choices.isNotEmpty()) Label("Or one you already have")
         choices.forEach { t ->
@@ -456,8 +495,9 @@ private fun TimeCard(data: DayRecords) {
             val percent = (measuredMinutes - lost) * 100 / measuredMinutes
             Text("$percent% focus · ${hoursText(lost.toInt())} distracted", style = Type.bodySmall)
         }
+        val parts = data.entries.flatMap { it.shares() }
         fun group(title: String, label: (Entry) -> String?): Pair<String, List<Pair<String, Int>>> =
-            title to data.entries.mapNotNull { e -> label(e)?.let { it to minutes(e).toInt() } }
+            title to parts.mapNotNull { e -> label(e)?.let { it to (minutes(e) * e.weight).toInt() } }
                 .groupBy({ it.first }, { it.second }).map { (k, v) -> k to v.sum() }.sortedByDescending { it.second }
         listOf(
             group("Goals") { it.task?.goalName?.ifEmpty { null } },
@@ -564,8 +604,8 @@ private fun MonthPicker(repo: DayRepository, zone: ZoneId, date: String, today: 
                                     Modifier.padding(top = 3.dp).size(6.dp).background(
                                         when {
                                             tone == null -> Color.Transparent
-                                            tone > 0.33 -> Tokens.good
-                                            tone < -0.33 -> Tokens.bad
+                                            tone > 0.66 -> Tokens.good
+                                            tone < -0.66 -> Tokens.bad
                                             else -> Tokens.text3
                                         }, CircleShape,
                                     ),

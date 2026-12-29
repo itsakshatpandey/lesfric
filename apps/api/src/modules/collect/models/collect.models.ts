@@ -29,7 +29,19 @@ export interface TrackDoc {
   blocks: CollectBlock[];
 }
 
+/** A day's distractions, kept after the raw activity they were read from is gone. */
+export interface DistractionDoc {
+  _id: string;
+  userId: string;
+  date: string;
+  /** The local date it was last worked out on. */
+  savedOn: string;
+  trackedSeconds: number;
+  visits: { start: Date; end: Date; label: string }[];
+}
+
 export interface CollectModels {
+  distractions: Model<DistractionDoc>;
   marks: Model<MarkDoc>;
   tracks: Model<TrackDoc>;
   events: Model<EventDoc>;
@@ -151,7 +163,25 @@ export function createCollectModels(conn: Connection): CollectModels {
   );
   track.index({ userId: 1, date: 1 });
 
+  const distraction = new Schema<DistractionDoc>(
+    {
+      _id: idField,
+      userId: { type: String, required: true },
+      date: { type: String, required: true },
+      savedOn: { type: String, required: true },
+      trackedSeconds: { type: Number, required: true },
+      visits: { type: Schema.Types.Mixed, required: true },
+    },
+    options,
+  );
+  distraction.index({ userId: 1, date: 1 });
+
   return {
+    distractions: conn.model<DistractionDoc>(
+      'CollectDistraction',
+      distraction,
+      'collect_distractions',
+    ),
     marks: conn.model<MarkDoc>('CollectMark', mark, 'collect_marks'),
     tracks: conn.model<TrackDoc>('CollectTrack', track, 'collect_tracks'),
     events: conn.model<EventDoc>('CollectEvent', event, 'collect_events'),

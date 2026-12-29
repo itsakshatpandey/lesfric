@@ -9,7 +9,7 @@ import { Dialog, DialogActions } from '../../../../shared/ui/Dialog';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { TextArea, TextField } from '../../../../shared/ui/Field';
 import type { Entry } from '../api/chronicle-api';
-import { clock, duration, parseClock } from '../domain/entries';
+import { clock, duration, ownCategory, parseClock } from '../domain/entries';
 import { useChronicleDeps } from '../hooks/chronicle-context';
 import {
   useCreateEntry,
@@ -23,7 +23,16 @@ import {
 import { CategorySelect } from './CategorySelect';
 import { EntryView } from './EntryView';
 import { SplitDialog } from './SplitDialog';
-import { TaskPicker, takesCategory, type TaskChoice } from './TaskPicker';
+import { TaskPicker } from './TaskPicker';
+import {
+  choiceOfEntry,
+  hasTask,
+  linksOf,
+  NEW_TASK,
+  sharesOf,
+  takesCategory,
+  type TaskChoice,
+} from './task-choice';
 import s from './entry-form.module.css';
 
 export type EntryDialogMode =
@@ -40,19 +49,6 @@ const titles = {
 };
 
 const LONG_MS = 12 * 3600_000;
-
-function choiceFor(entry: Entry | undefined): TaskChoice {
-  return entry?.task
-    ? {
-        kind: 'task',
-        id: entry.task.id,
-        name: entry.task.name,
-        goalId: entry.task.goalId,
-        goalName: entry.task.goalName,
-        categoryId: entry.task.categoryId,
-      }
-    : { kind: 'none' };
-}
 
 /**
  * Everything that writes a time entry: logging, editing, starting and stopping. An existing
@@ -103,11 +99,10 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
   const [description, setDescription] = useState(source?.description ?? '');
   // A continued or copied entry is new work: its focus hasn't been measured.
   const [focus, setFocus] = useState(entry?.focus == null ? '' : String(entry.focus));
-  const [task, setTask] = useState<TaskChoice>(() => choiceFor(source));
-  const [categoryId, setCategoryId] = useState(
-    source?.task?.goalId ? '' : (source?.categoryId ?? ''),
-  );
-  const [completeTask, setCompleteTask] = useState(false);
+  const [task, setTask] = useState<TaskChoice>(() => choiceOfEntry(source));
+  const [categoryId, setCategoryId] = useState((source && ownCategory(source)) ?? '');
+  // The tasks to mark as done, by id; `NEW_TASK` stands for the one being created.
+  const [complete, setComplete] = useState<ReadonlySet<string>>(new Set());
   const [personIds, setPersonIds] = useState(source?.personIds ?? []);
   const [details, setDetails] = useState({
     medium: source?.medium ?? null,
@@ -194,14 +189,7 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
       personIds,
       ...details,
       initiatedBy: details.initiatedBy.filter((id) => id === 'me' || personIds.includes(id)),
-      ...(task.kind === 'new'
-        ? {
-            newTask: { name: task.name.trim(), goalId: task.goalId },
-            ...(takesCategory(task) && { categoryId: categoryId || null }),
-          }
-        : task.kind === 'task'
-          ? { taskId: task.id, ...(takesCategory(task) && { categoryId: categoryId || null }) }
-          : { taskId: null, categoryId: categoryId || null }),
+      ...linksOf(task, categoryId),
     };
   }
 
@@ -212,22 +200,27 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
       setTimeError('Write times like 9:30 or 18:05');
       return;
     }
+    if (sharesOf(task).error) return;
     const done = { onSuccess: onClose };
-    const complete = completeTask && task.kind !== 'none' ? { completeTask: true } : {};
+    const completeTaskIds = task.tasks.map((t) => t.id).filter((id) => complete.has(id));
+    const completing = {
+      ...(completeTaskIds.length > 0 && { completeTaskIds }),
+      ...(task.newTask && complete.has(NEW_TASK) && { completeNewTask: true }),
+    };
     switch (mode.kind) {
       case 'start':
         start.mutate(links(), done);
         break;
       case 'stop':
         stop.mutate(
-          { ...links(), ...complete, ...(endedEarlier && endAt && { at: endAt.toISOString() }) },
+          { ...links(), ...completing, ...(endedEarlier && endAt && { at: endAt.toISOString() }) },
           done,
         );
         break;
       case 'create':
         if (!startAt || !endAt) return;
         create.mutate(
-          { ...links(), ...complete, start: startAt.toISOString(), end: endAt.toISOString() },
+          { ...links(), ...completing, start: startAt.toISOString(), end: endAt.toISOString() },
           done,
         );
         break;
@@ -238,7 +231,7 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
             id: mode.entry.id,
             patch: {
               ...links(),
-              ...complete,
+              ...completing,
               start: startAt.toISOString(),
               ...(!running && endAt && { end: endAt.toISOString() }),
             },
@@ -291,8 +284,8 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
           </p>
         )}
         <TextField
-          label={task.kind === 'none' ? 'What did you work on?' : 'Title (optional)'}
-          required={task.kind === 'none' && mode.kind !== 'start' && !running}
+          label={hasTask(task) ? 'Title (optional)' : 'What did you work on?'}
+          required={!hasTask(task) && mode.kind !== 'start' && !running}
           autoFocus
           maxLength={300}
           value={title}
@@ -392,26 +385,32 @@ function EntryForm({ mode, onClose }: { mode: EntryDialogMode; onClose: () => vo
         {personIds.length > 0 && (
           <people.Details personIds={personIds} value={details} onChange={setDetails} />
         )}
-        {task.kind !== 'none' && mode.kind !== 'start' && (mode.kind === 'stop' || !running) && (
-          <>
-            {entry?.task?.status === 'completed' &&
-            task.kind === 'task' &&
-            task.id === entry.task.id ? (
-              <p className={s.length}>This task is already completed.</p>
+        {mode.kind !== 'start' &&
+          (mode.kind === 'stop' || !running) &&
+          [
+            ...task.tasks.map((t) => ({ id: t.id, name: t.name })),
+            ...(task.newTask ? [{ id: NEW_TASK, name: task.newTask.name || 'the new task' }] : []),
+          ].map(({ id, name }, _, all) =>
+            entry?.tasks.some((t) => t.id === id && t.status === 'completed') ? (
+              <p key={id} className={s.length}>
+                {all.length > 1 ? `“${name}” is` : 'This task is'} already completed.
+              </p>
             ) : (
-              <label className={s.check}>
+              <label key={id} className={s.check}>
                 <input
                   type="checkbox"
-                  checked={completeTask}
+                  checked={complete.has(id)}
                   onChange={(e) => {
-                    setCompleteTask(e.target.checked);
+                    const next = new Set(complete);
+                    if (e.target.checked) next.add(id);
+                    else next.delete(id);
+                    setComplete(next);
                   }}
                 />
-                Complete the task with this entry
+                {all.length > 1 ? `Complete “${name}”` : 'Complete the task with this entry'}
               </label>
-            )}
-          </>
-        )}
+            ),
+          )}
         {reason !== 'TIMER_TOO_LONG' ? (
           <ErrorNote error={error} />
         ) : (
