@@ -1,6 +1,5 @@
 package dev.lesfric.feature.reflect.day
 
-import dev.lesfric.core.ui.StatPanels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -252,7 +251,6 @@ internal fun InsightsScreen(repo: DayRepository, timezone: String, onBack: () ->
                 Fact(YearMonth.parse(m.month).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)), detail, m.mood?.let(::signed) ?: "–")
             }
         }
-        StatPanels("reflect")
     }
 }
 

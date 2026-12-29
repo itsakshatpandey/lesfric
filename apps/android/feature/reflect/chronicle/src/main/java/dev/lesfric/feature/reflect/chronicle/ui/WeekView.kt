@@ -4,11 +4,11 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,9 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lesfric.core.network.Dates
 import dev.lesfric.core.ui.ErrorNote
-import dev.lesfric.core.ui.IconTap
+import dev.lesfric.core.ui.StepRow
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.feature.reflect.chronicle.data.Category
@@ -82,6 +79,7 @@ internal fun WeekView(
     onPickDay: (String) -> Unit,
     onCreate: (Instant, Instant) -> Unit,
     onOpen: (Entry) -> Unit,
+    end: @Composable RowScope.() -> Unit,
 ) {
     fun mondayOf(d: String) = LocalDate.parse(d).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()
     val monday = mondayOf(date)
@@ -94,16 +92,12 @@ internal fun WeekView(
     }
     val total = days.sumOf { day -> day.third.sumOf { it.end - it.start } }
 
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous week", { onDate(Dates.addDays(date, -7)) })
-        Column(Modifier.weight(1f).clickable { onDate(today) }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${Dates.short(monday, today)} – ${Dates.short(dates.last(), today)}", style = Type.heading)
-            Text(if (total > 0) "${duration(total)} tracked" else "Nothing tracked", style = Type.label)
-        }
-        IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next week", {
-            if (monday < mondayOf(today)) onDate(minOf(Dates.addDays(date, 7), today))
-        })
-    }
+    StepRow(
+        "${Dates.short(monday, today)} – ${Dates.short(dates.last(), today)}",
+        if (total > 0) "${duration(total)} tracked" else "Nothing tracked",
+        { onDate(Dates.addDays(date, -7)) }, { onDate(minOf(Dates.addDays(date, 7), today)) },
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), canGoNext = monday < mondayOf(today), onTitle = { onDate(today) }, end = end,
+    )
     week.error?.let { ErrorNote(it, Modifier.padding(20.dp)) }
 
     Row(Modifier.fillMaxWidth().padding(start = gutter, end = 6.dp)) {
@@ -136,7 +130,7 @@ internal fun WeekView(
 
     Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 40.dp, end = 6.dp).height(hourHeight * 24)
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 88.dp, end = 6.dp).height(hourHeight * 24)
                 .drawBehind {
                     val left = gutter.toPx()
                     for (i in 0..24) drawLine(Tokens.line, Offset(left, i * hourPx), Offset(size.width, i * hourPx))

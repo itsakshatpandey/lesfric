@@ -1,6 +1,5 @@
-import { StatPanels } from '../../stats';
 import { useMutation } from '@tanstack/react-query';
-import { FolderPlus, Plus, Sparkles } from 'lucide-react';
+import { FilePlus, FolderPlus, Sparkles } from 'lucide-react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
@@ -36,30 +35,32 @@ export function RecordPage() {
   return (
     <div className={s.page}>
       <aside className={s.side}>
-        <Button variant="primary" onClick={() => void navigate('/record/new')}>
-          <Sparkles size={16} /> Notes from a chat
-        </Button>
-        <Button
-          onClick={() => {
-            create.mutate(false);
-          }}
-        >
-          <Plus size={16} /> Blank note
-        </Button>
-        <Button
-          onClick={() => {
-            create.mutate(true);
-          }}
-        >
-          <FolderPlus size={16} /> New folder
-        </Button>
+        <div className={s.make}>
+          <Button variant="primary" onClick={() => void navigate('/record/new')}>
+            <Sparkles size={16} /> From a chat
+          </Button>
+          <Button
+            icon
+            aria-label="Blank note"
+            title="Blank note"
+            onClick={() => {
+              create.mutate(false);
+            }}
+          >
+            <FilePlus size={17} />
+          </Button>
+          <Button
+            icon
+            aria-label="New folder"
+            title="New folder"
+            onClick={() => {
+              create.mutate(true);
+            }}
+          >
+            <FolderPlus size={17} />
+          </Button>
+        </div>
         <ErrorNote error={notes.error ?? create.error ?? move.error} />
-        <NoteTree
-          notes={notes.data ?? []}
-          onMove={(id, parentNoteId) => {
-            move.mutate({ id, parentNoteId });
-          }}
-        />
         {(jobs.data?.length ?? 0) > 0 && (
           <>
             <h3 className={s.quiet}>Waiting for you</h3>
@@ -73,6 +74,12 @@ export function RecordPage() {
             ))}
           </>
         )}
+        <NoteTree
+          notes={notes.data ?? []}
+          onMove={(id, parentNoteId) => {
+            move.mutate({ id, parentNoteId });
+          }}
+        />
       </aside>
       {/* Keyed, so another note starts at its top. */}
       <div key={pathname} className={s.content}>
@@ -80,12 +87,9 @@ export function RecordPage() {
           <Route
             index
             element={
-              <>
-                <p className={s.quiet}>
-                  Pick a note, or turn a ChatGPT conversation into study notes.
-                </p>
-                <StatPanels section="record" />
-              </>
+              <p className={s.quiet}>
+                Pick a note, or turn a ChatGPT conversation into study notes.
+              </p>
             }
           />
           <Route path="new" element={<NewFromChatPage />} />

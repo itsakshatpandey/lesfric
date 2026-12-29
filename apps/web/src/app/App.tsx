@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, LoginPage, RegisterPage, useAuth, type AuthApi } from '../modules/identity';
 import * as collect from '../modules/collect';
 import * as record from '../modules/record';
-import { StatsContext, type StatsApi } from '../modules/stats';
+import { StatsContext, StatsPage, type StatsApi } from '../modules/stats';
 import { album, capture, chronicle, commit, connect, day } from '../modules/reflect';
 import { Button } from '../shared/ui/Button';
 import { ErrorNote } from '../shared/ui/ErrorNote';
@@ -174,22 +174,27 @@ function AppRoutes({ modules }: { modules: Modules }) {
                     <commit.CommitContext value={commitDeps}>
                       <record.RecordContext value={recordDeps}>
                         <Routes>
-                          <Route
-                            element={
-                              <Shell
-                                actions={<chronicle.TimerWidget />}
-                                sections={(link) => <collect.CollectLink className={link} />}
-                              />
-                            }
-                          >
-                            <Route path="/collect" element={<collect.CollectPage />} />
+                          <Route element={<Shell actions={<chronicle.TimerWidget />} />}>
+                            <Route
+                              path="/collect"
+                              element={<Navigate to="/chronicle/collect" replace />}
+                            />
+                            <Route path="/stats" element={<StatsPage />} />
+                            <Route path="/stats/:topic" element={<StatsPage />} />
                             <Route path="/goals" element={<commit.GoalsPage />} />
                             <Route path="/goals/:id" element={<commit.GoalPage />} />
                             <Route path="/goals/:id/tree" element={<commit.GoalTreePage />} />
                             <Route path="/commit/calendar" element={<commit.CalendarPage />} />
                             <Route path="/commit/focus" element={<commit.FocusPage />} />
                             <Route path="/commit/tasks" element={<commit.TasksPage />} />
-                            <Route path="/chronicle/*" element={<chronicle.ChroniclePage />} />
+                            <Route
+                              path="/chronicle/*"
+                              element={
+                                <chronicle.ChroniclePage
+                                  collect={{ Link: collect.CollectLink, Page: collect.CollectPage }}
+                                />
+                              }
+                            />
                             <Route path="/connect/*" element={<connect.ConnectPage />} />
                             <Route path="/capture/*" element={<capture.CapturePage />} />
                             <Route

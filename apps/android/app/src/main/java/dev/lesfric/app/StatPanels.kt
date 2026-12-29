@@ -39,7 +39,9 @@ import dev.lesfric.core.network.api
 import dev.lesfric.core.network.displayMessage
 import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Pill
-import dev.lesfric.core.ui.Segmented
+import dev.lesfric.core.ui.LButton
+import dev.lesfric.core.ui.Pick
+import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.StatSlots
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
@@ -87,6 +89,7 @@ fun statSlots(stats: StatsApi, version: @Composable () -> Int) = StatSlots { tar
 private fun Panels(stats: StatsApi, target: String, version: Int, full: Boolean, onPerson: ((String) -> Unit)?) {
     var range by rememberSaveable { mutableStateOf("Since December") }
     var moment by rememberSaveable { mutableStateOf("Now") }
+    var options by rememberSaveable { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val min = MinDays.load(context)
@@ -114,20 +117,30 @@ private fun Panels(stats: StatsApi, target: String, version: Int, full: Boolean,
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!full) Text("Patterns", style = Type.heading, modifier = Modifier.padding(top = 8.dp))
-        Segmented(ranges.keys.toList(), range, { range = it })
-        MinDaysField(min) { MinDays.save(context, it) }
-        Text("As it stood", style = Type.label)
-        Segmented(moments.keys.toList(), moment, { moment = it })
-        if (people) {
-            Text("Old days count half after", style = Type.label)
-            Segmented(fades.keys.toList(), fade, { Fade.save(context, it) })
+        if (target.startsWith("person/")) Text("Patterns", style = Type.heading, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Pick("How far back", ranges.keys.toList(), range, { range = it })
+            Spacer(Modifier.weight(1f))
+            LButton(if (options) "Hide options" else if (moment == "Now") "Options" else "As of $moment", { options = !options }, variant = Variant.Ghost)
+        }
+        if (options) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            MinDaysField(min) { MinDays.save(context, it) }
+            Option("As it stood", moments.keys.toList(), moment) { moment = it }
+            if (people) Option("Old days count half after", fades.keys.toList(), fade) { Fade.save(context, it) }
         }
         error?.let {
             Text(it, style = Type.bodySmall, modifier = Modifier.clickable { attempt++ }.padding(8.dp))
         }
         if (shown == null && error == null) Text("Working it out…", style = Type.bodySmall)
         shown?.panels?.forEach { panel -> key(panel.id) { PanelCard(panel, full, onPerson) } }
+    }
+}
+
+@Composable
+private fun Option(label: String, choices: List<String>, value: String, onChange: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = Type.bodySmall, modifier = Modifier.weight(1f))
+        Pick(label, choices, value, onChange)
     }
 }
 

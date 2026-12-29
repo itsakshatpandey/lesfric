@@ -3,7 +3,6 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { todayIn } from '../../../../shared/lib/dates';
 import { apiRange, THIS_WEEK, type Period } from '../../../../shared/lib/period';
-import { StatPanels } from '../../../stats';
 import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import type { Stats } from '../api/connect-api';
@@ -266,7 +265,6 @@ export function StatsPage() {
           </div>
         </div>
       )}
-      <StatPanels section="connect" />
     </>
   );
 }

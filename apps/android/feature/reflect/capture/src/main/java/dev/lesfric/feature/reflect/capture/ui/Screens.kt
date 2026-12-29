@@ -2,7 +2,6 @@
 
 package dev.lesfric.feature.reflect.capture.ui
 
-import dev.lesfric.core.ui.StatPanels
 import androidx.compose.runtime.mutableIntStateOf
 import dev.lesfric.core.ui.PeriodPicker
 import dev.lesfric.core.network.Period
@@ -167,7 +166,6 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
                 val felt = about.mapNotNull { row -> row.type?.let { row.date to it.tone } }
                 MoodCard(felt, if (span == null) felt.minOfOrNull { it.first } ?: today else from, to)
                 MostFelt(about.mapNotNull { it.type }, typeId) { typeId = it }
-                StatPanels("capture")
             }
             if (tab == "journal") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

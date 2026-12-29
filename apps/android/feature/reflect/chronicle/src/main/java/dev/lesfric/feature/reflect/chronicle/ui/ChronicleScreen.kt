@@ -1,10 +1,10 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import dev.lesfric.feature.reflect.chronicle.domain.DateRange
 import dev.lesfric.feature.reflect.chronicle.domain.focusOf
 import dev.lesfric.feature.reflect.chronicle.domain.drawnEnd
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,8 +36,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +62,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
+import dev.lesfric.core.ui.Pick
 import dev.lesfric.core.ui.Segmented
+import dev.lesfric.core.ui.StepRow
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.IconTap
 import dev.lesfric.core.ui.LButton
@@ -123,7 +127,12 @@ private fun ResolveResult.describe(): String {
 }
 
 @Composable
-fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
+fun ChronicleScreen(
+    repo: ChronicleRepository,
+    timezone: String,
+    /** Automatic tracking. It is a feature of its own, and the app puts it here. */
+    collect: @Composable () -> Unit,
+) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val now = rememberNow(30_000)
     val today = dateOf(Instant.ofEpochMilli(now), zone)
@@ -141,22 +150,17 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             dev.lesfric.core.ui.SceneTitle(dev.lesfric.core.ui.Place.Sea, "Chronicle", "Where your time goes", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), height = 92.dp)
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Segmented(listOf("tracker", "statistics", "categories"), section, { section = it })
-                if (section == "tracker") {
-                    Segmented(listOf("day", "week", "list"), view, { view = it })
-                    LButton("+  New entry", {
-                        // The last hour when looking at today, a morning hour on any other day.
-                        val end = if (date == today) Instant.ofEpochMilli(now) else dayStart(date, zone).plusSeconds(10 * 3600)
-                        sheet = EntryMode.Create(end.minusSeconds(3600), end)
-                    }, Modifier.fillMaxWidth(), variant = Variant.Primary)
-                    CaptureActions(if (view == "list") today else date) {
-                        LocalPeopleSlots.current?.TrackerAction(if (view == "list") today else date)
-                    }
-                }
+            Segmented(
+                listOf("tracker", "collect", "statistics", "categories"), section, { section = it },
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+            )
+            val viewPick: @Composable RowScope.() -> Unit = {
+                Pick("View", listOf("day", "week", "list"), view, { view = it }, Modifier.padding(start = 6.dp))
             }
             error?.let { ErrorNote(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
-            if (section == "statistics") {
+            if (section == "collect") {
+                collect()
+            } else if (section == "statistics") {
                 StatsView(repo, zone, today, now)
             } else if (section == "categories") {
                 CategoriesView(repo, zone, today, now)
@@ -170,6 +174,7 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
                     },
                     onCreate = { start, end -> sheet = EntryMode.Create(start, end) },
                     onOpen = { sheet = EntryMode.Edit(it) },
+                    end = viewPick,
                 )
             } else if (view == "day") {
                 DayView(
@@ -177,8 +182,10 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
                     onDate = { date = it },
                     onCreate = { start, end -> sheet = EntryMode.Create(start, end) },
                     onOpen = { sheet = EntryMode.Edit(it) },
+                    end = viewPick,
                 )
             } else {
+                StepRow("Recent entries", null, null, null, Modifier.padding(horizontal = 16.dp), end = viewPick)
                 ListView(repo, zone, today, now, categories, onOpen = { sheet = EntryMode.Edit(it) }, onContinue = { entry ->
                     scope.launch {
                         try {
@@ -191,6 +198,13 @@ fun ChronicleScreen(repo: ChronicleRepository, timezone: String) {
                         }
                     }
                 })
+            }
+        }
+        if (section == "tracker" && toast == null) {
+            AddActions(if (view == "list") today else date, Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                // The last hour when looking at today, a morning hour on any other day.
+                val end = if (view == "list" || date == today) Instant.ofEpochMilli(now) else dayStart(date, zone).plusSeconds(10 * 3600)
+                sheet = EntryMode.Create(end.minusSeconds(3600), end)
             }
         }
         AnimatedVisibility(
@@ -253,6 +267,7 @@ private fun DayView(
     onDate: (String) -> Unit,
     onCreate: (Instant, Instant) -> Unit,
     onOpen: (Entry) -> Unit,
+    end: @Composable RowScope.() -> Unit,
 ) {
     val day = load(repo, date) { repo.entries(date, date) }
     val from = dayStart(date, zone).toEpochMilli()
@@ -261,15 +276,13 @@ private fun DayView(
     val hours = ((to - from) / HOUR_MS).toInt()
     val total = placed.sumOf { it.end - it.start }
 
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous day", { onDate(Dates.addDays(date, -1)) })
-        Column(Modifier.weight(1f).clickable { onDate(today) }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (date == today) "Today" else Dates.short(date, today), style = Type.heading)
-            val focus = focusOf(day.data.orEmpty(), DateRange(date, date), zone, now)?.let { " · ${it.percent}% focus" }.orEmpty()
-            Text(if (total > 0) "${duration(total)} tracked$focus" else "Nothing tracked", style = Type.label)
-        }
-        IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next day", { if (date < today) onDate(Dates.addDays(date, 1)) })
-    }
+    val focus = focusOf(day.data.orEmpty(), DateRange(date, date), zone, now)?.let { " · ${it.percent}% focus" }.orEmpty()
+    StepRow(
+        if (date == today) "Today" else Dates.short(date, today),
+        if (total > 0) duration(total) + focus else "Nothing tracked",
+        { onDate(Dates.addDays(date, -1)) }, { onDate(Dates.addDays(date, 1)) },
+        Modifier.padding(horizontal = 16.dp), canGoNext = date < today, onTitle = { onDate(today) }, end = end,
+    )
     day.error?.let {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ErrorNote(it)
@@ -288,7 +301,7 @@ private fun DayView(
 
     Box(Modifier.fillMaxSize().verticalScroll(scroll).testTag("timeline")) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 40.dp, end = 16.dp).height(hourHeight * hours)
+            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 88.dp, end = 16.dp).height(hourHeight * hours)
                 .drawBehind {
                     for (i in 0..hours) drawLine(Tokens.line, Offset(gutter.toPx(), i * hourPx), Offset(size.width, i * hourPx))
                 }
@@ -376,7 +389,7 @@ private fun ListView(
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         history.error?.let { message ->
@@ -423,19 +436,35 @@ private fun ListView(
     }
 }
 
-/** Buttons to record a feeling, thought or event without leaving the tracker. */
+/** One button over the tracker that unfolds into everything that can be added to the day. */
 @Composable
-private fun CaptureActions(date: String, first: @Composable () -> Unit) {
+private fun AddActions(date: String, modifier: Modifier, onEntry: () -> Unit) {
     val slots = dev.lesfric.core.ui.LocalCaptureSlots.current
+    var open by remember { mutableStateOf(false) }
     var request by remember { mutableStateOf<dev.lesfric.core.ui.CaptureRequest?>(null) }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        first()
-        if (slots != null) listOf("feeling" to "Feeling", "thought" to "Thought", "event" to "Event").forEach { (kind, label) ->
-            LButton("+  $label", { request = dev.lesfric.core.ui.CaptureRequest(kind, date = date) })
+    BackHandler(enabled = open) { open = false }
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AnimatedVisibility(open, enter = fadeIn() + slideInVertically { it / 4 }, exit = fadeOut() + slideOutVertically { it / 4 }) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (slots != null) listOf("event" to "Event", "thought" to "Thought", "feeling" to "Feeling").forEach { (kind, label) ->
+                    LButton("+  $label", {
+                        open = false
+                        request = dev.lesfric.core.ui.CaptureRequest(kind, date = date)
+                    })
+                }
+                // Holds its own form, so it stays until that closes.
+                LocalPeopleSlots.current?.TrackerAction(date) { open = false }
+                LButton("+  Time entry", {
+                    open = false
+                    onEntry()
+                }, variant = Variant.Primary)
+            }
         }
+        Box(
+            Modifier.size(56.dp).card(Tokens.signal, CircleShape).clip(CircleShape).clickable { open = !open }
+                .semantics { contentDescription = if (open) "Close" else "Add" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Add, null, tint = Tokens.onSignal) }
     }
     request?.let { current -> slots?.Form(current) { request = null } }
 }

@@ -1,4 +1,4 @@
-import { LogOut } from 'lucide-react';
+import { ChartNoAxesColumn, LogOut, NotebookText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { ProfileDialog, useAuth, useUser } from '../modules/identity';
@@ -23,14 +23,7 @@ function initials(name: string) {
     .join('');
 }
 
-export function Shell({
-  actions,
-  sections,
-}: {
-  actions?: ReactNode;
-  /** Links to sections that aren't always there. */
-  sections?: (className: string) => ReactNode;
-}) {
+export function Shell({ actions }: { actions?: ReactNode }) {
   const user = useUser();
   const { logout } = useAuth();
   const [editing, setEditing] = useState(false);
@@ -74,15 +67,22 @@ export function Shell({
           <NavLink to="/capture" className={s.link ?? ''}>
             Capture
           </NavLink>
-          <NavLink to="/record" className={s.link ?? ''}>
-            Record
-          </NavLink>
-          {sections?.(s.link ?? '')}
         </nav>
         <span className={s.brand}>
           lesfric
           <i />
         </span>
+        {/* Apart from the sections: these two look across all of them. */}
+        <nav className={s.apart} aria-label="More">
+          <NavLink to="/stats" className={s.link ?? ''} title="Stats">
+            <ChartNoAxesColumn size={17} />
+            <span>Stats</span>
+          </NavLink>
+          <NavLink to="/record" className={s.link ?? ''} title="Record">
+            <NotebookText size={17} />
+            <span>Record</span>
+          </NavLink>
+        </nav>
         {actions}
         <ThemeToggle />
         <Button icon aria-label="Sign out" title="Sign out" onClick={logout}>

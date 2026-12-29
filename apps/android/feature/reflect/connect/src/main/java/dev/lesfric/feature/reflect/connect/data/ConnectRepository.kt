@@ -150,6 +150,10 @@ class ConnectRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}
     private val service = retrofit.create(ConnectService::class.java)
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision.asStateFlow()
+    private val asked = MutableStateFlow<String?>(null)
+    /** The person another part of the app wants shown. */
+    val openRequest: StateFlow<String?> = asked.asStateFlow()
+    fun requestOpen(personId: String?) { asked.value = personId }
 
     /** Something outside Connect changed; reload what is on screen. */
     fun invalidate() = _revision.update { it + 1 }

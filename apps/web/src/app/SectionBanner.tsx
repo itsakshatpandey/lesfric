@@ -18,6 +18,7 @@ const sections: { match: RegExp; place: Place; title: string; about: string }[] 
     about: 'Who you spend it with',
   },
   { match: /^\/capture(\/|$)/, place: 'lake', title: 'Capture', about: 'What it was like' },
+  { match: /^\/stats(\/|$)/, place: 'stars', title: 'Stats', about: 'What it all adds up to' },
   {
     match: /^\/reflect\/(insights|week)(\/|$)/,
     place: 'stars',

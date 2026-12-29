@@ -213,5 +213,6 @@ fun SceneTitle(place: Place, title: String, about: String, modifier: Modifier = 
             Text(title, style = Type.title.copy(color = place.ink, fontSize = if (big) 30.sp else 23.sp))
             Text(about.uppercase(), style = Type.label.copy(color = place.ink.copy(alpha = 0.72f), fontSize = 10.sp, letterSpacing = 1.4.sp), maxLines = 2)
         }
+        SideMenuButton(Modifier.align(Alignment.TopEnd).padding(10.dp))
     }
 }

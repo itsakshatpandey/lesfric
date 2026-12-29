@@ -128,7 +128,6 @@ export function TrackerPage() {
       />
 
       <div className={s.toolbar}>
-        <Segmented label="View" options={views} value={view} onChange={setView} />
         {view !== 'list' && (
           <div className={s.dates}>
             <Button
@@ -162,16 +161,17 @@ export function TrackerPage() {
             </Button>
           </div>
         )}
+        {view !== 'list' && (
+          <div className={s.total}>
+            <b className="mono" data-testid="day-total">
+              {duration(total)}
+            </b>
+            <span>tracked</span>
+          </div>
+        )}
         <div className={s.end}>
-          {view !== 'list' && (
-            <div className={s.total}>
-              <b className="mono" data-testid="day-total">
-                {duration(total)}
-              </b>
-              <span>tracked</span>
-            </div>
-          )}
-          <people.TrackerAction date={view === 'list' ? today : date} />
+          <Segmented label="View" options={views} value={view} onChange={setView} />
+          <people.TrackerAction iconOnly date={view === 'list' ? today : date} />
           <Button variant="primary" onClick={newEntry}>
             <Plus size={17} />
             Entry

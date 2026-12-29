@@ -1,4 +1,3 @@
-import { StatPanels } from '../../../stats';
 import {
   ArrowUpRight,
   CalendarClock,
@@ -278,7 +277,6 @@ export function GoalsPage() {
         </ul>
       )}
       <AllTasks />
-      <StatPanels section="commit" />
       {open?.kind === 'create' && <GoalFormDialog parent={open.parent} onClose={close} />}
       {open?.kind === 'edit' && <GoalFormDialog goal={open.goal} onClose={close} />}
       {open?.kind === 'delete' && (

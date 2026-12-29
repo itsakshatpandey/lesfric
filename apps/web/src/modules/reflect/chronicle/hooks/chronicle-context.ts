@@ -29,7 +29,7 @@ export interface PeopleSlots {
     reason: string | null;
   }>;
   /** Extra action on the tracker: record an interaction on the shown day. */
-  TrackerAction: ComponentType<{ date: string }>;
+  TrackerAction: ComponentType<{ date: string; iconOnly?: boolean }>;
 }
 
 export interface ChronicleDeps {

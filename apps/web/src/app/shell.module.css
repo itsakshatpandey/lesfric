@@ -88,6 +88,18 @@
   color: var(--on-ink);
   box-shadow: var(--ink-glow);
 }
+.apart {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.apart .link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+}
 .brand {
   display: inline-flex;
   align-items: baseline;
@@ -114,8 +126,19 @@
   gap: 14px;
   height: 100%;
 }
-@media (max-width: 1040px) {
+@media (max-width: 1240px) {
   .brand {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .apart .link {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .apart span,
+  .hello {
     display: none;
   }
 }

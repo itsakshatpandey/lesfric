@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
@@ -28,7 +31,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -44,13 +51,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.lesfric.core.ui.LocalPeopleSlots
 import dev.lesfric.core.ui.LocalPhotoSlots
+import dev.lesfric.core.ui.LocalSideMenu
 import dev.lesfric.core.ui.LocalStatSlots
 import dev.lesfric.feature.record.RecordScreens
 import dev.lesfric.feature.collect.CollectScreen
@@ -114,8 +124,10 @@ private class ChronicleStats(private val repo: ChronicleRepository, private val 
     }
 }
 
-private enum class Section(val title: String) {
-    Reflect("Reflect"), Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture"), Record("Record"), Collect("Collect")
+/** The sections in the bar below, and the ones that look across them, in the side menu. */
+private enum class Section(val title: String, val about: String? = null) {
+    Reflect("Reflect"), Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture"),
+    Stats("Stats", "Patterns across everything"), Record("Record", "Your study notes")
 }
 
 @Composable
@@ -128,6 +140,8 @@ fun SignedIn(container: AppContainer, user: User) {
     KeepTimerInSync(container)
     KeepReminders(container, user.timezone)
     BackHandler(enabled = section != Section.Chronicle) { section = Section.Chronicle }
+    val menu = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     val day = container.day
     // Anything written anywhere can change the day page and insights.
     LaunchedEffect(day) {
@@ -152,7 +166,12 @@ fun SignedIn(container: AppContainer, user: User) {
     CompositionLocalProvider(
         LocalPeopleSlots provides people, LocalCaptureSlots provides captureForms,
         LocalPhotoSlots provides photos, LocalDocumentSlots provides documents, LocalStatSlots provides patterns,
+        LocalSideMenu provides { scope.launch { menu.open() } },
     ) {
+    SideMenu(menu, section, onSelect = {
+        section = it
+        scope.launch { menu.close() }
+    }) {
     Column(Modifier.fillMaxSize()) {
         // The bar below takes care of the keyboard and navigation insets, so the screens must not add them again.
         PullToReload(
@@ -191,7 +210,12 @@ fun SignedIn(container: AppContainer, user: User) {
                             }
                         },
                     )
-                    Section.Chronicle -> ChronicleScreen(chronicle, user.timezone)
+                    Section.Chronicle -> ChronicleScreen(chronicle, user.timezone) {
+                        CollectScreen(
+                            categories = { chronicle.categories().filter { !it.archived }.map { it.id to it.name } },
+                            tasks = { chronicle.openTasks().map { it.id to "${it.name} · ${it.goalName}" } },
+                        )
+                    }
                     Section.Connect -> ConnectScreen(
                         connect, user.timezone,
                         entryEditor = { id, date, close -> EntryEditor(chronicle, user.timezone, id, date, close) },
@@ -200,10 +224,10 @@ fun SignedIn(container: AppContainer, user: User) {
                     )
                     Section.Capture -> CaptureScreen(capture, user.timezone)
                     Section.Record -> RecordScreens(container.record)
-                    Section.Collect -> CollectScreen(
-                        categories = { chronicle.categories().filter { !it.archived }.map { it.id to it.name } },
-                        tasks = { chronicle.openTasks().map { it.id to "${it.name} · ${it.goalName}" } },
-                    )
+                    Section.Stats -> StatsScreen(onPerson = {
+                        connect.requestOpen(it)
+                        section = Section.Connect
+                    })
                 }
             }
         }
@@ -218,12 +242,47 @@ fun SignedIn(container: AppContainer, user: User) {
         }
     }
     }
+    // After the screens, so that it is the first to hear Back while it is open.
+    BackHandler(enabled = menu.isOpen) { scope.launch { menu.close() } }
+    }
+}
+
+/** Slides in from the side its button is on, over whichever section is showing. */
+@Composable
+private fun SideMenu(state: DrawerState, selected: Section, onSelect: (Section) -> Unit, content: @Composable () -> Unit) {
+    val direction = LocalLayoutDirection.current
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        ModalNavigationDrawer(
+            drawerState = state,
+            // Only to close it: the screens have sideways gestures of their own.
+            gesturesEnabled = state.isOpen,
+            drawerContent = {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Column(
+                        Modifier.width(272.dp).fillMaxHeight().background(Tokens.bg).safeDrawingPadding().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("lesfric", style = Type.title, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+                        Section.entries.filter { it.about != null }.forEach { section ->
+                            val on = section == selected
+                            Column(
+                                Modifier.fillMaxWidth().card(if (on) Tokens.signal else Tokens.surface).clickable { onSelect(section) }.padding(16.dp),
+                            ) {
+                                Text(section.title, style = Type.heading.copy(color = if (on) Tokens.onSignal else Tokens.text))
+                                Text(section.about.orEmpty(), style = Type.bodySmall.copy(color = if (on) Tokens.onSignal.copy(alpha = 0.7f) else Tokens.text2))
+                            }
+                        }
+                    }
+                }
+            },
+        ) { CompositionLocalProvider(LocalLayoutDirection provides direction, content = content) }
+    }
 }
 
 @Composable
 private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
     Row(Modifier.fillMaxWidth().card(Tokens.surface, Pill).padding(5.dp)) {
-        Section.entries.forEach { section ->
+        Section.entries.filter { it.about == null }.forEach { section ->
             val on = section == selected
             val fill by animateColorAsState(if (on) Tokens.signal else Tokens.surface, tween(260), label = "section")
             val ink by animateColorAsState(if (on) Tokens.onSignal else Tokens.text2, tween(260), label = "sectionText")
@@ -234,7 +293,7 @@ private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
                     .semantics { contentDescription = "Open ${section.title}" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(section.title, style = Type.label.copy(color = ink, fontWeight = Type.heading.fontWeight, fontSize = 10.5.sp), maxLines = 1)
+                Text(section.title, style = Type.label.copy(color = ink, fontWeight = Type.heading.fontWeight, fontSize = 12.sp), maxLines = 1)
             }
         }
     }

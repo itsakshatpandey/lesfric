@@ -27,6 +27,13 @@
   flex-direction: column;
   gap: 10px;
 }
+.make {
+  display: flex;
+  gap: 6px;
+}
+.make > :first-child {
+  flex: 1;
+}
 .content {
   padding: 22px 28px 60px;
 }

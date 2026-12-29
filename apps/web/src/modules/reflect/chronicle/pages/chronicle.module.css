@@ -11,7 +11,7 @@
   min-width: 0;
 }
 .date {
-  width: 180px;
+  width: 160px;
   min-width: 0;
 }
 .date > div > span:first-child {
@@ -82,10 +82,17 @@
 .toast button {
   color: var(--text);
 }
+@media (max-width: 1240px) {
+  .total span {
+    display: none;
+  }
+  .toolbar .end button {
+    min-width: 0;
+  }
+}
 @media (max-width: 720px) {
-  .toolbar > :first-child,
   .dates {
-    flex: 1 1 100%;
+    flex: 1 1 0;
   }
   .date,
   .week {

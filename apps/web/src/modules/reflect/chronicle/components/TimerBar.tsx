@@ -124,65 +124,69 @@ function Bar({ running }: { running: Entry | null }) {
   return (
     <>
       <div className={s.bar} data-running={running !== null || undefined} data-testid="timer-bar">
-        <input
-          className={s.title}
-          value={title}
-          maxLength={300}
-          placeholder="What are you working on?"
-          aria-label="What are you working on?"
-          onChange={(e) => {
-            setTitle(e.target.value);
-          }}
-          onBlur={saveTitle}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            // Enter starts the timer, and while one runs it only saves the name.
-            if (running) e.currentTarget.blur();
-            else submit(e);
-          }}
-        />
-        <div className={s.chips}>
-          <TaskPicker compact value={task} onChange={pickTask} />
-          {takesCategory(task) && (
-            <div className={s.category}>
-              <CategorySelect value={categoryId} onChange={pickCategory} />
-            </div>
-          )}
-          <people.Picker compact value={personIds} onChange={pickPeople} />
-        </div>
-        <div className={s.right}>
-          <TimerAction />
-          <output className={`${s.time ?? ''} mono`} data-testid="timer-bar-time">
-            {elapsed(running ? now - Date.parse(running.start) : 0)}
-          </output>
-          {running && (
+        <div className={s.main}>
+          <input
+            className={s.title}
+            value={title}
+            maxLength={300}
+            placeholder="What are you working on?"
+            aria-label="What are you working on?"
+            onChange={(e) => {
+              setTitle(e.target.value);
+            }}
+            onBlur={saveTitle}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              // Enter starts the timer, and while one runs it only saves the name.
+              if (running) e.currentTarget.blur();
+              else submit(e);
+            }}
+          />
+          <div className={s.right}>
+            <output className={`${s.time ?? ''} mono`} data-testid="timer-bar-time">
+              {elapsed(running ? now - Date.parse(running.start) : 0)}
+            </output>
+            {running && (
+              <button
+                type="button"
+                className={s.discard}
+                aria-label="Discard timer"
+                title="Discard"
+                disabled={pending}
+                onClick={() => {
+                  discard.mutate();
+                }}
+              >
+                <Trash2 size={17} />
+              </button>
+            )}
             <button
               type="button"
-              className={s.discard}
-              aria-label="Discard timer"
-              title="Discard"
+              className={s.go}
+              onClick={submit}
+              aria-label={running ? 'Stop timer' : 'Start timer'}
+              title={running ? 'Stop timer' : 'Start timer'}
               disabled={pending}
-              onClick={() => {
-                discard.mutate();
-              }}
             >
-              <Trash2 size={17} />
+              {running ? (
+                <Square size={17} fill="currentColor" />
+              ) : (
+                <Play size={21} fill="currentColor" />
+              )}
             </button>
-          )}
-          <button
-            type="button"
-            className={s.go}
-            onClick={submit}
-            aria-label={running ? 'Stop timer' : 'Start timer'}
-            title={running ? 'Stop timer' : 'Start timer'}
-            disabled={pending}
-          >
-            {running ? (
-              <Square size={17} fill="currentColor" />
-            ) : (
-              <Play size={21} fill="currentColor" />
+          </div>
+        </div>
+        <div className={s.details}>
+          <div className={s.chips}>
+            <TaskPicker compact value={task} onChange={pickTask} />
+            {takesCategory(task) && (
+              <div className={s.category}>
+                <CategorySelect value={categoryId} onChange={pickCategory} />
+              </div>
             )}
-          </button>
+            <people.Picker compact value={personIds} onChange={pickPeople} />
+          </div>
+          <TimerAction />
         </div>
       </div>
       {running && lastEnd && Date.parse(lastEnd) !== Date.parse(running.start) && (

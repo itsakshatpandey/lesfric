@@ -42,9 +42,9 @@ interface PeopleSlots {
     @Composable
     fun Names(label: String, personIds: List<String>)
 
-    /** A button that records a standalone interaction on the given local date. */
+    /** A button that records a standalone interaction on the given local date. [onDone] is called when its form closes. */
     @Composable
-    fun TrackerAction(date: String)
+    fun TrackerAction(date: String, onDone: () -> Unit)
 }
 
 val LocalPeopleSlots = staticCompositionLocalOf<PeopleSlots?> { null }

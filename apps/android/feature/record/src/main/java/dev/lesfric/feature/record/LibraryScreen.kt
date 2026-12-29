@@ -1,6 +1,5 @@
 package dev.lesfric.feature.record
 
-import dev.lesfric.core.ui.StatPanels
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +38,7 @@ import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.Pill
+import dev.lesfric.core.ui.SideMenuButton
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.card
@@ -68,13 +68,16 @@ internal fun LibraryScreen(repo: RecordRepository, open: (String) -> Unit) {
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.enter(0)) {
-            Text("Record", style = Type.title)
-            val folders = all.count { it.isFolder }
-            Text(
-                if (notes.data == null) "Your study notes" else count(all.size - folders, "note") + " · " + count(folders, "folder"),
-                style = Type.bodySmall,
-            )
+        Row(Modifier.enter(0), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Record", style = Type.title)
+                val folders = all.count { it.isFolder }
+                Text(
+                    if (notes.data == null) "Your study notes" else count(all.size - folders, "note") + " · " + count(folders, "folder"),
+                    style = Type.bodySmall,
+                )
+            }
+            SideMenuButton()
         }
 
         Row(
@@ -190,6 +193,5 @@ internal fun LibraryScreen(repo: RecordRepository, open: (String) -> Unit) {
                 }
             }
         }
-        if (query.isEmpty()) StatPanels("record")
     }
 }

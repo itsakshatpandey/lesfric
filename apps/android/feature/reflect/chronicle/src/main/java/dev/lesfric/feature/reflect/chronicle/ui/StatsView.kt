@@ -1,9 +1,9 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
-import dev.lesfric.core.ui.StatPanels
 import java.time.Instant
 import androidx.compose.runtime.mutableIntStateOf
-import dev.lesfric.core.ui.PeriodPicker
+import dev.lesfric.core.ui.Pick
+import dev.lesfric.core.ui.StepRow
 import dev.lesfric.core.network.Period
 import dev.lesfric.core.network.FIRST_DATE
 import android.content.ClipData
@@ -137,7 +137,17 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        PeriodPicker(listOf("week", "month", "year", "all time", "custom"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
+        StepRow(
+            period.label(today).replaceFirstChar { it.uppercase() }, null,
+            if (period.steps) ({ offset -= 1 }) else null,
+            if (period.steps) ({ offset += 1 }) else null,
+            canGoNext = offset < 0,
+        ) {
+            Pick("Period", listOf("week", "month", "year", "all time", "custom"), unit, {
+                unit = it
+                offset = 0
+            }, Modifier.padding(start = 6.dp))
+        }
         if (unit == "custom") {
             DateField("From", from) { if (it != null) from = it }
             DateField("To", to) { if (it != null) to = it }
@@ -195,7 +205,6 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
             }, Modifier.fillMaxWidth())
             ErrorNote(exportError)
         }
-        if (categoryId == null) StatPanels("chronicle")
     }
 }
 

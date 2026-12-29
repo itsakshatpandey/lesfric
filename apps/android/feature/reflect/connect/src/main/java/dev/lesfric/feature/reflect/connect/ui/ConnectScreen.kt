@@ -2,7 +2,6 @@
 
 package dev.lesfric.feature.reflect.connect.ui
 
-import dev.lesfric.core.ui.StatPanels
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,6 +25,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,10 +99,13 @@ fun peopleSlots(repo: ConnectRepository, timezone: String, entryEditor: EntryEdi
     }
 
     @Composable
-    override fun TrackerAction(date: String) {
+    override fun TrackerAction(date: String, onDone: () -> Unit) {
         var open by remember { mutableStateOf(false) }
         LButton("+  Interaction", { open = true })
-        if (open) InteractionSheet(repo, ZoneId.of(timezone), Opened.Create(date)) { open = false }
+        if (open) InteractionSheet(repo, ZoneId.of(timezone), Opened.Create(date)) {
+            open = false
+            onDone()
+        }
     }
 }
 
@@ -127,6 +131,13 @@ fun ConnectScreen(
     var personId by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by remember { mutableStateOf<Opened?>(null) }
     var addingPerson by remember { mutableStateOf(false) }
+    val wanted by repo.openRequest.collectAsState()
+    LaunchedEffect(wanted) {
+        wanted?.let {
+            personId = it
+            repo.requestOpen(null)
+        }
+    }
 
     val open = personId
     if (open != null) {
@@ -142,7 +153,7 @@ fun ConnectScreen(
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             dev.lesfric.core.ui.SceneTitle(dev.lesfric.core.ui.Place.Village, "Connect", "Who you spend it with", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), height = 92.dp)
             Tabs(
-                listOf("interactions", "people", "statistics", "ranking", "template"), section, { section = it },
+                listOf("interactions", "people", "statistics", "template"), section, { section = it },
                 Modifier.padding(start = 16.dp, top = 12.dp),
             )
             if (section == "people") LButton(
@@ -153,22 +164,12 @@ fun ConnectScreen(
                 "interactions" -> Interactions(repo, zone, today) { opened = it }
                 "people" -> PeopleList(repo, today) { personId = it }
                 "statistics" -> StatsView(repo) { personId = it }
-                "ranking" -> Ranking { personId = it }
                 else -> TemplateView(repo)
             }
         }
     }
     opened?.let { OpenedSheet(repo, zone, it, entryEditor) { opened = null } }
     if (addingPerson) PersonSheet(repo, null, { addingPerson = false }, onSaved = { personId = it.id })
-}
-
-/** Everyone, sorted by how the mood changed around them. */
-@Composable
-private fun Ranking(onOpen: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Each day you saw someone, the feeling closest after is compared with your average over the week before. Days with several people are shared out by time together, and with only a few days the number stays near zero. Zero is an ordinary day with people, and each name says how sure it is.", style = Type.bodySmall)
-        StatPanels("ranking", full = true, onPerson = onOpen)
-    }
 }
 
 @Composable

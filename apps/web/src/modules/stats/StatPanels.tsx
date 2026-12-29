@@ -1,7 +1,9 @@
 import type { StatPanel, StatRange, StatSection } from '@lesfric/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { SlidersHorizontal } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { Button } from '../../shared/ui/Button';
 import { ErrorNote } from '../../shared/ui/ErrorNote';
 import { Pills } from '../../shared/ui/Pills';
 import type { StatsView } from './api';
@@ -138,6 +140,7 @@ function Panels({
   const [min, setMin] = useMinDays();
   const [fade, setFade] = useFade();
   const [when, setWhen] = useState<(typeof AS_OF_CHOICES)[number]>('Now');
+  const [options, setOptions] = useState(false);
   const view = {
     range: values[range],
     min,
@@ -153,25 +156,45 @@ function Panels({
       <div className={s.head}>
         {title}
         <Pills label="How far back" options={ranges} value={range} onChange={setRange} small />
+        <Button
+          variant="ghost"
+          aria-expanded={options}
+          onClick={() => {
+            setOptions(!options);
+          }}
+        >
+          <SlidersHorizontal size={15} />
+          {when === 'Now' ? 'Options' : `As of ${when}`}
+        </Button>
       </div>
-      <div className={s.min}>
-        <span>Days needed to count</span>
-        <MinDaysField value={min} onCommit={setMin} />
-      </div>
-      <div className={s.min}>
-        <span>As it stood</span>
-        <Pills label="As it stood" options={AS_OF_CHOICES} value={when} onChange={setWhen} small />
-      </div>
-      {people && (
-        <div className={s.min}>
-          <span>Old days count half after</span>
-          <Pills
-            label="Old days count half after"
-            options={FADE_CHOICES}
-            value={fade}
-            onChange={setFade}
-            small
-          />
+      {options && (
+        <div className={s.options}>
+          <div className={s.min}>
+            <span>Days needed to count</span>
+            <MinDaysField value={min} onCommit={setMin} />
+          </div>
+          <div className={s.min}>
+            <span>As it stood</span>
+            <Pills
+              label="As it stood"
+              options={AS_OF_CHOICES}
+              value={when}
+              onChange={setWhen}
+              small
+            />
+          </div>
+          {people && (
+            <div className={s.min}>
+              <span>Old days count half after</span>
+              <Pills
+                label="Old days count half after"
+                options={FADE_CHOICES}
+                value={fade}
+                onChange={setFade}
+                small
+              />
+            </div>
+          )}
         </div>
       )}
       <ErrorNote error={stats.error} />
@@ -185,7 +208,7 @@ function Panels({
   );
 }
 
-/** The patterns for one part of the app. */
+/** The patterns for one topic. */
 export function StatPanels({ section, full = false }: { section: StatSection; full?: boolean }) {
   const api = useStatsApi();
   return (
@@ -194,7 +217,6 @@ export function StatPanels({ section, full = false }: { section: StatSection; fu
       load={(view) => api.section(section, view)}
       people={section === 'ranking' || section === 'connect'}
       full={full}
-      title={<h2>{section === 'ranking' ? '' : 'Patterns'}</h2>}
     />
   );
 }

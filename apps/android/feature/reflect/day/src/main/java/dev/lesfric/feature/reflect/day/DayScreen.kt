@@ -183,7 +183,14 @@ internal fun DayScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Landscape(place, 210.dp, Modifier.fillMaxWidth()) {
-            Row(Modifier.align(Alignment.TopEnd).padding(12.dp)) { profile() }
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                profile()
+                dev.lesfric.core.ui.SideMenuButton()
+            }
             Column(Modifier.align(Alignment.TopStart).padding(22.dp)) {
                 val full = day.format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US))
                 Text(if (date == today) "Today, $full" else full, style = Type.label.copy(color = place.ink.copy(alpha = 0.75f)))
@@ -225,7 +232,7 @@ internal fun DayScreen(
             Chapter(Place.Day, "During the day", "Who and what filled it")
             DayCard("Interactions", null, {}) {
                 LocalPeopleSlots.current?.DayInteractions(date)
-                LocalPeopleSlots.current?.TrackerAction(date)
+                LocalPeopleSlots.current?.TrackerAction(date) {}
             }
             DayCard("Journal", "+  Page", { open("journal") }) {
                 if (data.journals.isEmpty()) Empty("Nothing written.")

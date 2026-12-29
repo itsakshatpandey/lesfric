@@ -1,6 +1,5 @@
 package dev.lesfric.feature.reflect.connect.ui
 
-import dev.lesfric.core.ui.StatPanels
 import java.time.ZoneId
 import androidx.compose.runtime.mutableIntStateOf
 import dev.lesfric.core.ui.PeriodPicker
@@ -75,7 +74,6 @@ internal fun StatsView(repo: ConnectRepository, onOpen: (String) -> Unit) {
             LButton("Try again", stats.retry)
         }
         stats.data?.let { Cards(it, period, onOpen) }
-        StatPanels("connect", onPerson = onOpen)
     }
 }
 

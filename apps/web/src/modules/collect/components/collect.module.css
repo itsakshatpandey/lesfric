@@ -2,14 +2,15 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 26px 16px 90px;
+  max-width: 860px;
 }
+/* The same heading as Chronicle's other pages, which it sits among. */
 .page h1 {
-  font-size: 40px;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  padding: 6px 4px 2px;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
 }
 .bar {
   display: flex;

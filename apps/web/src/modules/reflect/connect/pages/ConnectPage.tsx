@@ -1,6 +1,5 @@
-import { BarChart3, CalendarDays, FileText, TrendingUp, Users } from 'lucide-react';
+import { BarChart3, CalendarDays, FileText, Users } from 'lucide-react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
-import { RankingPage } from '../../../stats';
 import { InteractionsPage } from './InteractionsPage';
 import { PeoplePage } from './PeoplePage';
 import { PersonPage } from './PersonPage';
@@ -27,10 +26,6 @@ export function ConnectPage() {
             <BarChart3 size={18} />
             Statistics
           </NavLink>
-          <NavLink to="/connect/ranking" className={link}>
-            <TrendingUp size={18} />
-            Mood ranking
-          </NavLink>
           <NavLink to="/connect/template" className={link}>
             <FileText size={18} />
             Template
@@ -43,7 +38,7 @@ export function ConnectPage() {
           <Route path="people" element={<PeoplePage />} />
           <Route path="people/:id" element={<PersonPage />} />
           <Route path="stats" element={<StatsPage />} />
-          <Route path="ranking" element={<RankingPage />} />
+          <Route path="ranking" element={<Navigate to="/stats/ranking" replace />} />
           <Route path="template" element={<TemplatePage />} />
           <Route path="*" element={<Navigate to="/connect" replace />} />
         </Routes>

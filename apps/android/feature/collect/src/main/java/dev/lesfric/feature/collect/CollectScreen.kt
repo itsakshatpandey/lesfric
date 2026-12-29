@@ -1,6 +1,5 @@
 package dev.lesfric.feature.collect
 
-import dev.lesfric.core.ui.StatPanels
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
@@ -39,14 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.lesfric.core.network.displayMessage
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.Label
-import dev.lesfric.core.ui.Tabs
+import dev.lesfric.core.ui.Pick
+import dev.lesfric.core.ui.StepRow
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
 import dev.lesfric.core.ui.card
@@ -63,6 +61,10 @@ private const val REVIEW = "review"
 private const val TRACKED = "tracked"
 private const val RULES = "rules"
 private const val SETUP = "setup"
+
+private val views = mapOf(
+    TODAY to "live now", REVIEW to "review drafts", TRACKED to "tracked", DISTRACTIONS to "distractions", RULES to "rules", SETUP to "setup",
+)
 
 /** Automatic time tracking: live timers, distractions, drafts, what was tracked, rules and permissions. */
 @Composable
@@ -114,11 +116,28 @@ fun CollectScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Collect", style = Type.title)
-        Tabs(listOf(TODAY, DISTRACTIONS, REVIEW, TRACKED, RULES, SETUP), tab, { tab = it })
+        val date = LocalDate.now().minusDays(behind.toLong())
+        StepRow(
+            when {
+                tab == RULES || tab == SETUP -> "Settings"
+                behind == 0 -> "Today"
+                else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM"))
+            },
+            null,
+            if (dated) ({ back++ }) else null,
+            if (dated) ({ back-- }) else null,
+            canGoNext = back > 0,
+            onTitle = if (dated) ({ back = 0 }) else null,
+        ) {
+            Pick(
+                "Show", views.values.toList(), views.getValue(tab),
+                { name -> tab = views.entries.first { it.value == name }.key },
+                Modifier.padding(start = 6.dp),
+            )
+        }
         if (tab == SETUP) {
             SetupTab()
             return@Column
@@ -132,18 +151,6 @@ fun CollectScreen(
                 Text("Turn on tracking", style = Type.heading)
                 Text("Collect needs usage access to see which app is in front.", style = Type.bodySmall)
                 LButton("Open setup", { tab = SETUP }, Modifier.fillMaxWidth(), variant = Variant.Primary)
-            }
-        }
-        val date = LocalDate.now().minusDays(behind.toLong())
-        if (dated) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                LButton("‹", { back++ })
-                Text(
-                    if (back == 0) "Today" else date.format(DateTimeFormatter.ofPattern("EEE d MMM")),
-                    style = Type.heading.copy(textAlign = TextAlign.Center),
-                    modifier = Modifier.weight(1f),
-                )
-                LButton("›", { back-- }, enabled = back > 0)
             }
         }
         val now = loaded?.takeIf { it.first == date }?.second
@@ -166,10 +173,7 @@ fun CollectScreen(
                     }, Modifier.fillMaxWidth(), variant = Variant.Primary)
                 }
             }
-            DISTRACTIONS -> {
-                    DistractionsTab(now, date, ::act)
-                    StatPanels("collect")
-                }
+            DISTRACTIONS -> DistractionsTab(now, date, ::act)
             REVIEW -> ReviewTab(now, date, choices, ::act)
             TRACKED -> TrackedTab(now, date)
         }

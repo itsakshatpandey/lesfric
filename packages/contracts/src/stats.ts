@@ -7,7 +7,8 @@ export const StatSectionSchema = z.enum([
   'chronicle',
   'commit',
   'reflect',
-  'collect',
+  // Not 'collect': ad blockers drop any address with "/stats/collect?" in it, taking it for tracking.
+  'focus',
   'record',
 ]);
 export type StatSection = z.infer<typeof StatSectionSchema>;

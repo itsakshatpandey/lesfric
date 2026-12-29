@@ -1,4 +1,3 @@
-import { StatPanels } from '../../../stats';
 import { Heart } from 'lucide-react';
 import { useState } from 'react';
 import { todayIn, zonedParts } from '../../../../shared/lib/dates';
@@ -84,7 +83,6 @@ export function FeelingsPage() {
       ) : (
         feelings.data && <p className={s.muted}>Nothing logged in this period.</p>
       )}
-      <StatPanels section="capture" />
       <section className={`${s.panel ?? ''} rise`}>
         <h3>Track</h3>
         <Track feelings={shownFeelings} thoughts={[]} empty="Nothing here for these filters." />

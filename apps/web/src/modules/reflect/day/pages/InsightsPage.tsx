@@ -1,4 +1,3 @@
-import { StatPanels } from '../../../stats';
 import { ChevronLeft } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -188,7 +187,8 @@ export function InsightsPage() {
       <h1 className={`${s.title ?? ''} rise`}>Insights</h1>
       <p className={s.lead}>
         Computed from what you’ve recorded since December 2026, with feelings from the 10th. These
-        are things that happened together, which isn’t the same as one causing the other.
+        are things that happened together, which isn’t the same as one causing the other. There are
+        more patterns in <Link to="/stats">Stats</Link>.
       </p>
       <div className={s.grid}>
         <Panel
@@ -422,7 +422,6 @@ export function InsightsPage() {
         </Panel>
       </div>
       <chronicle.FocusPanel from={addDays(today, -29)} to={today} />
-      <StatPanels section="reflect" />
     </div>
   );
 }

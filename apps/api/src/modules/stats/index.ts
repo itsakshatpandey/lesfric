@@ -95,7 +95,7 @@ export function createStatsModule({ clock, sources }: { clock: Clock; sources: S
         return [...commitIdeas(m), ...commitPanels(m)];
       case 'reflect':
         return [...reflectIdeas(m), ...reflectPanels(m)];
-      case 'collect': {
+      case 'focus': {
         const log = await sources.distraction(ctx, m.since ?? '2000-01-01', m.today);
         return [...focusPanels(m, log), ...collectIdeas(m, log), ...collectPanels(m, log)];
       }
