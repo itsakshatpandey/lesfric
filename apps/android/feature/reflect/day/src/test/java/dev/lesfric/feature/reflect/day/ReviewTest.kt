@@ -19,7 +19,7 @@ class ReviewTest {
             TargetChange("d3", "removed", 240, null, 90),
         )
         val target = WeekTarget("goal", "g", "OS", 0, 360, dropped = true, trackedMinutes = 90, focusedMinutes = 90, changes = changes)
-        assertEquals(listOf("Cut 6h → 4h on d2, 1h done", "Dropped on d3, 1h 30m done"), changeLines(target) { it })
+        assertEquals(listOf("d1: set to 6h", "d2: 6h → 4h, 1h done", "d3: dropped, 1h 30m done"), changeLines(target) { it })
     }
 
     @Test

@@ -465,19 +465,24 @@ private fun WrittenPlans(repo: DayRepository, week: WeekReview, chosen: List<Str
     }
 }
 
-/** Everything that was done to this week's targets, newest first. */
+/** The plan as first made, then what each later day moved. */
 @Composable
 private fun ChangeLog(week: WeekReview, timezone: String) {
     val zone = ZoneId.of(timezone)
     val today = Dates.today(timezone)
-    val entries = changeLog(week.targets) { Dates.short(Instant.parse(it).atZone(zone).toLocalDate().toString(), today) }
-    if (entries.isEmpty()) return
-    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val days = changeLog(week.targets) { Dates.short(Instant.parse(it).atZone(zone).toLocalDate().toString(), today) }
+    if (days.isEmpty()) return
+    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Change log", style = Type.heading)
-        entries.forEach { (name, line) ->
-            Column {
-                Text(name, style = Type.body)
-                Label(line)
+        days.forEachIndexed { i, (day, entries) ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (i == 0) "$day, the plan" else day, style = Type.label)
+                entries.forEach { (name, line) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(name, style = Type.body, modifier = Modifier.weight(1f))
+                        Label(line)
+                    }
+                }
             }
         }
     }

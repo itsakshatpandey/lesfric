@@ -15,19 +15,36 @@ export function lineOf(goals: ReadonlyMap<string, GoalNode>, goalId: string): st
 export const related = (goals: ReadonlyMap<string, GoalNode>, a: string, b: string) =>
   a !== b && (lineOf(goals, a).includes(b) || lineOf(goals, b).includes(a));
 
-/** A target changed this soon after it was added is a correction, not a change of mind. */
-const SETTLE_MS = 10 * 60_000;
-
-/** What the week's target for one goal was first set to, from its changes, oldest first. */
-export function firstTarget(changes: readonly StoredChange[]): number {
-  const added = changes.find((c) => c.kind === 'added');
-  if (!added) return 0;
-  let first = added.toMinutes ?? 0;
-  for (const c of changes) {
-    if (c.kind !== 'changed' || Date.parse(c.at) - Date.parse(added.at) > SETTLE_MS) continue;
-    first = c.toMinutes ?? first;
+/**
+ * A target's changes, oldest first, taken a day at a time: only where each day left it counts.
+ * `first` is what it was set to by the end of the first day it was there, and `days` has one
+ * change for each day that ended differently from the one before.
+ */
+export function byDay(
+  changes: readonly StoredChange[],
+  dayOf: (at: string) => string,
+): { first: number; days: StoredChange[] } {
+  const ends = new Map<string, StoredChange>();
+  for (const c of changes) ends.set(dayOf(c.at), c);
+  const days: StoredChange[] = [];
+  let first: number | null = null;
+  let had = false;
+  let minutes: number | null = null;
+  for (const last of ends.values()) {
+    const has = last.kind !== 'removed';
+    const to = has ? last.toMinutes : null;
+    if (has && !had) {
+      days.push({ ...last, kind: 'added', fromMinutes: null, toMinutes: to });
+      first ??= to ?? 0;
+    } else if (had && !has) {
+      days.push({ ...last, kind: 'removed', fromMinutes: minutes, toMinutes: null });
+    } else if (has && to !== minutes) {
+      days.push({ ...last, kind: 'changed', fromMinutes: minutes, toMinutes: to });
+    }
+    had = has;
+    minutes = to;
   }
-  return first;
+  return { first: first ?? 0, days };
 }
 
 /** The total length of the spans, counting time covered twice once. */

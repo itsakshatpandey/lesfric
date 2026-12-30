@@ -137,7 +137,7 @@ export function createCollectModels(conn: Connection): CollectModels {
     {
       _id: idField,
       userId: { type: String, required: true },
-      kind: { type: String, enum: ['activity', 'stop', 'allow'], required: true },
+      kind: { type: String, enum: ['activity', 'stop', 'allow', 'pull'], required: true },
       deviceId: { type: String, default: null },
       start: { type: Date, required: true },
       end: { type: Date, default: null },

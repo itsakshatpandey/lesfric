@@ -1,5 +1,6 @@
 import type { CreateEntryRequest } from '@lesfric/contracts';
 import type { EntryService } from './entry.service.js';
+import type { OverlapService } from './overlap.service.js';
 import type { Tx } from '../../../../shared/db/unit-of-work.js';
 import { ValidationError } from '../../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../../shared/http/request-context.js';
@@ -21,10 +22,15 @@ export class ChroniclePublicApi implements ChronicleApi {
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
     private readonly entryService: EntryService,
+    private readonly overlaps: OverlapService,
   ) {}
 
   async importEntry(ctx: RequestContext, input: CreateEntryRequest, externalId: string) {
     return (await this.entryService.create(ctx, input, externalId)).id;
+  }
+
+  async takeOver(ctx: RequestContext, entryId: string) {
+    await this.overlaps.resolve(ctx, entryId);
   }
 
   async setFocus(ctx: RequestContext, entryId: string, focus: number) {

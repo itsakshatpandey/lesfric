@@ -102,38 +102,42 @@ export function estimateRatio(
   return { ratio, samples: ratios.length };
 }
 
-/** What happened to a target, one line for each change after it was set. */
+/** What one day did to a target. */
+function shift(c: WeekTarget['changes'][number]): string {
+  const to = c.toMinutes === null ? '' : hoursText(c.toMinutes);
+  if (c.kind === 'removed') return 'dropped';
+  if (c.kind === 'added') return to ? `set to ${to}` : 'picked';
+  return `${hoursText(c.fromMinutes ?? 0)} → ${to}`;
+}
+
+/** How a target got to where it is, a line for each day that moved it. */
 export function changeLines(target: WeekTarget, dayOf: (iso: string) => string): string[] {
-  return target.changes.flatMap((c) => {
-    const when = `${dayOf(c.at)}, ${hoursText(c.doneMinutes)} done`;
-    if (c.kind === 'removed') return [`Dropped on ${when}`];
-    if (c.kind !== 'changed') return [];
-    const up = (c.toMinutes ?? 0) > (c.fromMinutes ?? 0);
-    return [
-      `${up ? 'Raised' : 'Cut'} ${hoursText(c.fromMinutes ?? 0)} → ${hoursText(c.toMinutes ?? 0)} on ${when}`,
-    ];
+  return target.changes.map((c) => {
+    const done = c.kind === 'added' ? '' : `, ${hoursText(c.doneMinutes)} done`;
+    return `${dayOf(c.at)}: ${shift(c)}${done}`;
   });
 }
 
-/** Every addition, change and removal of a week's targets, newest first. */
+/** The day the week was first planned. */
+export function planDay(targets: readonly WeekTarget[], dayOf: (iso: string) => string) {
+  const first = targets.flatMap((t) => t.changes.map((c) => c.at)).sort()[0];
+  return first === undefined ? null : dayOf(first);
+}
+
+/** The week's targets a day at a time: the plan first, then each day that moved it. */
 export function changeLog(
   targets: readonly WeekTarget[],
   dayOf: (iso: string) => string,
-): { key: string; name: string; line: string }[] {
-  return targets
-    .flatMap((target) =>
-      target.changes.map((c, i) => {
-        const to = c.toMinutes === null ? '' : ` at ${hoursText(c.toMinutes)}`;
-        const line =
-          c.kind === 'added'
-            ? `Added${to} on ${dayOf(c.at)}`
-            : changeLines({ ...target, changes: [c] }, dayOf)[0];
-        return { key: `${target.id}-${String(i)}`, at: c.at, name: target.name, line: line ?? '' };
-      }),
-    )
-    .filter((e) => e.line !== '')
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .map(({ key, name, line }) => ({ key, name, line }));
+): { day: string; entries: { key: string; name: string; line: string }[] }[] {
+  const all = targets
+    .flatMap((t) => t.changes.map((c) => ({ key: `${t.id}-${c.at}`, name: t.name, c })))
+    .sort((a, b) => a.c.at.localeCompare(b.c.at));
+  const days = new Map<string, { key: string; name: string; line: string }[]>();
+  for (const { key, name, c } of all) {
+    const day = dayOf(c.at);
+    days.set(day, [...(days.get(day) ?? []), { key, name, line: shift(c) }]);
+  }
+  return [...days].map(([day, entries]) => ({ day, entries }));
 }
 
 /** The part of a total that was reached, in percent. */

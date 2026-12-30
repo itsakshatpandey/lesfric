@@ -93,6 +93,8 @@ export interface Segment {
   also: string[];
   /** The mark that says what this is, if the user did. */
   activityId: string | null;
+  /** The start the device saw, if the user moved it back. */
+  pulledFrom?: number;
 }
 
 /**
@@ -102,7 +104,8 @@ export interface Segment {
 export interface Mark {
   id: string;
   userId: string;
-  kind: 'activity' | 'stop' | 'allow';
+  /** `pull`: the stretch seen beginning at `start` began at `end`. */
+  kind: 'activity' | 'stop' | 'allow' | 'pull';
   /** Null: every device. */
   deviceId: string | null;
   start: Date;

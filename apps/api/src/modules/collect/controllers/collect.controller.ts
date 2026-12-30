@@ -1,6 +1,7 @@
 import {
   CollectActivitySchema,
   CollectAllowSchema,
+  CollectStartSchema,
   CollectStopSchema,
   CollectApproveSchema,
   CollectDayQuerySchema,
@@ -51,6 +52,10 @@ export function createCollectRouter(collect: CollectService): Router {
   });
   router.delete('/activity/:id', async (req, res) => {
     await collect.deleteActivity(requireCtx(req), parseParams(IdParams, req).id);
+    res.status(204).end();
+  });
+  router.put('/start', async (req, res) => {
+    await collect.start(requireCtx(req), parseBody(CollectStartSchema, req));
     res.status(204).end();
   });
   router.post('/stop', async (req, res) => {

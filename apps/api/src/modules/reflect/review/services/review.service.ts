@@ -27,7 +27,7 @@ import {
   type Minutes,
   type Span,
 } from '../domain/pace.js';
-import { covered, firstTarget, lineOf, related } from '../domain/targets.js';
+import { byDay, covered, lineOf, related } from '../domain/targets.js';
 import type { StoredChange, StoredTarget } from '../domain/types.js';
 import type { ReviewChronicle, ReviewCommit, ReviewConnect } from '../ports.js';
 import type { ReviewRepository } from '../repositories/review.repository.js';
@@ -216,9 +216,11 @@ export class ReviewService {
 
     const logOf = (monday: string, id: string) =>
       changes.filter((c) => c.week === monday && c.goalId === id && c.kind !== 'dismissed');
+    const daysOf = (monday: string, id: string) =>
+      byDay(logOf(monday, id), (at) => dayOf(Date.parse(at)));
     const kept = thisWeek.map((t) => t.goalId);
     const dropped = [...new Set(changes.filter((c) => c.week === week).map((c) => c.goalId))]
-      .filter((id) => !kept.includes(id) && logOf(week, id).length > 0)
+      .filter((id) => !kept.includes(id) && daysOf(week, id).days.length > 0)
       .filter((id) => nameOf(kindOf(id), id) !== undefined);
     const shortWeeks = (kind: string, id: string) => {
       let run = 0;
@@ -232,7 +234,7 @@ export class ReviewService {
     const view = (id: string): WeekTarget => {
       const target = thisWeek.find((t) => t.goalId === id);
       const kind = target?.kind ?? kindOf(id);
-      const log = logOf(week, id);
+      const log = daysOf(week, id);
       const tracked =
         kind === 'goal'
           ? (current.byGoal.get(id) ?? 0)
@@ -246,7 +248,7 @@ export class ReviewService {
         id,
         name: nameOf(kind, id) ?? '',
         minutes: target?.minutes ?? 0,
-        firstMinutes: firstTarget(log),
+        firstMinutes: log.first,
         lines: target?.lines ?? [],
         main: target?.main ?? false,
         dropped: !target,
@@ -255,7 +257,7 @@ export class ReviewService {
           kind === 'goal' || kind === 'category' ? done(kind, id) : tracked,
         ),
         shortWeeks: shortWeeks(kind, id),
-        changes: log.map(({ at, kind: change, fromMinutes, toMinutes, doneMinutes }) => ({
+        changes: log.days.map(({ at, kind: change, fromMinutes, toMinutes, doneMinutes }) => ({
           at,
           kind: change as TargetChange['kind'],
           fromMinutes,
@@ -301,7 +303,7 @@ export class ReviewService {
 
     const reached = [...past].flatMap(([monday, minutes]) =>
       [...new Set(changes.filter((c) => c.week === monday).map((c) => c.goalId))].flatMap((id) => {
-        const first = firstTarget(logOf(monday, id));
+        const { first } = daysOf(monday, id);
         const kind = kindOf(id);
         return first && (kind === 'goal' || kind === 'category')
           ? [(done(kind, id, minutes) / first) * 100]

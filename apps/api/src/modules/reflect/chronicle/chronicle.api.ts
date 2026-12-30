@@ -39,6 +39,8 @@ export interface CategoryInfo {
 export interface ChronicleApi {
   /** Creates an entry marked as automatic, once: the same `externalId` returns the first one. */
   importEntry(ctx: RequestContext, input: CreateEntryRequest, externalId: string): Promise<string>;
+  /** Cuts this entry's time out of every other entry that overlaps it. */
+  takeOver(ctx: RequestContext, entryId: string): Promise<void>;
   /** Accepted entries covering any part of [from, to), or all of them without a range. */
   listEntries(
     ctx: RequestContext,

@@ -163,7 +163,7 @@ fun CollectScreen(
             TODAY -> {
                 if (now.lives.isEmpty()) LiveCard(now.live)
                 val names = now.devices.associate { it.id to it.name }
-                now.lives.forEach { live -> key(live.deviceId) { LiveTimer(live, names[live.deviceId], choices, ::act) } }
+                now.lives.forEach { live -> key(live.deviceId) { LiveTimer(live, names[live.deviceId], now.entries, choices, ::act) } }
                 Stats(now)
                 DistractionsCard(now, Modifier.clickable { tab = DISTRACTIONS })
                 if (now.drafts.isNotEmpty()) {

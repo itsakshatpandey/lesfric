@@ -31,7 +31,10 @@ export function resolveMarks(
       end = Math.max(end, p.end);
     }
     const next = marks.find(
-      (m) => m.kind !== 'allow' && m.deviceId === mark.deviceId && m.start.getTime() > start,
+      (m) =>
+        (m.kind === 'activity' || m.kind === 'stop') &&
+        m.deviceId === mark.deviceId &&
+        m.start.getTime() > start,
     );
     if (next) end = Math.min(end, next.start.getTime());
     return end > start ? [{ mark, start, end }] : [];
@@ -45,7 +48,9 @@ export function resolveMarks(
  */
 export function cutsFor(marks: readonly Resolved[], device: string): number[] {
   return marks
-    .filter((r) => r.mark.kind !== 'allow' && r.mark.deviceId === device)
+    .filter(
+      (r) => (r.mark.kind === 'activity' || r.mark.kind === 'stop') && r.mark.deviceId === device,
+    )
     .map((r) => r.start);
 }
 

@@ -93,6 +93,8 @@ export const CollectApproveSchema = z.strictObject({
   freeOnly: z.boolean().optional(),
   /** The device whose draft this is. */
   device: z.string().max(64).optional(),
+  /** Keep all of it, and cut its time out of the entries already there. */
+  trimEntries: z.boolean().optional(),
 });
 export type CollectApprove = z.infer<typeof CollectApproveSchema>;
 
@@ -135,8 +137,21 @@ export const CollectActivitySchema = z.strictObject({
 export type CollectActivity = z.infer<typeof CollectActivitySchema>;
 
 /** Ends a device's running timer now; what comes next starts a new one. */
-export const CollectStopSchema = z.strictObject({ device: DeviceIdSchema });
+export const CollectStopSchema = z.strictObject({
+  device: DeviceIdSchema,
+  /** An earlier moment to end it at. Now, if left out. */
+  at: IsoDateTimeSchema.optional(),
+});
 export type CollectStop = z.infer<typeof CollectStopSchema>;
+
+/** Has a running timer begin earlier than what the device saw. */
+export const CollectStartSchema = z.strictObject({
+  device: DeviceIdSchema,
+  /** When the device itself saw it begin: `ownStart`. The same as `from` undoes it. */
+  own: IsoDateTimeSchema,
+  from: IsoDateTimeSchema,
+});
+export type CollectStart = z.infer<typeof CollectStartSchema>;
 
 /** Which apps are not to count as distraction over a stretch. An empty list counts them all. */
 export const CollectAllowSchema = z.strictObject({
@@ -206,6 +221,8 @@ export type CollectLive = CollectDraft & {
   pending: string | null;
   /** Set when it was said what this is. */
   activityId: string | null;
+  /** When the device saw it begin, which is later than `start` if it was pulled back. */
+  ownStart: string;
 };
 
 /** A stretch as a device's own timer saw it, reviewed or not. */

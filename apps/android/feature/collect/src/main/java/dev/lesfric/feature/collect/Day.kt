@@ -20,6 +20,8 @@ data class Live(
     val activityId: String? = null,
     /** Whether it is known by an app or site, which then belongs to what it is renamed to. */
     val matched: Boolean = false,
+    /** When the device saw it begin, which is later than [start] if it was pulled back. */
+    val ownStart: String = start,
 ) {
     val distractedSeconds get() = by.filter { it.counted }.sumOf { it.seconds }
 }
@@ -204,6 +206,7 @@ fun liveOf(it: JSONObject) = Live(
     it.textOrNull("taskId"),
     it.textOrNull("activityId"),
     it.optJSONObject("match") != null,
+    it.textOrNull("ownStart") ?: it.getString("start"),
 )
 
 private fun JSONObject.textOrNull(name: String) = if (isNull(name)) null else optString(name)

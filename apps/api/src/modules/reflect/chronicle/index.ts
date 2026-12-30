@@ -112,7 +112,15 @@ export function createChronicleModule(deps: ChronicleDeps): {
     clock,
   );
   return {
-    api: new ChroniclePublicApi(store.entries, store.categories, commit, ids, clock, entries),
+    api: new ChroniclePublicApi(
+      store.entries,
+      store.categories,
+      commit,
+      ids,
+      clock,
+      entries,
+      new OverlapService(store.entries, store.undos, commit, uow, ids, clock),
+    ),
     router: createChronicleRouter({
       categories: new CategoryController(categories),
       entries: new EntryController(entries),

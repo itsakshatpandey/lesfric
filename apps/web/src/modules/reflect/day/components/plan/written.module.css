@@ -154,13 +154,19 @@
 .log {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 320px;
+  gap: 18px;
+  max-height: 360px;
   margin-top: 14px;
-  padding: 0;
   overflow-y: auto;
-  list-style: none;
   font-size: 13.5px;
+}
+.log ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
 }
 .log li {
   display: flex;

@@ -73,7 +73,7 @@ export function DidItComeTrue() {
               <small>
                 {feeling.name} · {shortDate(localDate(feeling.at), today)}
               </small>
-              <span className={d.clamp}>{feeling.note}</span>
+              <span className={d.whole}>{feeling.note}</span>
             </span>
           </div>
           <TextArea

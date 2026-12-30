@@ -5,6 +5,7 @@ import { Select, TextField } from '../../../shared/ui/Field';
 import type { Live } from '../api/collect-api';
 import { useCollectDeps } from '../hooks/collect-context';
 import { useChoices, useWrite } from '../hooks/queries';
+import { LiveTimes } from './LiveTimes';
 import s from './collect.module.css';
 
 /** Says what the running timer really is, or ends it. */
@@ -12,6 +13,7 @@ export function LiveActions({ live }: { live: Live }) {
   const { api } = useCollectDeps();
   const choices = useChoices();
   const [open, setOpen] = useState(false);
+  const [times, setTimes] = useState(false);
   const [title, setTitle] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [taskId, setTaskId] = useState('');
@@ -23,7 +25,7 @@ export function LiveActions({ live }: { live: Live }) {
     if (!named) return;
     await api.setActivity({
       device: live.deviceId,
-      start: live.start,
+      start: live.ownStart,
       title: named,
       categoryId: taskId ? null : categoryId || null,
       taskId: taskId || null,
@@ -52,6 +54,14 @@ export function LiveActions({ live }: { live: Live }) {
           {open ? 'Close' : 'Edit activity'}
         </Button>
         <Button
+          aria-expanded={times}
+          onClick={() => {
+            setTimes(!times);
+          }}
+        >
+          Times
+        </Button>
+        <Button
           disabled={stop.isPending}
           onClick={() => {
             stop.mutate(undefined);
@@ -60,6 +70,7 @@ export function LiveActions({ live }: { live: Live }) {
           Stop
         </Button>
       </div>
+      {times && <LiveTimes key={live.start} live={live} />}
       {open && (
         <div className={`${s.form ?? ''} ${s.onHero ?? ''}`}>
           <TextField

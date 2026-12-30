@@ -2,6 +2,7 @@ import type {
   CollectActivity,
   CollectAllow,
   CollectBlock,
+  CollectStart,
   CollectStop,
   CollectTrack,
   CollectLive,
@@ -42,7 +43,15 @@ import {
   type Pull,
   type Visit,
 } from '../domain/distractions.js';
-import { freeParts, markAsides, runTimer, summarize, type Timeline } from '../domain/engine.js';
+import {
+  freeParts,
+  markAsides,
+  pulled,
+  runTimer,
+  summarize,
+  type EarlierStart,
+  type Timeline,
+} from '../domain/engine.js';
 import { applyMarks, cutsFor, resolveMarks } from '../domain/marks.js';
 import { toSpans } from '../domain/spans.js';
 import {
@@ -71,6 +80,7 @@ interface DevicePieces {
   device: Device;
   pieces: Piece[];
   cuts: number[];
+  pulls: EarlierStart[];
 }
 
 interface Read {
@@ -223,12 +233,12 @@ export class CollectService {
 
   /** What one device's own timer saw on a day, whatever became of it. */
   private track(
-    { device, pieces, cuts }: DevicePieces,
+    { device, pieces, cuts, pulls }: DevicePieces,
     settings: Settings,
     dayStart: number,
     dayEnd: number,
   ): CollectTrack {
-    const timeline = runTimer(pieces, settings, this.clock.now().getTime(), cuts);
+    const timeline = pulled(runTimer(pieces, settings, this.clock.now().getTime(), cuts), pulls);
     const block = (s: Segment, short: boolean): CollectBlock => {
       const apps = new Map<string, number>();
       for (const p of pieces) {
@@ -345,7 +355,7 @@ export class CollectService {
     const tracked: CollectTrack[] = [];
     for (const own of byDevice) {
       const id = own.device.id;
-      const timeline: Timeline = runTimer(own.pieces, settings, now, own.cuts);
+      const timeline: Timeline = pulled(runTimer(own.pieces, settings, now, own.cuts), own.pulls);
       // Approved time is taken for every device; a discard only for the one it was made on.
       const taken = decisions
         .filter(
@@ -375,6 +385,7 @@ export class CollectService {
           ...draft(timeline.live, id),
           pending: timeline.live.pending,
           activityId: timeline.live.activityId,
+          ownStart: iso(timeline.live.pulledFrom ?? timeline.live.start),
         });
       }
       const track = this.track(own, settings, dayStart, dayEnd);
@@ -481,13 +492,38 @@ export class CollectService {
     if (!(await this.repo.deleteMark(ctx.userId, id))) throw new NotFoundError('Activity', id);
   }
 
-  async stop(ctx: RequestContext, { device }: CollectStop): Promise<void> {
+  /** Has a timer begin earlier than the device saw it, or with `from` at `own`, undoes that. */
+  async start(ctx: RequestContext, input: CollectStart): Promise<void> {
+    const own = new Date(input.own);
+    const from = new Date(input.from);
+    if (from > own) {
+      throw new ValidationError('Choose a time before the timer began');
+    }
+    const match = { kind: 'pull' as const, deviceId: input.device, start: own };
+    await this.repo.deleteMarks(ctx.userId, match);
+    if (from.getTime() === own.getTime()) return;
+    await this.repo.saveMark({
+      ...match,
+      id: this.ids.next(),
+      userId: ctx.userId,
+      end: from,
+      title: null,
+      categoryId: null,
+      taskId: null,
+      labels: [],
+    });
+  }
+
+  async stop(ctx: RequestContext, { device, at }: CollectStop): Promise<void> {
+    const now = this.clock.now();
+    const when = at ? new Date(at) : now;
+    if (when > now) throw new ValidationError("A timer can't end in the future");
     await this.repo.saveMark({
       id: this.ids.next(),
       userId: ctx.userId,
       kind: 'stop',
       deviceId: device,
-      start: this.clock.now(),
+      start: when,
       end: null,
       title: null,
       categoryId: null,
@@ -583,6 +619,9 @@ export class CollectService {
           `collect:${String(part.start)}`,
         ),
       );
+    }
+    if (input.trimEntries && !input.freeOnly) {
+      for (const id of entryIds) await this.chronicle.takeOver(ctx, id);
     }
     await this.repo.addDecision({
       id: this.ids.next(),
@@ -831,6 +870,9 @@ export class CollectService {
       device,
       pieces: applyMarks(own[i] ?? [], marks, social),
       cuts: cutsFor(marks, device.id),
+      pulls: marks
+        .filter((r) => r.mark.kind === 'pull' && r.mark.deviceId === device.id)
+        .map((r) => ({ own: r.start, from: r.end })),
     }));
     const pieces = applyMarks(lay(spans.flat()), marks, social);
     return { settings, devices, decisions, entries, social, pieces, byDevice, marks, idOf };

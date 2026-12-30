@@ -181,12 +181,13 @@ internal fun TargetResults(repo: DayRepository, week: WeekReview, dayOf: (String
     Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Targets", style = Type.heading)
         if (timed.isEmpty()) Text("No targets were set this week.", style = Type.bodySmall)
-        timed.forEach { t -> androidx.compose.runtime.key(t.id) { Result(repo, week.week, t, dayOf) } }
+        val planned = planDay(week.targets, dayOf)
+        timed.forEach { t -> androidx.compose.runtime.key(t.id) { Result(repo, week.week, t, dayOf, planned) } }
     }
 }
 
 @Composable
-private fun Result(repo: DayRepository, week: String, t: WeekTarget, dayOf: (String) -> String) {
+private fun Result(repo: DayRepository, week: String, t: WeekTarget, dayOf: (String) -> String, planned: String?) {
     var open by remember { mutableStateOf(false) }
     val longest = maxOf(1, t.firstMinutes, t.minutes, t.focusedMinutes).toFloat()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -196,7 +197,8 @@ private fun Result(repo: DayRepository, week: String, t: WeekTarget, dayOf: (Str
                 Text(if (t.dropped) "dropped" else "${percent(t.focusedMinutes, t.firstMinutes)}%", style = Type.body.copy(fontWeight = FontWeight.SemiBold))
                 Text(if (open) "▴" else "▾", style = Type.bodySmall)
             }
-            Label("${hoursText(t.focusedMinutes)} of ${hoursText(t.firstMinutes)}")
+            val since = t.changes.firstOrNull()?.let { dayOf(it.at) }
+            Label("${hoursText(t.focusedMinutes)} of ${hoursText(t.firstMinutes)}" + if (since != null && since != planned) " · added $since" else "")
             val track = Tokens.raised
             val set = Tokens.lineStrong
             val done = Tokens.signal
@@ -214,7 +216,6 @@ private fun Result(repo: DayRepository, week: String, t: WeekTarget, dayOf: (Str
         }
         if (open) {
             Label("${hoursText(t.focusedMinutes)} focused out of ${hoursText(t.trackedMinutes)} tracked")
-            Label("First set to ${hoursText(t.firstMinutes)}")
             changeLines(t, dayOf).forEach { Label(it) }
         }
         if (!t.dropped) Lines(repo, week, t)

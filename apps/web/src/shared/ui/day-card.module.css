@@ -89,6 +89,11 @@ button.row:hover {
   font-size: 12px;
   color: var(--text-2);
 }
+/* All of what was written, however long. */
+.whole {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;

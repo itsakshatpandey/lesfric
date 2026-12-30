@@ -89,6 +89,7 @@ export function DraftCard({
       });
     }
     await api.approve({
+      ...(overlapping && !freeOnly && { trimEntries: true }),
       start: at(from, draft.start),
       end: at(to, draft.end),
       title: title.trim() || (taskId ? null : draft.label),
@@ -306,6 +307,17 @@ export function DraftCard({
         >
           {overlapping ? 'Add in free time' : 'Approve'}
         </Button>
+        {overlapping && (
+          <Button
+            disabled={busy}
+            title="Keeps all of this and cuts its time out of your entries"
+            onClick={() => {
+              approve.mutate(false);
+            }}
+          >
+            Add all, trim my entries
+          </Button>
+        )}
         {overlapping && (
           <Button
             disabled={busy}

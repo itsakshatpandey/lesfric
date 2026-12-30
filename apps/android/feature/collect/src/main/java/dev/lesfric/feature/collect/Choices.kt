@@ -22,6 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.LButton
 import dev.lesfric.core.ui.LTextField
@@ -99,8 +103,9 @@ internal fun DistractionChoice(items: List<Distraction>, save: (excluded: List<S
 
 /** A device's running timer: what it is, what pulls away from it, and what can be done. */
 @Composable
-internal fun LiveTimer(live: Live, device: String?, choices: Choices, act: Act) {
+internal fun LiveTimer(live: Live, device: String?, entries: List<Entry>, choices: Choices, act: Act) {
     var editing by remember { mutableStateOf(false) }
+    var timing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveCard(live, device)
         DistractionChoice(live.by) { excluded ->
@@ -108,10 +113,72 @@ internal fun LiveTimer(live: Live, device: String?, choices: Choices, act: Act) 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LButton("Edit activity", { editing = true }, Modifier.weight(1f))
+            LButton("Times", { timing = true }, Modifier.weight(1f))
             LButton("Stop", { act { Collect.stopTimer(live.deviceId) } }, Modifier.weight(1f))
         }
     }
     if (editing) ActivitySheet(live, choices, act) { editing = false }
+    if (timing) TimesSheet(live, entries, act) { timing = false }
+}
+
+/** Moves where the running timer starts or ends, and settles where it crosses logged entries. */
+@Composable
+private fun TimesSheet(live: Live, entries: List<Entry>, act: Act, dismiss: () -> Unit) {
+    val start = live.since
+    var from by remember { mutableStateOf(clock(start)) }
+    var to by remember { mutableStateOf("") }
+    /** The entry that ended last before the timer began. */
+    val before = entries.filter { it.end != null && it.end < start }.maxByOrNull { it.end ?: 0 }
+    /** Entries still going when the timer began. */
+    val across = entries.filter { it.start < start && (it.end == null || it.end > start) }
+
+    /** A time of day as the latest such moment, so one from before midnight means yesterday. */
+    fun moment(value: String): Instant? {
+        val time = runCatching { LocalTime.parse(value.trim().padStart(5, '0')) }.getOrNull() ?: return null
+        val today = LocalDate.now().atTime(time).atZone(ZoneId.systemDefault())
+        return (if (today.toInstant().isAfter(Instant.now())) today.minusDays(1) else today).toInstant()
+    }
+
+    Sheet("Times", dismiss) {
+        LTextField("Started (HH:mm)", from, { from = it.take(5) })
+        LTextField("Ended (HH:mm, empty while it runs)", to, { to = it.take(5) })
+        val began = moment(from)
+        val ended = moment(to)
+        val moved = from != clock(start)
+        SheetActions(
+            "Save",
+            {
+                dismiss()
+                act {
+                    if (moved && began != null) Collect.moveStart(live, began)
+                    if (ended != null) Collect.stopTimerAt(live.deviceId, ended)
+                }
+            },
+            dismiss,
+            enabled = began != null && (moved || ended != null) && (to.isBlank() || ended?.toEpochMilli()?.let { it > start } == true),
+        )
+        val last = before?.end
+        if (before != null && last != null) {
+            LButton(
+                "Start at ${clock(last)}, when “${before.label}” ended",
+                {
+                    dismiss()
+                    act { Collect.moveStart(live, Instant.ofEpochMilli(last)) }
+                },
+                Modifier.fillMaxWidth(),
+            )
+        }
+        across.forEach { entry ->
+            LButton(
+                "End “${entry.label}” at ${clock(start)}",
+                {
+                    dismiss()
+                    act { Collect.cutEntry(entry.id, Instant.ofEpochMilli(start)) }
+                },
+                Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }
 
 /** Says what the running timer really is. */

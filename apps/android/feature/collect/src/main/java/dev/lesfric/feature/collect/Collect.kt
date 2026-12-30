@@ -44,6 +44,7 @@ private interface CollectService {
     @PUT("collect/activity") fun activity(@Body body: RequestBody): Call<ResponseBody>
     @DELETE("collect/activity/{id}") fun deleteActivity(@Path("id") id: String): Call<ResponseBody>
     @POST("collect/stop") fun stop(@Body body: RequestBody): Call<ResponseBody>
+    @PUT("collect/start") fun start(@Body body: RequestBody): Call<ResponseBody>
     @PUT("collect/allow") fun allow(@Body body: RequestBody): Call<ResponseBody>
     @DELETE("collect/discarded/{id}") fun restore(@Path("id") id: String): Call<ResponseBody>
     @GET("collect/rules") fun rules(): Call<ResponseBody>
@@ -114,7 +115,15 @@ object Collect {
         }
     }.getOrNull()
 
-    fun approve(draft: Draft, title: String?, categoryId: String?, focus: Int, personIds: List<String> = emptyList()) = write {
+    fun approve(
+        draft: Draft,
+        title: String?,
+        categoryId: String?,
+        focus: Int,
+        personIds: List<String> = emptyList(),
+        /** Keeps all of it and cuts its time out of the entries already there. */
+        trimEntries: Boolean = false,
+    ) = write {
         val notes = describeDetours(draft.detours)
         val request = JSONObject().put("start", draft.start).put("end", draft.end)
             .put("title", title ?: if (draft.taskId == null) draft.label else JSONObject.NULL)
@@ -123,7 +132,8 @@ object Collect {
             .put("taskId", draft.taskId ?: JSONObject.NULL)
             .put("focus", focus)
             // Time that entries already cover is left to them.
-            .put("freeOnly", draft.existing.isNotEmpty())
+            .put("freeOnly", draft.existing.isNotEmpty() && !trimEntries)
+        if (trimEntries) request.put("trimEntries", true)
         if (draft.deviceId.isNotEmpty()) request.put("device", draft.deviceId)
         if (personIds.isNotEmpty()) request.put("personIds", JSONArray(personIds))
         service.approve(body(request))
@@ -166,6 +176,30 @@ object Collect {
 
     /** Ends a device's running timer now; what comes next starts a new one. */
     fun stopTimer(device: String) = write { service.stop(body(JSONObject().put("device", device))) }
+
+    /** Ends a device's timer at an earlier moment. */
+    fun stopTimerAt(device: String, at: Instant) = write {
+        service.stop(body(JSONObject().put("device", device).put("at", at.toString())))
+    }
+
+    /** Moves where a running timer begins. Later than the device saw, what is before becomes a draft of its own. */
+    fun moveStart(live: Live, at: Instant) {
+        val own = Instant.parse(live.ownStart)
+        fun from(moment: Instant) = service.start(
+            body(JSONObject().put("device", live.deviceId).put("own", live.ownStart).put("from", moment.toString())),
+        )
+        if (!at.isAfter(own)) {
+            write { from(at) }
+        } else {
+            write { from(own) }
+            stopTimerAt(live.deviceId, at)
+        }
+    }
+
+    /** Ends an entry that is already logged sooner. */
+    fun cutEntry(entryId: String, end: Instant) = write {
+        service.updateEntry(entryId, body(JSONObject().put("end", end.toString())))
+    }
 
     /**
      * Leaves [labels] out of the distraction over a stretch. An empty list counts them all.

@@ -255,6 +255,44 @@ export function runTimer(
   return { segments, live, shorts, leftovers };
 }
 
+/** A stretch the user said began earlier than the device saw. */
+export interface EarlierStart {
+  own: number;
+  from: number;
+}
+
+/**
+ * Moves those starts back. Whatever else the same device had in the time taken in gives way. The
+ * time added counts as focused: nothing was seen to take from it.
+ */
+export function pulled(timeline: Timeline, pulls: readonly EarlierStart[]): Timeline {
+  return pulls.reduce<Timeline>((t, { own, from }) => {
+    const holds = (s: Segment) => s.start <= own && own < s.end;
+    const target = (t.live && holds(t.live) ? t.live : null) ?? t.segments.find(holds);
+    if (!target || from >= target.start) return t;
+    const lost = (target.end - target.start) * (1 - target.focus / 100);
+    const length = target.end - from;
+    const moved = {
+      ...target,
+      start: from,
+      focus: Math.round(((length - lost) / length) * 100),
+      pulledFrom: target.pulledFrom ?? target.start,
+    };
+    const others = (list: Segment[]) =>
+      list.flatMap((s) => {
+        if (s === target) return [moved];
+        if (s.end <= from || s.start >= target.end) return [s];
+        return from - s.start >= 60_000 ? [{ ...s, end: from }] : [];
+      });
+    return {
+      ...t,
+      segments: others(t.segments),
+      shorts: others(t.shorts),
+      live: t.live === target ? { ...moved, pending: t.live.pending } : t.live,
+    };
+  }, timeline);
+}
+
 /** Cuts pieces at the edges of `ranges` and marks what is inside them. */
 export function markAsides(
   pieces: readonly Piece[],

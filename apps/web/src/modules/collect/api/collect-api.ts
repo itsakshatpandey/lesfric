@@ -6,6 +6,7 @@ import type {
   CollectDayResponse,
   CollectFocus,
   CollectInteraction,
+  CollectStart,
   CollectDiscard,
   CollectRuleInput,
   CollectRuleResponse,
@@ -39,8 +40,12 @@ export interface CollectApi {
   /** Says what a device is being used for, until its timer ends. */
   setActivity(input: CollectActivity): Promise<void>;
   deleteActivity(id: string): Promise<void>;
-  /** Ends a device's timer now. */
-  stop(device: string): Promise<void>;
+  /** Ends a device's timer, now or at an earlier moment. */
+  stop(device: string, at?: string): Promise<void>;
+  /** Has a running timer begin earlier than the device saw. */
+  start(input: CollectStart): Promise<void>;
+  /** Ends an entry that is already logged sooner. */
+  cutEntry(entryId: string, end: string): Promise<void>;
   /** Which apps don't count as distraction over a stretch. */
   allow(input: CollectAllow): Promise<void>;
   rules(): Promise<Rule[]>;

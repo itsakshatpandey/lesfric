@@ -149,32 +149,32 @@ internal fun linesOf(text: String, before: List<TargetLine>): List<TargetLine> =
 /** "2" or "1.5" */
 internal fun number(h: Double) = if (h == h.roundToInt().toDouble()) "${h.roundToInt()}" else "$h"
 
-/** What happened to a target, one line for each change after it was set. */
-internal fun changeLines(target: WeekTarget, dayOf: (String) -> String): List<String> = target.changes.mapNotNull { c ->
-    val on = "${dayOf(c.at)}, ${hoursText(c.doneMinutes)} done"
-    when (c.kind) {
-        "removed" -> "Dropped on $on"
-        "changed" -> {
-            val from = c.fromMinutes ?: 0
-            val to = c.toMinutes ?: 0
-            "${if (to > from) "Raised" else "Cut"} ${hoursText(from)} → ${hoursText(to)} on $on"
-        }
-        else -> null
+/** What one day did to a target. */
+private fun shift(c: TargetChange): String {
+    val to = c.toMinutes?.let { hoursText(it) }
+    return when (c.kind) {
+        "removed" -> "dropped"
+        "added" -> to?.let { "set to $it" } ?: "picked"
+        else -> "${hoursText(c.fromMinutes ?: 0)} → ${to.orEmpty()}"
     }
 }
 
-/** Every addition, change and removal of a week's targets, newest first: the name and what happened. */
-internal fun changeLog(targets: List<WeekTarget>, dayOf: (String) -> String): List<Pair<String, String>> =
+/** How a target got to where it is, a line for each day that moved it. */
+internal fun changeLines(target: WeekTarget, dayOf: (String) -> String): List<String> = target.changes.map { c ->
+    val done = if (c.kind == "added") "" else ", ${hoursText(c.doneMinutes)} done"
+    "${dayOf(c.at)}: ${shift(c)}$done"
+}
+
+/** The day the week was first planned. */
+internal fun planDay(targets: List<WeekTarget>, dayOf: (String) -> String): String? =
+    targets.flatMap { t -> t.changes.map { it.at } }.minOrNull()?.let(dayOf)
+
+/** The week's targets a day at a time, the plan first: each day, then the name and what moved. */
+internal fun changeLog(targets: List<WeekTarget>, dayOf: (String) -> String): List<Pair<String, List<Pair<String, String>>>> =
     targets.flatMap { target -> target.changes.map { target to it } }
-        .sortedByDescending { it.second.at }
-        .mapNotNull { (target, c) ->
-            val line = if (c.kind == "added") {
-                "Added" + (c.toMinutes?.let { " at ${hoursText(it)}" } ?: "") + " on ${dayOf(c.at)}"
-            } else {
-                changeLines(target.copy(changes = listOf(c)), dayOf).firstOrNull()
-            }
-            line?.let { target.name to it }
-        }
+        .sortedBy { it.second.at }
+        .groupBy({ dayOf(it.second.at) }, { it.first.name to shift(it.second) })
+        .toList()
 
 private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 

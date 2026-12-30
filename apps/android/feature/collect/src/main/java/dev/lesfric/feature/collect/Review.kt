@@ -241,6 +241,11 @@ private fun DraftCard(
             Modifier.fillMaxWidth(), variant = Variant.Primary,
         )
         if (draft.existing.isNotEmpty()) {
+            LButton(
+                "Add all, trim my entries",
+                { act { Collect.approve(draft.copy(taskId = taskId.ifEmpty { null }), title.trim().ifEmpty { null }, categoryId.ifEmpty { null }, focus, people, trimEntries = true) } },
+                Modifier.fillMaxWidth(),
+            )
             LButton("Count distractions on my entry", { act { Collect.applyFocus(date, draft.existing) } }, Modifier.fillMaxWidth())
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

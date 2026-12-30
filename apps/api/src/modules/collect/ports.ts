@@ -20,6 +20,8 @@ export interface ChroniclePort {
   /** Creates an entry marked as automatic, once: the same `externalId` returns the first one. */
   importEntry(ctx: RequestContext, input: CreateEntryRequest, externalId: string): Promise<string>;
   setFocus(ctx: RequestContext, entryId: string, focus: number): Promise<void>;
+  /** Cuts this entry's time out of every other entry that overlaps it. */
+  takeOver(ctx: RequestContext, entryId: string): Promise<void>;
 }
 
 /** What Collect needs from Connect. */

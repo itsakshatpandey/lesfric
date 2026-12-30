@@ -4,7 +4,7 @@ import { useState, type CSSProperties } from 'react';
 import { shortDate } from '../../../../shared/lib/dates';
 import { DayCard, dayStyles as d } from '../../../../shared/ui/DayCard';
 import { hoursText } from '../domain/format';
-import { changeLines, percent } from '../domain/review';
+import { changeLines, percent, planDay } from '../domain/review';
 import { useSetTarget } from '../hooks/review';
 import { requestOf } from './plan/model';
 import t from './plan/tracks.module.css';
@@ -15,11 +15,14 @@ function Result({
   week,
   order,
   dayOf,
+  planned,
 }: {
   target: WeekTarget;
   week: string;
   order: number;
   dayOf: (iso: string) => string;
+  /** The day the week was planned. */
+  planned: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const save = useSetTarget(week);
@@ -29,6 +32,7 @@ function Result({
   };
   const { firstMinutes: first, minutes, focusedMinutes: focused } = target;
   const longest = Math.max(1, first, minutes, focused);
+  const since = target.changes[0] && dayOf(target.changes[0].at);
   const part = (m: number) => `${String((m / longest) * 100)}%`;
   return (
     <li style={{ '--i': order } as CSSProperties}>
@@ -46,6 +50,7 @@ function Result({
         </span>
         <small>
           {hoursText(focused)} of {hoursText(first)}
+          {since && since !== planned ? ` · added ${since}` : ''}
         </small>
         <b>{target.dropped ? 'dropped' : `${String(percent(focused, first))}%`}</b>
         <ChevronDown size={16} />
@@ -60,7 +65,6 @@ function Result({
           <span>
             {hoursText(focused)} focused out of {hoursText(target.trackedMinutes)} tracked
           </span>
-          <span>First set to {hoursText(first)}</span>
           {changeLines(target, dayOf).map((line) => (
             <span key={line}>{line}</span>
           ))}
@@ -101,7 +105,14 @@ export function WeekResults({
       {timed.length === 0 && <p className={t.quiet}>No targets were set this week.</p>}
       <ul>
         {timed.map((x, i) => (
-          <Result key={x.id} target={x} week={review.week} order={i} dayOf={dayOf} />
+          <Result
+            key={x.id}
+            target={x}
+            week={review.week}
+            order={i}
+            dayOf={dayOf}
+            planned={planDay(review.targets, dayOf)}
+          />
         ))}
       </ul>
     </section>

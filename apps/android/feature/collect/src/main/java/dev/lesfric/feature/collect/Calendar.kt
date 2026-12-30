@@ -50,15 +50,12 @@ data class CalendarBlock(
 
 data class Lane(val name: String, val blocks: List<CalendarBlock>)
 
-/**
- * Puts overlapping blocks side by side: each takes the first column that is free by then. A block
- * is drawn at least [shortest] long, so it holds its column that long.
- */
-internal fun columns(blocks: List<CalendarBlock>, shortest: Long = 0): Pair<List<Pair<CalendarBlock, Int>>, Int> {
+/** Puts blocks that overlap in time side by side: each takes the first column that is free by then. */
+internal fun columns(blocks: List<CalendarBlock>): Pair<List<Pair<CalendarBlock, Int>>, Int> {
     val ends = mutableListOf<Long>()
     val placed = blocks.sortedBy { it.start }.map { block ->
         var column = ends.indexOfFirst { it <= block.start }
-        val until = maxOf(block.end, block.start + shortest)
+        val until = block.end
         if (column < 0) {
             column = ends.size
             ends += until
@@ -68,7 +65,8 @@ internal fun columns(blocks: List<CalendarBlock>, shortest: Long = 0): Pair<List
     return placed to maxOf(1, ends.size)
 }
 
-private val hourHeight = 96.dp
+/** Tall enough that a five-minute block can still be read and tapped. */
+private val hourHeight = 144.dp
 private val hoursWidth = 40.dp
 /** Narrower than this a label can't be read, so further lanes are scrolled to. */
 private val laneWidth = 76.dp
@@ -109,18 +107,23 @@ fun DayCalendar(date: LocalDate, lanes: List<Lane>) {
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     shown.forEach { lane ->
-                        val (placed, count) = columns(lane.blocks, (tileHeight / hourHeight * 3_600_000).toLong())
+                        val (placed, count) = columns(lane.blocks)
                         Column(Modifier.width(width).padding(horizontal = 3.dp)) {
                             Text(lane.name, style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Box(Modifier.fillMaxWidth().height(height)) {
                                 val share = (width - 6.dp) / count
                                 placed.forEach { (block, column) ->
+                                    // A short block is drawn taller than it is, but never into the next one.
+                                    val next = placed.filter { it.second == column && it.first.start >= block.end }.minOfOrNull { it.first.start }
+                                    var tall = maxOf(tileHeight, at(block.end) - at(block.start))
+                                    if (next != null) tall = minOf(tall, at(next) - at(block.start))
                                     CalendarTile(
                                         block,
                                         Modifier
                                             .offset(x = share * column, y = at(block.start))
                                             .width(share - 2.dp)
-                                            .height(maxOf(tileHeight - 1.dp, at(block.end) - at(block.start) - 1.dp)),
+                                            .height(maxOf(2.dp, tall - 1.dp)),
+                                        named = tall >= 11.dp,
                                     ) {
                                         picked = (owner[block] ?: lane.name) to block
                                         block.onClick()
@@ -139,7 +142,7 @@ fun DayCalendar(date: LocalDate, lanes: List<Lane>) {
 }
 
 @Composable
-private fun CalendarTile(block: CalendarBlock, modifier: Modifier, onClick: () -> Unit) {
+private fun CalendarTile(block: CalendarBlock, modifier: Modifier, named: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val (fill, ink, edge) = when (block.kind) {
         BlockKind.Chosen -> Triple(Tokens.signal, Tokens.onSignal, Color.Transparent)
@@ -148,6 +151,6 @@ private fun CalendarTile(block: CalendarBlock, modifier: Modifier, onClick: () -
         BlockKind.Short -> Triple(Color.Transparent, Tokens.text3, Tokens.lineStrong)
     }
     Box(modifier.background(fill, shape).border(1.dp, edge, shape).clickable(onClick = onClick).padding(horizontal = 4.dp)) {
-        Text(block.label, style = Type.label.copy(color = ink, fontSize = 11.sp), overflow = TextOverflow.Ellipsis)
+        if (named) Text(block.label, style = Type.label.copy(color = ink, fontSize = 11.sp), overflow = TextOverflow.Ellipsis)
     }
 }
