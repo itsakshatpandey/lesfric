@@ -49,7 +49,7 @@
   position: absolute;
   top: calc(var(--at) * var(--minute));
   color: var(--text-2);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   line-height: 1;
 }
@@ -76,7 +76,7 @@
   background: var(--raised);
 }
 .block[data-kind='chosen'] {
-  background: var(--ink-fill);
+  background: var(--ink);
   color: var(--on-ink);
 }
 .block[data-kind='seen'] {

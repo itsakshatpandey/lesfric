@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reach
 
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -131,23 +132,61 @@ data class Filters(
     val fit: String = "",
     val missing: String = "",
     val skill: String = "",
+    /** Most years a job may ask for, or "none" for jobs that don't say. */
+    val exp: String = "",
+    /** Posted within this many days, or empty for any time. */
+    val posted: String = "",
+    /** Empty is newest first, "best" the better matches first. */
+    val sort: String = "",
     val freshers: Boolean = false,
     val out: Boolean = false,
 ) {
     /** How many of those behind the Filters button are set. */
     val set
-        get() = listOf(role, city, group, source, pay, fit, missing, skill).count { it.isNotEmpty() } +
+        get() = listOf(role, city, group, source, pay, fit, missing, skill, exp, posted, sort).count { it.isNotEmpty() } +
             listOf(hideUnknownPay, freshers, out).count { it }
 }
 
 private val FRESH = Regex("fresher|batch|asks for 0", RegexOption.IGNORE_CASE)
 private val SPACES = Regex("\\s+")
 
-fun passes(job: JobHead, f: Filters, all: Map<String, SkillState>): Boolean {
+private val ZERO_YEARS = Regex("open to freshers|^\\d{4} batch", RegexOption.IGNORE_CASE)
+private val YEARS_ASKED = Regex("(?:asks for|mentions both) (\\d+)", RegexOption.IGNORE_CASE)
+private val TOO_SENIOR = Regex("asks for \\d+\\+", RegexOption.IGNORE_CASE)
+
+/** The fewest years the posting asks for, going by why it was judged; null if that says nothing. */
+fun yearsAsked(job: JobHead): Int? {
+    for (reason in job.reasons) {
+        if (ZERO_YEARS.containsMatchIn(reason)) return 0
+        YEARS_ASKED.find(reason)?.let { return it.groupValues[1].toInt() }
+    }
+    return null
+}
+
+private fun experienceFits(job: JobHead, exp: String): Boolean {
+    if (exp.isEmpty()) return true
+    val years = yearsAsked(job)
+    return if (exp == "none") years == null else years != null && years <= (exp.toIntOrNull() ?: return true)
+}
+
+/** When it was posted, or when Reach first saw it if the source gives no date. */
+fun dateOf(job: JobHead) = job.postedAt ?: job.firstSeenAt
+
+private fun within(job: JobHead, days: String, now: Instant): Boolean {
+    val most = days.toLongOrNull() ?: return true
+    val posted = runCatching { Instant.parse(dateOf(job)) }.getOrNull() ?: return true
+    return Duration.between(posted, now).seconds <= most * 86_400
+}
+
+fun passes(job: JobHead, f: Filters, all: Map<String, SkillState>, now: Instant = Instant.now()): Boolean {
     if (job.stage != "new" && job.stage != "shortlisted") return false
     val shortlisted = job.stage == "shortlisted"
     if (job.closedAt != null && !shortlisted) return false
-    if (job.verdict == "out" && !f.out && !shortlisted) return false
+    // Ruled out only for asking too many years, so choosing that many shows it.
+    val wanted = f.exp.isNotEmpty() && job.reasons.firstOrNull()?.let { TOO_SENIOR.containsMatchIn(it) } == true
+    if (job.verdict == "out" && !f.out && !wanted && !shortlisted) return false
+    if (!experienceFits(job, f.exp)) return false
+    if (!within(job, f.posted, now)) return false
     if (!inWhere(job, f.where)) return false
     if (f.q.isNotBlank()) {
         val text = "${job.title} ${job.companyName} ${job.location}".lowercase()
@@ -179,6 +218,9 @@ fun byBest(minPay: Double): Comparator<JobHead> =
         .thenBy { when (it.fit?.level) { "strong" -> 0; "good" -> 1; "weak" -> 3; else -> 2 } }
         .thenBy { if ((payOf(it) ?: 0.0) >= minPay && it.payBasis != "unknown") 0 else 1 }
         .thenByDescending { it.firstSeenAt }
+
+/** By the day it was posted, newest first; within a day, the better match. */
+fun byNewest(minPay: Double): Comparator<JobHead> = compareByDescending<JobHead> { dateOf(it).take(10) }.then(byBest(minPay))
 
 val APPLIED_STAGES = setOf("applied", "test", "interview", "offer", "rejected")
 

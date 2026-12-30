@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { addDays, todayIn, zonedParts } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
+import { Landscape } from '../../../../shared/ui/Landscape';
 import { Photos } from '../../album';
 import * as capture from '../../capture';
 import * as chronicle from '../../chronicle';
@@ -10,8 +11,8 @@ import * as commit from '../../commit';
 import * as connect from '../../connect';
 import { DidItComeTrue, OnThisDay } from '../components/LookBack';
 import { PlannedActual } from '../components/PlannedActual';
-import { Scene, skyAt, type Sky } from '../components/Scene';
 import { WeekBanner } from '../components/WeekBanner';
+import { skyAt, type Sky } from '../domain/sky';
 import s from './reflect.module.css';
 
 const format = (options: Intl.DateTimeFormatOptions) =>
@@ -128,7 +129,7 @@ function Chapter({
   return (
     <section className={`${s.chapter ?? ''} rise`} style={{ '--i': index } as CSSProperties}>
       <header className={s.banner} data-sky={sky}>
-        <Scene sky={sky} strip />
+        <Landscape place={sky} />
         <div>
           <h2>{title}</h2>
           <p>{about}</p>
@@ -161,7 +162,7 @@ export function ReflectPage({
   return (
     <div className={s.page}>
       <header className={s.hero} data-sky={sky}>
-        <Scene sky={sky} />
+        <Landscape place={sky} />
         <div className={s.head}>
           <div>
             <p>

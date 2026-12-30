@@ -128,6 +128,6 @@ internal fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(text, style = Type.bodySmall.copy(color = if (on) Tokens.onSignal else Tokens.text, fontWeight = Type.heading.fontWeight))
+        Text(text, style = Type.bodySmall.copy(color = if (on) Tokens.onSignal else Tokens.text, fontWeight = Type.strong))
     }
 }

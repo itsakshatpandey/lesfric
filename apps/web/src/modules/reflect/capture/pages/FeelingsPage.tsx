@@ -1,7 +1,13 @@
 import { Heart } from 'lucide-react';
 import { useState } from 'react';
 import { todayIn, zonedParts } from '../../../../shared/lib/dates';
-import { periodSpan, previousSpan, THIS_WEEK, type Period } from '../../../../shared/lib/period';
+import {
+  periodSpan,
+  previousSpan,
+  THIS_WEEK,
+  weekPeriod,
+  type Period,
+} from '../../../../shared/lib/period';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
@@ -14,9 +20,11 @@ import { useFeelings, useFeelingTypes } from '../hooks/queries';
 import s from './capture-page.module.css';
 
 /** How the user has felt: statistics for a period, and everything logged in it. */
-export function FeelingsPage() {
-  const { timezone, PeoplePicker } = useCaptureDeps();
-  const [period, setPeriod] = useState<Period>(THIS_WEEK);
+export function FeelingsPage({ week }: { week?: string }) {
+  const { timezone, PeoplePicker, FeelingGraph } = useCaptureDeps();
+  const [period, setPeriod] = useState<Period>(() =>
+    week ? weekPeriod(week, todayIn(timezone)) : THIS_WEEK,
+  );
   const [typeId, setTypeId] = useState<string | null>(null);
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
@@ -52,22 +60,24 @@ export function FeelingsPage() {
 
   return (
     <>
-      <div className={`${s.head ?? ''} rise`}>
-        <h1 className={s.title}>Feelings</h1>
-        <div className={s.buttons}>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setAdding(true);
-            }}
-          >
-            <Heart size={16} />
-            Feeling
-          </Button>
+      {!week && (
+        <div className={`${s.head ?? ''} rise`}>
+          <h1 className={s.title}>Feelings</h1>
+          <div className={s.buttons}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setAdding(true);
+              }}
+            >
+              <Heart size={16} />
+              Feeling
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       <ErrorNote error={feelings.error ?? previous.error ?? types.error} />
-      <PeriodPicker value={period} onChange={setPeriod} today={today} />
+      {!week && <PeriodPicker value={period} onChange={setPeriod} today={today} />}
       <div className={s.person}>
         <PeoplePicker label="About" value={personIds} onChange={setPersonIds} />
       </div>
@@ -82,6 +92,11 @@ export function FeelingsPage() {
         />
       ) : (
         feelings.data && <p className={s.muted}>Nothing logged in this period.</p>
+      )}
+      {period.unit === 'week' && span && (
+        <div className={s.graph}>
+          <FeelingGraph week={span.from} />
+        </div>
       )}
       <section className={`${s.panel ?? ''} rise`}>
         <h3>Track</h3>

@@ -103,13 +103,13 @@ internal fun Heading(text: String) = Text(text, style = Type.heading)
 internal fun Quiet(text: String, modifier: Modifier = Modifier) = Text(text, style = Type.bodySmall, modifier = modifier)
 
 @Composable
-internal fun Warn(text: String) = Text(text, style = Type.bodySmall.copy(color = Tokens.warn, fontWeight = Type.heading.fontWeight))
+internal fun Warn(text: String) = Text(text, style = Type.bodySmall.copy(color = Tokens.warn, fontWeight = Type.strong))
 
 @Composable
 internal fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight),
+        style = Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.strong),
         modifier = modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
     )
 }

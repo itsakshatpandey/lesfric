@@ -51,11 +51,11 @@ internal fun LiveCard(live: Live?, device: String? = null) {
     val ink = Tokens.onSignal
     val soft = ink.copy(alpha = 0.65f)
     Column(
-        Modifier.fillMaxWidth().background(Tokens.signal, RoundedCornerShape(28.dp)).padding(22.dp),
+        Modifier.fillMaxWidth().background(Tokens.signal, RoundedCornerShape(24.dp)).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (live == null) {
-            Text("LIVE TIMER", style = Type.label.copy(color = soft, letterSpacing = 2.sp))
+            Text("Live timer", style = Type.caption.copy(color = soft))
             Text("Nothing running", style = Type.heading.copy(color = ink, fontSize = 21.sp))
             Text("It starts when a device reports what you are doing.", style = Type.bodySmall.copy(color = soft))
             return@Column
@@ -70,7 +70,7 @@ internal fun LiveCard(live: Live?, device: String? = null) {
         val seconds = ((now - live.since) / 1000).coerceAtLeast(0)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("●  NOW" + (device?.let { " · ${it.uppercase()}" } ?: ""), style = Type.label.copy(color = soft, letterSpacing = 2.sp))
+                Text("Now" + (device?.let { " · $it" } ?: ""), style = Type.caption.copy(color = soft))
                 Text(live.label, style = Type.heading.copy(color = ink, fontSize = 21.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60),
@@ -83,7 +83,7 @@ internal fun LiveCard(live: Live?, device: String? = null) {
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Ring(live.focus / 100f, size = 92.dp)
-                Text("FOCUS", style = Type.label.copy(color = soft, letterSpacing = 2.sp))
+                Text("Focus", style = Type.caption.copy(color = soft), modifier = Modifier.padding(top = 4.dp))
             }
         }
         val lost = live.distractedSeconds
@@ -123,7 +123,7 @@ private fun Bar(share: Float) {
     var target by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(share) { target = share }
     val shown by animateFloatAsState(target, tween(700, easing = FastOutSlowInEasing), label = "bar")
-    Box(Modifier.fillMaxWidth().height(7.dp).background(Tokens.raised, Pill)) {
+    Box(Modifier.fillMaxWidth().height(5.dp).background(Tokens.raised, Pill)) {
         Box(Modifier.fillMaxWidth(shown.coerceAtLeast(0.03f)).fillMaxHeight().background(Tokens.signal, Pill))
     }
 }

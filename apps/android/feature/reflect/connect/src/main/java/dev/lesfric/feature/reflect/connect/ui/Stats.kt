@@ -1,5 +1,10 @@
 package dev.lesfric.feature.reflect.connect.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.lesfric.core.ui.LocalFixedWeek
+import dev.lesfric.core.ui.LocalWeekGraphs
+import dev.lesfric.core.ui.pageScroll
+import dev.lesfric.core.network.weekPeriod
 import java.time.ZoneId
 import androidx.compose.runtime.mutableIntStateOf
 import dev.lesfric.core.ui.PeriodPicker
@@ -63,12 +68,13 @@ private fun signed(value: Double) = (if (value > 0) "+" else "") + String.format
 internal fun StatsView(repo: ConnectRepository, onOpen: (String) -> Unit) {
     // Which day it is where the phone is: the server works in the account's own timezone.
     val today = Dates.today(ZoneId.systemDefault().id)
+    val week = LocalFixedWeek.current
     var unit by rememberSaveable { mutableStateOf("week") }
-    var offset by rememberSaveable { mutableIntStateOf(0) }
+    var offset by rememberSaveable { mutableIntStateOf(week?.let { weekPeriod(it, today).offset } ?: 0) }
     val period = Period(unit, offset)
     val stats = load(repo, "stats-${period.api}-$offset") { repo.stats(period.api, offset) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+        Modifier.pageScroll().then(if (week == null) Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PeriodPicker(listOf(RECENT, "week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
@@ -76,6 +82,7 @@ internal fun StatsView(repo: ConnectRepository, onOpen: (String) -> Unit) {
             ErrorNote(it)
             LButton("Try again", stats.retry)
         }
+        if (unit == "week") period.span(today)?.let { LocalWeekGraphs.current?.People(it.from) }
         stats.data?.let { Cards(it, period, onOpen) }
     }
 }
@@ -167,7 +174,7 @@ private fun Cards(stats: Stats, period: Period, onOpen: (String) -> Unit) {
         if (data.people.isEmpty()) Text("Add people to your time entries and this fills in.", style = Type.bodySmall)
         data.people.forEach { p ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(p.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight))
+                Text(p.name, style = Type.body.copy(fontWeight = Type.strong))
                 p.minutes.forEachIndexed { i, minutes ->
                     val category = data.categories.getOrNull(i)
                     if (minutes > 0 && category != null) {
@@ -197,4 +204,10 @@ private fun MoodLine(label: String, mood: Stats.DayMood) {
         Text(label, style = Type.bodySmall, modifier = Modifier.weight(1f))
         Text(mood.average?.let { "${signed(it)} · ${mood.days}d" } ?: "no feelings logged", style = Type.label)
     }
+}
+
+/** The people statistics of the week starting on [week], inside the week review. */
+@Composable
+fun WeekPeopleStats(repo: ConnectRepository, week: String, onOpen: (String) -> Unit) {
+    CompositionLocalProvider(LocalFixedWeek provides week) { StatsView(repo, onOpen) }
 }

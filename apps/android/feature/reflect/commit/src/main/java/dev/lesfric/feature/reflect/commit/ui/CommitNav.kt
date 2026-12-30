@@ -43,13 +43,15 @@ fun CommitScreens(
     categories: (suspend () -> List<CategoryOption>)? = null,
     taskAction: @Composable (Task) -> Unit = {},
     goalExtra: @Composable (String) -> Unit = {},
+    /** Statistics across the goals, shown as a tab of their own. */
+    stats: @Composable () -> Unit = {},
 ) = CompositionLocalProvider(LocalSlots provides Slots(categories, taskAction, goalExtra)) {
     val nav = rememberNavController()
     val today = remember(timezone) { Dates.today(timezone) }
     val totals = load(repo, "task-totals") { timeStats.taskTotals() }.data.orEmpty()
     CompositionLocalProvider(LocalTaskTotals provides totals) { NavHost(nav, startDestination = GoalsRoute) {
         composable<GoalsRoute> {
-            GoalsScreen(repo, timeStats, today, onOpen = { nav.navigate(TreeRoute(it)) })
+            GoalsScreen(repo, timeStats, today, stats, onOpen = { nav.navigate(TreeRoute(it)) })
         }
         composable<TreeRoute> {
             TreeScreen(repo, timeStats, it.toRoute<TreeRoute>().id, onBack = { nav.popBackStack() }, onOpenGoal = { id -> nav.navigate(GoalRoute(id)) })

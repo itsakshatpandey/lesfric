@@ -1,5 +1,12 @@
 package dev.lesfric.app
 
+import dev.lesfric.core.ui.LocalWeekGraphs
+import dev.lesfric.core.ui.WeekGraphs
+import dev.lesfric.feature.reflect.day.WeekFeelingGraph
+import dev.lesfric.feature.reflect.day.WeekPeopleGraph
+import dev.lesfric.feature.reflect.chronicle.ui.WeekTimeStats
+import dev.lesfric.feature.reflect.capture.ui.WeekFeelingStats
+import dev.lesfric.feature.reflect.connect.ui.WeekPeopleStats
 import dev.lesfric.core.ui.LoadingBar
 import dev.lesfric.core.ui.UnsavedTray
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -170,10 +177,23 @@ fun SignedIn(container: AppContainer, user: User) {
     val documents = remember(container.record) { documentSlots(container.record) }
 
     val patterns = remember(container.stats, day) { statSlots(container.stats) { day.revision.collectAsState().value } }
+    val weekGraphs = remember(day, user.timezone) {
+        object : WeekGraphs {
+            @Composable
+            override fun Feelings(week: String) = WeekFeelingGraph(day, user.timezone, week)
+
+            @Composable
+            override fun People(week: String) = WeekPeopleGraph(day, week)
+        }
+    }
+    val openPerson: (String) -> Unit = {
+        connect.requestOpen(it)
+        section = Section.Connect
+    }
 
     CompositionLocalProvider(
         LocalPeopleSlots provides people, LocalCaptureSlots provides captureForms,
-        LocalPhotoSlots provides photos, LocalDocumentSlots provides documents, LocalStatSlots provides patterns,
+        LocalPhotoSlots provides photos, LocalDocumentSlots provides documents, LocalStatSlots provides patterns, LocalWeekGraphs provides weekGraphs,
         LocalSideMenu provides { scope.launch { menu.open() } },
     ) {
     SideMenu(menu, section, onSelect = {
@@ -212,12 +232,20 @@ fun SignedIn(container: AppContainer, user: User) {
                                     section = Section.Record
                                 }
                             },
+                            sections = mapOf(
+                                "goals" to { week -> GoalStats(container.stats, user.timezone, day.revision.collectAsState().value, week) },
+                                "time" to { week -> WeekTimeStats(chronicle, user.timezone, week) },
+                                "feelings" to { week -> WeekFeelingStats(capture, user.timezone, week) },
+                                "people" to { week -> WeekPeopleStats(connect, week, openPerson) },
+                                "patterns" to { week -> WeekPatterns(container.stats, week, day.revision.collectAsState().value, openPerson) },
+                            ),
                         )
                         Section.Commit -> CommitScreens(
                             container.commit, user.timezone,
                             timeStats = stats,
                             categories = { chronicle.categories().map { CategoryOption(it.id, it.name, it.archived) } },
                             taskAction = { StartTaskTimer(chronicle, user.timezone, it.id, it.name) },
+                            stats = { GoalStats(container.stats, user.timezone, day.revision.collectAsState().value) },
                             goalExtra = {
                                 GoalFeeling(day, user.timezone, it)
                                 dev.lesfric.feature.record.GoalNotes(container.record, it) { note ->
@@ -317,7 +345,7 @@ private fun Switch(selected: Section, onSelect: (Section) -> Unit) {
                     .semantics { contentDescription = "Open ${section.title}" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(section.title, style = Type.label.copy(color = ink, fontWeight = Type.heading.fontWeight, fontSize = 12.sp), maxLines = 1)
+                Text(section.title, style = Type.label.copy(color = ink, fontSize = 12.sp), maxLines = 1)
             }
         }
     }

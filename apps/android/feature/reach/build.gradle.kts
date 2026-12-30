@@ -5,7 +5,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-android { namespace = "dev.lesfric.feature.reach" }
+android {
+    namespace = "dev.lesfric.feature.reach"
+    // The browser extension's fill.js, so that the app fills forms the same way.
+    sourceSets.getByName("main").assets.srcDir("../../../extension")
+}
 
 dependencies {
     implementation(project(":core:ui"))

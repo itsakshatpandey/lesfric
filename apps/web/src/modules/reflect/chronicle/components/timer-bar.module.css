@@ -4,7 +4,7 @@
   gap: 6px;
   padding: 9px 10px 12px 14px;
   background: var(--surface);
-  border-radius: 26px;
+  border-radius: 22px;
   box-shadow: var(--shadow);
   transition: box-shadow 260ms ease-out;
 }
@@ -34,8 +34,9 @@
   border: 0;
   outline: none;
   color: var(--text);
-  font-size: 18px;
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
   text-overflow: ellipsis;
 }
 .title::placeholder {
@@ -59,13 +60,14 @@
 .category > div > button {
   width: auto;
   max-width: 100%;
-  height: 38px;
+  height: 36px;
   min-height: 0;
   padding: 0 14px;
+  border-color: transparent;
+  border-radius: var(--pill);
   background: var(--raised);
-  box-shadow: none;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 /* The fields are labelled for screen readers only; in the bar they read as chips. */
 .category > div > span:first-child {
@@ -80,8 +82,9 @@
 .time {
   min-width: 88px;
   text-align: right;
+  font-family: var(--font-display);
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 420;
   color: var(--text-3);
   transition: color 260ms;
 }
@@ -105,7 +108,6 @@
   height: 52px;
   background: var(--ink);
   color: var(--on-ink);
-  box-shadow: var(--shadow-lift);
 }
 .bar[data-running] .go {
   animation: ping 2.2s ease-out infinite;
@@ -121,7 +123,7 @@
 }
 .go:hover:not(:disabled),
 .discard:hover:not(:disabled) {
-  transform: scale(1.1);
+  transform: scale(1.05);
 }
 .go:active:not(:disabled),
 .discard:active:not(:disabled) {
@@ -132,11 +134,11 @@
 }
 @keyframes ping {
   0% {
-    box-shadow: 0 0 0 0 rgb(43 43 43 / 0.28);
+    box-shadow: 0 0 0 0 rgb(var(--shade) / 0.28);
   }
   70%,
   100% {
-    box-shadow: 0 0 0 12px rgb(43 43 43 / 0);
+    box-shadow: 0 0 0 12px rgb(var(--shade) / 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {

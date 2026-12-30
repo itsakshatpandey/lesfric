@@ -7,3 +7,4 @@ export { InsightsPage } from './pages/InsightsPage';
 export { PlanPage } from './pages/PlanPage';
 export { ReflectPage, ReflectToday } from './pages/ReflectPage';
 export { WeekPage } from './pages/WeekPage';
+export { WeekFeelingGraph, WeekPeopleGraph } from './components/WeekViews';

@@ -2,7 +2,13 @@ import { shares } from '../../../../shared/lib/shares';
 import { ArrowDownRight, ArrowUpRight, ChevronRight, Download } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { addDays, shortDate, todayIn, zonedParts } from '../../../../shared/lib/dates';
-import { periodSpan, previousSpan, THIS_WEEK, type Period } from '../../../../shared/lib/period';
+import {
+  periodSpan,
+  previousSpan,
+  THIS_WEEK,
+  weekPeriod,
+  type Period,
+} from '../../../../shared/lib/period';
 import { Button } from '../../../../shared/ui/Button';
 import { DateField } from '../../../../shared/ui/DateField';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -34,11 +40,18 @@ import s from './stats.module.css';
  * Time statistics for a range of dates: all tracked time, one category's, or with `null` the
  * time that has no category.
  */
-export function Stats({ categoryId }: { categoryId?: string | null }) {
+export function Stats({
+  categoryId,
+  week,
+}: {
+  categoryId?: string | null;
+  /** The Monday of the only week to show, with no choice of period. */
+  week?: string;
+}) {
   const { timezone } = useChronicleDeps();
   const today = todayIn(timezone);
   const now = useNow(60_000);
-  const [period, setPeriod] = useState<Period>(THIS_WEEK);
+  const [period, setPeriod] = useState<Period>(() => (week ? weekPeriod(week, today) : THIS_WEEK));
   const [custom, setCustom] = useState<Range>(() => ({ from: addDays(today, -29), to: today }));
   const everything = period.unit === 'all time';
   const picked =
@@ -86,7 +99,7 @@ export function Stats({ categoryId }: { categoryId?: string | null }) {
   return (
     <div className={s.stats}>
       <div className={s.controls}>
-        <PeriodPicker value={period} onChange={setPeriod} today={today} custom />
+        {!week && <PeriodPicker value={period} onChange={setPeriod} today={today} custom />}
         {period.unit === 'custom' && (
           <>
             <div className={s.date}>

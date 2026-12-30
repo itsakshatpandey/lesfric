@@ -1,5 +1,9 @@
 package dev.lesfric.feature.reflect.chronicle.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.lesfric.core.ui.LocalFixedWeek
+import dev.lesfric.core.ui.pageScroll
+import dev.lesfric.core.network.weekPeriod
 import java.time.Instant
 import androidx.compose.runtime.mutableIntStateOf
 import dev.lesfric.core.ui.Pick
@@ -85,8 +89,9 @@ import kotlin.math.roundToInt
 /** Time statistics for a period: all tracked time, or one category's. */
 @Composable
 internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, now: Long, categoryId: String? = null) {
+    val week = LocalFixedWeek.current
     var unit by rememberSaveable { mutableStateOf("week") }
-    var offset by rememberSaveable { mutableIntStateOf(0) }
+    var offset by rememberSaveable { mutableIntStateOf(week?.let { weekPeriod(it, today).offset } ?: 0) }
     var from by rememberSaveable { mutableStateOf(Dates.addDays(today, -29)) }
     var to by rememberSaveable { mutableStateOf(today) }
     val period = Period(unit, offset)
@@ -134,10 +139,10 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
     var exportError by remember { mutableStateOf<String?>(null) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+        Modifier.pageScroll().then(if (week == null) Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        StepRow(
+        if (week == null) StepRow(
             period.label(today).replaceFirstChar { it.uppercase() }, null,
             if (period.steps) ({ offset -= 1 }) else null,
             if (period.steps) ({ offset += 1 }) else null,
@@ -343,7 +348,7 @@ private fun GroupRow(by: String, group: Group, total: Long, color: Color) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(group.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
+            Text(group.name, style = Type.body.copy(fontWeight = Type.strong), modifier = Modifier.weight(1f))
             Text(duration(group.ms), style = Type.mono.copy(color = Tokens.text))
             Text("${(share * 100).roundToInt()}%", style = Type.mono)
         }
@@ -398,5 +403,14 @@ private fun Heat(grid: Array<LongArray>) {
         Row(Modifier.fillMaxWidth().padding(start = 34.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("00", "06", "12", "18", "24").forEach { Text(it, style = Type.label.copy(fontSize = 10.sp, color = Tokens.text3)) }
         }
+    }
+}
+
+/** The time statistics of the week starting on [week], inside the week review. */
+@Composable
+fun WeekTimeStats(repo: ChronicleRepository, timezone: String, week: String) {
+    val zone = remember(timezone) { ZoneId.of(timezone) }
+    CompositionLocalProvider(LocalFixedWeek provides week) {
+        StatsView(repo, zone, Dates.today(timezone), remember { System.currentTimeMillis() })
     }
 }

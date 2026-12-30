@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.lesfric.core.network.Dates
 import dev.lesfric.core.network.displayMessage
 import dev.lesfric.core.ui.LocalPhotoSlots
@@ -183,8 +184,8 @@ internal fun DayScreen(
             }
             Column(Modifier.align(Alignment.TopStart).padding(22.dp)) {
                 val full = day.format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US))
-                Text(if (date == today) "Today, $full" else full, style = Type.label.copy(color = place.ink.copy(alpha = 0.75f)))
-                Text(day.format(DateTimeFormatter.ofPattern("EEEE", Locale.US)), style = Type.title.copy(color = place.ink))
+                Text(if (date == today) "Today, $full" else full, style = Type.caption.copy(color = place.ink.copy(alpha = 0.8f)))
+                Text(day.format(DateTimeFormatter.ofPattern("EEEE", Locale.US)), style = Type.title.copy(color = place.ink, fontSize = 44.sp, lineHeight = 48.sp))
                 if (!future) DayMarkLine(repo, date, place.ink)
             }
             Row(
@@ -273,8 +274,8 @@ internal fun DayScreen(
 private fun Chapter(place: Place, title: String, about: String) {
     Landscape(place, 92.dp, Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp)) {
-            Text(title, style = Type.heading.copy(color = place.ink))
-            Text(about, style = Type.bodySmall.copy(color = place.ink.copy(alpha = 0.75f)))
+            Text(title, style = Type.title.copy(color = place.ink, fontSize = 26.sp, lineHeight = 31.sp))
+            Text(about, style = Type.caption.copy(color = place.ink.copy(alpha = 0.8f)))
         }
     }
 }
@@ -302,7 +303,7 @@ private fun Page(title: String, body: String, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, style = Type.body.copy(fontWeight = Type.heading.fontWeight))
+        Text(title, style = Type.body.copy(fontWeight = Type.strong))
         Markdown(body)
     }
 }

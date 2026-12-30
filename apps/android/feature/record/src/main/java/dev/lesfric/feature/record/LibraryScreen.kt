@@ -82,7 +82,7 @@ internal fun LibraryScreen(repo: RecordRepository, open: (String) -> Unit) {
 
         Row(
             Modifier.fillMaxWidth().enter(1).tap { open("new/") }
-                .background(Tokens.signal, RoundedCornerShape(28.dp)).padding(20.dp),
+                .background(Tokens.signal, RoundedCornerShape(24.dp)).padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -103,7 +103,7 @@ internal fun LibraryScreen(repo: RecordRepository, open: (String) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Tile(folder, 36)
-                    Text(name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), maxLines = 1)
+                    Text(name, style = Type.body.copy(fontWeight = Type.strong), maxLines = 1)
                 }
             }
         }

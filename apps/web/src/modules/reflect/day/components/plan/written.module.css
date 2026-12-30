@@ -9,9 +9,11 @@
   margin-top: 0;
 }
 .card h3 {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 450;
+  letter-spacing: -0.01em;
 }
 .card h4,
 .boxes h4 {

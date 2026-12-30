@@ -2,6 +2,8 @@
 
 package dev.lesfric.feature.reflect.capture.ui
 
+import dev.lesfric.core.ui.LocalWeekGraphs
+import dev.lesfric.core.network.weekPeriod
 import dev.lesfric.core.ui.unsaved
 import dev.lesfric.core.network.isNew
 import androidx.compose.runtime.mutableIntStateOf
@@ -161,7 +163,10 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
                 PeriodPicker(listOf("week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
                 LocalPeopleSlots.current?.Picker("About", people) { people = it }
             }
-            if (tab == "feelings") Patterns(repo, period, zone, today, people, typeId) { typeId = it }
+            if (tab == "feelings") {
+                Patterns(repo, period, zone, today, people, typeId) { typeId = it }
+                if (unit == "week") span?.let { LocalWeekGraphs.current?.Feelings(it.from) }
+            }
             if (tab == "journal") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     categories.data.orEmpty().forEach {
@@ -182,7 +187,7 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.color?.let { Dot(it, 11.dp) }
-                        Text(if (tab == "journal") category?.name.orEmpty() else row.title, style = Type.label.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
+                        Text(if (tab == "journal") category?.name.orEmpty() else row.title, style = Type.label.copy(color = Tokens.text, fontWeight = Type.strong), modifier = Modifier.weight(1f))
                         Text(if (row.date == today) "Today" else Dates.short(row.date, today), style = Type.label)
                     }
                     if (tab == "journal") Markdown(row.text.orEmpty())
@@ -193,6 +198,20 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
         }
     }
     request?.let { slots.Form(it) { request = null } }
+}
+
+/** The feeling statistics of the week starting on [week], inside the week review. */
+@Composable
+fun WeekFeelingStats(repo: CaptureRepository, timezone: String, week: String) {
+    val zone = remember(timezone) { ZoneId.of(timezone) }
+    val today = Dates.today(timezone)
+    var people by remember { mutableStateOf(emptyList<String>()) }
+    var typeId by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LocalPeopleSlots.current?.Picker("About", people) { people = it }
+        Patterns(repo, weekPeriod(week, today), zone, today, people, typeId) { typeId = it }
+        LocalWeekGraphs.current?.Feelings(week)
+    }
 }
 
 /** The statistics for the feelings of [period], about [people] if any are chosen. */
@@ -244,7 +263,7 @@ private fun FeelingCategories(repo: CaptureRepository) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Dot(type.color, 22.dp)
-            Text(type.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
+            Text(type.name, style = Type.body.copy(fontWeight = Type.strong), modifier = Modifier.weight(1f))
             Text("${toneLabel(type.tone.toDouble())} · ${toneNumber(type.tone)}", style = Type.label)
             IconTap(Icons.Rounded.Delete, "Delete ${type.name}", { repo.deleteFeelingTypeSoon(type) }, filled = false)
         }
@@ -306,7 +325,7 @@ fun Impressions(repo: CaptureRepository, timezone: String, personId: String, nam
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (type != null) Dot(type.color, 11.dp)
-                    Text(type?.name ?: "Thought", style = Type.label.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight))
+                    Text(type?.name ?: "Thought", style = Type.label.copy(color = Tokens.text, fontWeight = Type.strong))
                     val day = item.at.atZone(zone).toLocalDate().toString()
                     Text(if (day == today) "Today" else Dates.short(day, today), style = Type.label)
                 }

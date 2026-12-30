@@ -42,6 +42,10 @@ export function Shell({ actions }: { actions?: ReactNode }) {
       <Loading />
       <Unsaved />
       <header className={s.bar}>
+        <span className={s.brand}>
+          lesfric
+          <i />
+        </span>
         <button
           type="button"
           className={s.me}
@@ -78,10 +82,6 @@ export function Shell({ actions }: { actions?: ReactNode }) {
             Capture
           </NavLink>
         </nav>
-        <span className={s.brand}>
-          lesfric
-          <i />
-        </span>
         {/* Apart from the sections: what looks across them, and what stands beside them. */}
         <nav className={s.apart} aria-label="More">
           <NavLink to="/stats" className={s.link ?? ''} title="Stats">

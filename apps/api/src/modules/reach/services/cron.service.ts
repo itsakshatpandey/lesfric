@@ -114,6 +114,10 @@ export class CronService {
         j.fit?.level === 'strong' &&
         (j.stage === 'new' || j.stage === 'shortlisted'),
     );
+    // The newest first, since those are still worth applying to.
+    best.sort(
+      (a, b) => (b.postedAt ?? b.firstSeenAt).getTime() - (a.postedAt ?? a.firstSeenAt).getTime(),
+    );
     for (const head of best) {
       if (await this.thinker.blocked(ctx, 'autoResumes')) return;
       await this.resumes.make(ctx, await this.jobs.find(ctx, head.id), 'autoResumes');

@@ -39,6 +39,44 @@ class RulesTest {
     }
 
     @Test
+    fun experienceIsReadFromTheReasons() {
+        fun asking(reason: String, verdict: String = "match") = job(verdict = verdict).copy(reasons = listOf(reason))
+        assertEquals(0, yearsAsked(asking("Open to freshers")))
+        assertEquals(1, yearsAsked(asking("Asks for 1–3 years")))
+        assertEquals(null, yearsAsked(asking("No experience stated")))
+        assertTrue(passes(asking("Asks for 3+ years", "out"), Filters(exp = "3"), mine))
+        assertFalse(passes(asking("Asks for 3+ years", "out"), Filters(exp = "2"), mine))
+        assertFalse(passes(asking("For the 2025 batches", "out"), Filters(exp = "3"), mine))
+        assertTrue(passes(asking("No experience stated"), Filters(exp = "none"), mine))
+        assertTrue(passes(asking("Open to freshers"), Filters(exp = "0"), mine))
+        assertFalse(passes(asking("Asks for 1–3 years"), Filters(exp = "0"), mine))
+    }
+
+    @Test
+    fun thePackHoldsOnlyAnswersThatWereGiven() {
+        val open = Job(
+            id = "1", companyName = "Acme", origin = "feed", place = "india", title = "Engineer", location = "Pune",
+            url = "https://x.test", applyUrl = "https://x.test", verdict = "match", stage = "new",
+            firstSeenAt = "2026-12-29T00:00:00Z", lastSeenAt = "2026-12-30T00:00:00Z", payBasis = "unknown",
+        )
+        val profile = Profile(Contact(firstName = "Asha"), answers = listOf(SavedAnswer("a", "Notice period?", "None"), SavedAnswer("b", "Visa?", "")))
+        val made = pack(open, profile, Pdf("cv.pdf", byteArrayOf(1, 2, 3))).toString()
+        assertTrue("\"firstName\":\"Asha\"" in made)
+        assertTrue("\"base64\":\"AQID\"" in made)
+        assertTrue("Notice period?" in made)
+        assertFalse("Visa?" in made)
+    }
+
+    @Test
+    fun newerJobsComeFirstAndOldOnesCanBeLeftOut() {
+        val old = job(title = "Old").copy(postedAt = "2026-08-01T00:00:00Z")
+        val new = job(title = "New", verdict = "maybe").copy(postedAt = "2026-12-29T00:00:00Z")
+        assertEquals(listOf("New", "Old"), listOf(old, new).sortedWith(byNewest(20.0)).map { it.title })
+        assertFalse(passes(old, Filters(posted = "30"), mine, now))
+        assertTrue(passes(new, Filters(posted = "7"), mine, now))
+    }
+
+    @Test
     fun demandCountsEitherOfAPairOnlyWhenBothAreLacking() {
         val found = demand(listOf(job(asks = listOf(Ask(listOf("Rust", "C++"), "must")))), mine, now)
         assertEquals(1, found.skills.getValue("Rust").missing)

@@ -103,6 +103,12 @@ export interface Filters {
   fit: string;
   missing: string;
   skill: string;
+  /** Most years a job may ask for, or 'none' for jobs that don't say. */
+  exp: string;
+  /** Posted within this many days, or '' for any time. */
+  posted: string;
+  /** '' is newest first, 'best' the better matches first. */
+  sort: string;
   freshers: boolean;
   out: boolean;
 }
@@ -122,6 +128,9 @@ export function readFilters(params: URLSearchParams): Filters {
     fit: params.get('fit') ?? '',
     missing: params.get('missing') ?? '',
     skill: params.get('skill') ?? '',
+    exp: params.get('exp') ?? '',
+    posted: params.get('posted') ?? '',
+    sort: params.get('sort') ?? '',
     freshers: params.get('fresh') === '1',
     out: params.get('out') === '1',
   };
@@ -129,10 +138,37 @@ export function readFilters(params: URLSearchParams): Filters {
 
 const FRESH = /fresher|batch|asks for 0/i;
 
+/** The fewest years the posting asks for, going by why it was judged; null if that says nothing. */
+export function yearsAsked(job: ReachJobHead): number | null {
+  for (const reason of job.reasons) {
+    if (/open to freshers|^\d{4} batch/i.test(reason)) return 0;
+    const years = /(?:asks for|mentions both) (\d+)/i.exec(reason)?.[1];
+    if (years) return Number(years);
+  }
+  return null;
+}
+
+/** Ruled out only for asking too many years, so choosing that many shows it. */
+const onlyTooSenior = (job: ReachJobHead) => /asks for \d+\+/i.test(job.reasons[0] ?? '');
+
+function experienceFits(job: ReachJobHead, exp: string): boolean {
+  if (!exp) return true;
+  const years = yearsAsked(job);
+  return exp === 'none' ? years === null : years !== null && years <= Number(exp);
+}
+
+/** When it was posted, or when Reach first saw it if the source gives no date. */
+export const dateOf = (job: ReachJobHead) => job.postedAt ?? job.firstSeenAt;
+
 export function passes(job: ReachJobHead, f: Filters, all: States): boolean {
   if (job.stage !== 'new' && job.stage !== 'shortlisted') return false;
   if (job.closedAt && job.stage !== 'shortlisted') return false;
-  if (job.verdict === 'out' && !f.out && job.stage !== 'shortlisted') return false;
+  const wanted = f.exp !== '' && onlyTooSenior(job);
+  if (job.verdict === 'out' && !f.out && !wanted && job.stage !== 'shortlisted') return false;
+  if (!experienceFits(job, f.exp)) return false;
+  if (f.posted && Date.now() - Date.parse(dateOf(job)) > Number(f.posted) * 86_400_000) {
+    return false;
+  }
   if (!inWhere(job, f.where)) return false;
   if (f.q) {
     const text = `${job.title} ${job.companyName} ${job.location}`.toLowerCase();
@@ -175,4 +211,11 @@ export function byBest(minPay: number) {
     fit(a) - fit(b) ||
     paid(a) - paid(b) ||
     b.firstSeenAt.localeCompare(a.firstSeenAt);
+}
+
+/** By the day it was posted, newest first; within a day, the better match. */
+export function byNewest(minPay: number) {
+  const best = byBest(minPay);
+  const day = (j: ReachJobHead) => dateOf(j).slice(0, 10);
+  return (a: ReachJobHead, b: ReachJobHead) => day(b).localeCompare(day(a)) || best(a, b);
 }

@@ -20,9 +20,11 @@
   gap: 8px;
 }
 .panel h3 {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 450;
+  letter-spacing: -0.01em;
 }
 .buttons {
   display: flex;
@@ -84,10 +86,8 @@
 .days h4 {
   padding: 0 12px 4px;
   font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
+  font-weight: 500;
+  color: var(--text-2);
 }
 .days .impressions {
   max-height: none;

@@ -337,6 +337,15 @@
     return host;
   }
 
+  // The Android app runs this file inside its own browser, with the pack in hand and no panel.
+  if (typeof lesfricPack !== 'undefined') {
+    fill(lesfricPack).then(
+      (result) => (window.lesfricResult = result),
+      (err) => (window.lesfricResult = { error: err.message }),
+    );
+    return;
+  }
+
   // Forms often appear after the page has loaded, and some pages rebuild themselves once they
   // have, which would take the panel with them. So wait a little, and keep watching.
   let host = null;

@@ -10,9 +10,9 @@
 .side {
   position: sticky;
   top: 18px;
-  padding: 10px;
+  padding: 8px;
   background: var(--surface);
-  border-radius: 22px;
+  border-radius: 20px;
   box-shadow: var(--shadow);
 }
 .side nav {
@@ -24,12 +24,12 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: var(--pill);
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
   color: var(--text-2);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   transition:
     background var(--fast),
@@ -54,9 +54,10 @@
   min-width: 0;
 }
 .title {
+  font-family: var(--font-display);
   font-size: clamp(26px, 3vw, 34px);
-  font-weight: 600;
-  letter-spacing: -0.035em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   line-height: 1.1;
   padding: 6px 4px 2px;
   overflow-wrap: anywhere;
@@ -83,9 +84,11 @@
   gap: 8px;
 }
 .panel h3 {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 450;
+  letter-spacing: -0.01em;
 }
 .buttons {
   display: flex;
@@ -136,7 +139,7 @@
   .side {
     position: static;
     padding: 6px;
-    border-radius: var(--pill);
+    border-radius: 18px;
   }
   .side nav {
     flex-direction: row;
@@ -328,9 +331,10 @@
   opacity: 0.65;
 }
 .hero h1 {
+  font-family: var(--font-display);
   font-size: clamp(22px, 2.6vw, 30px);
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   line-height: 1.2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -417,4 +421,8 @@
 
 .pair input {
   background: var(--raised);
+}
+
+.graph:not(:empty) {
+  margin: 16px 0;
 }

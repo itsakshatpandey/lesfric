@@ -14,6 +14,15 @@ export interface Period {
 
 export const THIS_WEEK: Period = { unit: 'week', offset: 0 };
 
+/** The week starting on `monday`, as a period counted from the one `today` is in. */
+export function weekPeriod(monday: string, today: string): Period {
+  const sinceMonday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return {
+    unit: 'week',
+    offset: Math.round(daysBetween(addDays(today, -sinceMonday), monday) / 7),
+  };
+}
+
 export interface Span {
   from: string;
   to: string;

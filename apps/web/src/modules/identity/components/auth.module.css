@@ -10,7 +10,7 @@
   flex-direction: column;
   justify-content: center;
   padding: 48px clamp(28px, 4vw, 56px);
-  background: rgb(var(--glass) / 0.62);
+  background: var(--surface);
   border-radius: 26px;
   box-shadow: var(--shadow);
   animation: rise 600ms var(--ease) both;
@@ -20,21 +20,23 @@
   align-items: baseline;
   gap: 2px;
   margin-bottom: 36px;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 450;
+  letter-spacing: -0.02em;
 }
 .brand i {
-  width: 8px;
-  height: 8px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--signal-strong);
 }
 .title {
-  font-size: 44px;
+  font-family: var(--font-display);
+  font-size: 50px;
   line-height: 1.05;
-  font-weight: 600;
-  letter-spacing: -0.035em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   margin-bottom: 32px;
 }
 .fields {
@@ -55,7 +57,7 @@
   font-weight: 600;
   text-decoration: underline;
   text-decoration-color: var(--signal-strong);
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
 .art {
@@ -64,7 +66,7 @@
   place-items: start center;
   padding-top: 6vh;
   overflow: hidden;
-  background: #e3e6ea;
+  background: #dcdee0;
   border-radius: 26px;
   box-shadow: var(--shadow);
 }
@@ -114,5 +116,5 @@
 }
 
 :global(:root[data-theme='dark']) .art {
-  background: #1a1d23;
+  background: #1c1c1d;
 }

@@ -1,5 +1,6 @@
 import { NEW_SINCE } from '../../shared/time/new-since.js';
 import {
+  GoalReportQuerySchema,
   IdSchema,
   StatParamsSchema,
   StatQuerySchema,
@@ -14,6 +15,7 @@ import type { Clock } from '../../shared/time/clock.js';
 import { addDays, todayIn } from '../../shared/time/dates.js';
 import type { DistractionDay, NoteInfo, StatsData } from './domain/data.js';
 import { flowPanels, focusPanels, writtenPanel } from './domain/flow.js';
+import { goalReport } from './services/goal-report.js';
 import {
   captureIdeas,
   chronicleIdeas,
@@ -34,6 +36,18 @@ import {
 
 export type { StatsData } from './domain/data.js';
 
+/** Panels that set one stretch of time against an earlier one, which a single week has none of. */
+const NEEDS_HISTORY = new Set([
+  'month',
+  'moved',
+  'faces',
+  'chapters',
+  'started',
+  'dropped',
+  'steady',
+  'one-line',
+]);
+
 export interface StatsSources {
   reflect(ctx: RequestContext): Promise<StatsData>;
   distraction(ctx: RequestContext, from: string, to: string): Promise<DistractionDay[]>;
@@ -51,6 +65,8 @@ function sinceDate(range: StatQuery['range'], today: string): string | null {
       return addDays(today, -364);
     case 'quarter':
       return addDays(today, -89);
+    case 'week':
+      return addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
   }
 }
 
@@ -119,6 +135,19 @@ export function createStatsModule({ clock, sources }: { clock: Clock; sources: S
         .sort((a, b) => b.minutes - a.minutes),
     );
   });
+  router.get('/goal-report', async (req, res) => {
+    const ctx = requireCtx(req);
+    const { from, to, beforeFrom, beforeTo } = parseQuery(GoalReportQuerySchema, req);
+    const data = await sources.reflect(ctx);
+    const current = todayIn(ctx.timezone, clock);
+    // Noon keeps the date the same in every timezone that matters here.
+    const over = (since: string | null, until: string) => {
+      const at = until < current ? new Date(`${until}T12:00:00Z`) : clock.now();
+      return buildModel(data, ctx.timezone, at, since, 1, 0, true);
+    };
+    const before = beforeFrom && beforeTo ? over(beforeFrom, beforeTo) : null;
+    res.json(goalReport(over(from, to), before, over(null, to), from, to));
+  });
   router.get('/person/:id', async (req, res) => {
     const { id } = parseParams(z.object({ id: IdSchema }), req);
     const query = parseQuery(StatQuerySchema, req);
@@ -127,7 +156,9 @@ export function createStatsModule({ clock, sources }: { clock: Clock; sources: S
   router.get('/:section', async (req, res) => {
     const { section } = parseParams(StatParamsSchema, req);
     const query = parseQuery(StatQuerySchema, req);
-    res.json({ panels: await panels(requireCtx(req), section, query) });
+    const all = await panels(requireCtx(req), section, query);
+    const week = query.range === 'week';
+    res.json({ panels: week ? all.filter((p) => !NEEDS_HISTORY.has(p.id)) : all });
   });
   return { router };
 }

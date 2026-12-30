@@ -115,7 +115,7 @@ internal fun PeopleList(repo: ConnectRepository, today: String, onOpen: (String)
             ) {
                 Avatar(person.name)
                 Column(Modifier.weight(1f)) {
-                    Text(person.name, style = Type.body.copy(fontWeight = Type.heading.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(person.name, style = Type.body.copy(fontWeight = Type.strong), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(person.group, person.lastSeen?.let { "seen ${daysAgo(it, today)}" } ?: "no interactions yet").joinToString(" · "),
                         style = Type.label, maxLines = 1, overflow = TextOverflow.Ellipsis,

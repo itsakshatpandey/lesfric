@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /** A few exclusive views in one track, with the black pill sliding between them. */
@@ -43,7 +44,7 @@ fun Segmented(options: List<String>, selected: String, onSelect: (String) -> Uni
                         .semantics { contentDescription = "Show $option" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(option.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 1)
+                    Text(option.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = ink, fontWeight = FontWeight.Medium), maxLines = 1)
                 }
             }
         }

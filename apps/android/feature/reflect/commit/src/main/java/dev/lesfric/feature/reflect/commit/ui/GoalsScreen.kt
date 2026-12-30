@@ -64,7 +64,13 @@ private sealed interface GoalsSheet {
 }
 
 @Composable
-internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, today: String, onOpen: (String) -> Unit) {
+internal fun GoalsScreen(
+    repo: CommitRepository,
+    timeStats: TimeStatsSource,
+    today: String,
+    stats: @Composable () -> Unit,
+    onOpen: (String) -> Unit,
+) {
     val goals = load(repo, Unit) { repo.rootGoals() }
     var filter by remember { mutableStateOf("all") }
     var sheet by remember { mutableStateOf<GoalsSheet?>(null) }
@@ -84,11 +90,12 @@ internal fun GoalsScreen(repo: CommitRepository, timeStats: TimeStatsSource, tod
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SceneTitle(Place.Mountains, "Commit", "What you’re climbing towards") }
-        item { Tabs(listOf("goals", "focus now", "calendar", "tasks"), view, { view = it }) }
+        item { Tabs(listOf("goals", "focus now", "calendar", "tasks", "stats"), view, { view = it }) }
         when (view) {
             "focus now" -> item { FocusView(repo, timeStats, today, onOpen) }
             "calendar" -> item { CalendarView(repo, today) }
             "tasks" -> item { AllTasks(repo, today) }
+            "stats" -> item { stats() }
             else -> {
                 item { LButton("+  New goal", { sheet = GoalsSheet.Form(null, null) }, Modifier.fillMaxWidth(), variant = Variant.Primary) }
                 if (all.isNotEmpty()) {
@@ -193,9 +200,9 @@ private fun GoalRow(
         verticalAlignment = Alignment.Top,
     ) {
         Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text(goal.name, style = Type.name)
-            Box(Modifier.fillMaxWidth().height(8.dp).background(Tokens.raised, Pill)) {
-                if (ratio > 0f) Box(Modifier.fillMaxWidth(ratio).height(8.dp).background(Tokens.signal, Pill))
+            Text(goal.name, style = Type.heading)
+            Box(Modifier.fillMaxWidth().height(5.dp).background(Tokens.raised, Pill)) {
+                if (ratio > 0f) Box(Modifier.fillMaxWidth(ratio).height(5.dp).background(Tokens.signal, Pill))
             }
             if (sum != null) {
                 Text("${plural(sum.subgoals, "sub-goal")}  ·  ${minutes?.let(::hours) ?: "–"}  ·  ${sum.completed} completed", style = Type.mono.copy(fontSize = Type.label.fontSize))

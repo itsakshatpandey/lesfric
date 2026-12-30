@@ -46,6 +46,8 @@ class CatchUpJob : JobService() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         CatchUpJob.schedule(context)
+        // In case the phone restarted in the middle of a payment.
+        Pay.resume(context)
         TrackerService.start(context)
     }
 }

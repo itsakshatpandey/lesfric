@@ -192,7 +192,7 @@ internal fun Calendar(
                     ) {
                         Text(
                             name,
-                            style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight, fontSize = if (week) 9.5.sp else 13.sp, lineHeight = if (week) 12.sp else 18.sp),
+                            style = Type.bodySmall.copy(color = ink, fontWeight = Type.strong, fontSize = if (week) 9.5.sp else 13.sp, lineHeight = if (week) 12.sp else 18.sp),
                             maxLines = if (week) 3 else 1, overflow = TextOverflow.Ellipsis,
                         )
                         if (!week && height >= 48.dp) {

@@ -5,15 +5,18 @@
   box-shadow: var(--shadow);
 }
 .card h3 {
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 450;
 }
 .card b {
   display: block;
   margin-top: 10px;
+  font-family: var(--font-display);
   font-size: 38px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   line-height: 1;
 }
 .card p {

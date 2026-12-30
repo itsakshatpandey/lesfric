@@ -44,6 +44,7 @@ export interface StatsData {
     parentGoalId: string | null;
     categoryId: string | null;
     status: string;
+    deadline: string | null;
   }[];
   tasks: {
     id: string;

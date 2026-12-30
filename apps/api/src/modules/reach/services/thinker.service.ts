@@ -16,7 +16,7 @@ import {
 } from '../domain/prompts.js';
 import { EMPTY_PROFILE, type Job, type Profile, type Usage } from '../domain/types.js';
 import { ThinkerError, type Thinker } from '../ports.js';
-import type { ReachRepository } from '../repositories/reach.repository.js';
+import type { JobHead, ReachRepository } from '../repositories/reach.repository.js';
 import { profileHash } from './fit-hash.js';
 import type { RunsService } from './runs.service.js';
 
@@ -205,21 +205,22 @@ export class ThinkerService {
     return { ...EMPTY_PROFILE, ...(await this.repository.getProfile(ctx.userId)) };
   }
 
-  /** Matches first, then companies known to pay well, then the newest. */
+  /** Matches first, then recent postings, then companies known to pay well, then the newest. */
   private async queue(ctx: RequestContext): Promise<string[]> {
     const paying = new Set(
       (await this.repository.listCompanies(ctx.userId))
         .filter((c) => c.payBasis === 'reported' || c.payBasis === 'likely')
         .map((c) => c.id),
     );
-    const rank = (verdict: string, companyId: string | null) =>
-      (verdict === 'match' ? 2 : 0) + (companyId && paying.has(companyId) ? 1 : 0);
+    const month = this.clock.now().getTime() - 30 * 86_400_000;
+    const date = (job: { postedAt: Date | null; firstSeenAt: Date }) =>
+      (job.postedAt ?? job.firstSeenAt).getTime();
+    const rank = (job: JobHead) =>
+      (job.verdict === 'match' ? 4 : 0) +
+      (date(job) > month ? 2 : 0) +
+      (job.companyId && paying.has(job.companyId) ? 1 : 0);
     return (await this.repository.fitQueue(ctx.userId))
-      .sort(
-        (a, b) =>
-          rank(b.verdict, b.companyId) - rank(a.verdict, a.companyId) ||
-          b.firstSeenAt.getTime() - a.firstSeenAt.getTime(),
-      )
+      .sort((a, b) => rank(b) - rank(a) || date(b) - date(a))
       .map((j) => j.id);
   }
 

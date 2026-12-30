@@ -1,5 +1,6 @@
 package dev.lesfric.core.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,7 @@ fun SearchChoice(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Label(label)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Tokens.lineStrong, Shape)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Tokens.surface, FieldShape).border(1.dp, Tokens.lineStrong, FieldShape)
                 .clickable {
                     open = !open
                     query = ""
@@ -58,13 +59,13 @@ fun SearchChoice(
         if (open) {
             LTextField("Search", query, { query = it })
             val shown = options.filter { matches(query, it.second) }
-            Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).border(1.dp, Tokens.line, Shape).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).background(Tokens.surface, FieldShape).border(1.dp, Tokens.line, FieldShape).verticalScroll(rememberScrollState())) {
                 if (shown.isEmpty()) Text("Nothing matches", style = Type.bodySmall, modifier = Modifier.padding(14.dp))
                 if (createLabel != null) {
                     val typed = query.trim()
                     Text(
                         "+  $createLabel" + if (typed.isEmpty()) "…" else " “$typed”",
-                        style = Type.body.copy(fontWeight = Type.heading.fontWeight),
+                        style = Type.body.copy(fontWeight = Type.strong),
                         modifier = Modifier.fillMaxWidth().clickable {
                             open = false
                             onCreate(typed)

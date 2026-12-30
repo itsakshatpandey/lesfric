@@ -6,9 +6,10 @@
   margin-bottom: 14px;
 }
 .title {
+  font-family: var(--font-display);
   font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .add {
   margin-left: auto;
@@ -22,7 +23,7 @@
 }
 .row {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
   gap: 14px;
   align-items: center;
   min-height: 72px;
@@ -36,18 +37,18 @@
     background 220ms ease-out;
 }
 .row:hover {
-  transform: translateX(4px);
+  transform: translateX(2px);
   box-shadow: var(--shadow-lift);
 }
 .check {
   position: relative;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  background: var(--raised);
-  border: 2px solid rgb(var(--shade) / 0.14);
-  border-radius: 12px;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 1.5px solid rgb(var(--shade) / 0.24);
+  border-radius: 9px;
   color: transparent;
   cursor: pointer;
   transition:
@@ -93,7 +94,7 @@
   position: relative;
   display: inline;
   font-size: 15.5px;
-  font-weight: 600;
+  font-weight: 500;
   overflow-wrap: anywhere;
   transition: color 300ms ease-out;
   background: linear-gradient(var(--text-3), var(--text-3)) no-repeat 0 55% / 0 1.5px;
@@ -118,7 +119,7 @@
   padding: 1px 9px;
   background: var(--raised);
   border-radius: var(--pill);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   text-transform: capitalize;
 }
@@ -131,8 +132,8 @@
   gap: 3px;
 }
 .strip i {
-  width: 7px;
-  height: 22px;
+  width: 5px;
+  height: 20px;
   border-radius: var(--pill);
   background: var(--raised);
   transition: transform 220ms var(--spring);
@@ -144,7 +145,7 @@
   background: rgb(var(--shade) / 0.12);
 }
 .strip i[data-day='missed'] {
-  background: #f6b9a8;
+  background: color-mix(in srgb, var(--bad) 45%, var(--surface));
 }
 .strip i[data-day='done'] {
   background: var(--signal-strong);
@@ -160,7 +161,7 @@
     display: none;
   }
   .row {
-    grid-template-columns: 38px minmax(0, 1fr) auto;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
   }
   /* The gap left where a repeating task's history would be. */
   .row > span:empty {
@@ -177,9 +178,10 @@
   margin-top: 48px;
 }
 .allTitle {
+  font-family: var(--font-display);
   font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .groups {
   display: flex;
@@ -187,6 +189,7 @@
   gap: 22px;
 }
 .group {
+  font-family: var(--font-ui);
   display: flex;
   align-items: baseline;
   gap: 8px;

@@ -74,12 +74,19 @@ internal fun JobScreen(reach: Reach, id: String, onBack: () -> Unit, onSkill: (S
                 if (!sent && data.closedAt == null) {
                     LButton(if (opening.busy) "Preparing…" else "Open application", {
                         opening.run {
-                            // Saved first, so that it is there when the form asks for a file.
-                            data.resume?.let { savePdf(context, reach.repo.pdf(it.id)) }
+                            val profile = reach.repo.profile()
+                            val pdf = data.resume?.let { reach.repo.pdf(it.id) }
+                            // Also in Downloads, for a form that has to be given the file by hand.
+                            pdf?.let { savePdf(context, it) }
                             asking = true
-                            openWeb(context, data.applyUrl)
+                            openApplication(context, data, profile, pdf)
                         }
                     }, Modifier.fillMaxWidth(), variant = Variant.Primary, enabled = !opening.busy)
+                    Quiet("Opens the form here, where it can be filled for you to check.")
+                    TextLink("Open in the phone’s browser", {
+                        asking = true
+                        openWeb(context, data.applyUrl)
+                    })
                 }
                 if (!sent && asking) Text("Did you apply?", style = Type.name)
                 if (!sent) LButton(if (asking) "Yes, I applied" else "I applied", {
@@ -172,7 +179,7 @@ internal fun ResumeText(resume: Resume) {
             Text("${c.contact.firstName} ${c.contact.lastName}", style = Type.name)
             c.education.forEach { Quiet("${it.school}, ${it.degree} (${it.dates})") }
             c.items.forEach { item ->
-                Text(listOf(item.title, item.organisation).filter { it.isNotEmpty() }.joinToString(", "), style = Type.body.copy(fontWeight = Type.heading.fontWeight))
+                Text(listOf(item.title, item.organisation).filter { it.isNotEmpty() }.joinToString(", "), style = Type.body.copy(fontWeight = Type.strong))
                 if (item.dates.isNotEmpty()) Quiet(item.dates)
                 item.bullets.forEach { Text("•  ${it.text}", style = Type.body) }
             }

@@ -1,7 +1,10 @@
 .tabs {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   margin-bottom: 22px;
   padding: 4px;
   background: var(--surface);
@@ -12,7 +15,8 @@
   padding: 8px 16px;
   border-radius: var(--pill);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
+  white-space: nowrap;
   color: var(--text-2);
   transition:
     background 200ms ease-out,

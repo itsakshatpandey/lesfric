@@ -104,6 +104,25 @@ export function FilterBar({
           any('Any pay'),
           ...[10, 20, 30, 40, 60].map((n) => ({ value: String(n), label: `₹${String(n)} L` })),
         ])}
+        {select('sort', 'Order', filters.sort, [
+          { value: '', label: 'Newest first' },
+          { value: 'best', label: 'Best match first' },
+        ])}
+        {select('posted', 'Posted', filters.posted, [
+          any('Any time'),
+          { value: '7', label: 'Past week' },
+          { value: '14', label: 'Past 2 weeks' },
+          { value: '30', label: 'Past month' },
+          { value: '90', label: 'Past 3 months' },
+        ])}
+        {select('exp', 'Experience', filters.exp, [
+          any('Any experience'),
+          { value: '0', label: 'Freshers (0 years)' },
+          { value: '1', label: 'Up to 1 year' },
+          { value: '2', label: 'Up to 2 years' },
+          { value: '3', label: 'Up to 3 years' },
+          { value: 'none', label: 'Not stated' },
+        ])}
         {select('fit', 'Fit', filters.fit, options(FITS, 'Any fit'))}
         {select('missing', 'Missing skills', filters.missing, [
           any('Any'),

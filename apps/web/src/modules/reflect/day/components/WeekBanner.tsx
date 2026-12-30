@@ -14,15 +14,37 @@ const share = (t: WeekTarget) => Math.min(100, percent(t.focusedMinutes, t.minut
 /** How many picks are listed before the rest are only counted. */
 const LISTED = 5;
 
-/** A bar for each day of the week: those gone are filled, today's is outlined. */
-function Days({ day }: { day: number }) {
+/** How far through the week it is, from 0 to 1: the days gone and the hours of today. */
+function elapsed(day: number, over: boolean) {
+  if (over) return 1;
+  const now = new Date();
+  return (day - 1 + (now.getHours() + now.getMinutes() / 60) / 24) / 7;
+}
+
+/** One line for the week: filled as far as the targets are met, with a mark at where today is. */
+function Meter({ done, at }: { done: number | null; at: number }) {
+  const gone = Math.round(at * 100);
   return (
-    <div className={s.days} role="img" aria-label={`Day ${String(day)} of 7`}>
-      {Array.from({ length: 7 }, (_, i) => (
-        <i key={i} data-gone={i + 1 < day || undefined} data-today={i + 1 === day || undefined} />
-      ))}
+    <div
+      className={s.meter}
+      role="img"
+      aria-label={`${done === null ? '' : `${String(done)}% done, `}${String(gone)}% of the week gone`}
+      style={{ '--done': `${String(done ?? 0)}%`, '--at': `${String(at * 100)}%` } as CSSProperties}
+    >
+      <i />
+      <em />
     </div>
   );
+}
+
+/** Whether the work is keeping up with the week. */
+function pace(done: number, at: number) {
+  const behind = Math.round(at * 100) - done;
+  if (done >= 100) return 'All of it done';
+  if (Math.abs(behind) <= 3) return 'On pace';
+  return behind > 0
+    ? `${String(behind)}% behind the week`
+    : `${String(-behind)}% ahead of the week`;
 }
 
 /** The week's picks against the week's days, beside today's page. */
@@ -44,7 +66,6 @@ export function WeekBanner({ today }: { today: string }) {
           <b>This week</b>
           <span>{day === 7 ? 'Last day' : `Day ${String(day)} of 7`}</span>
         </header>
-        <Days day={day} />
         {picks.length === 0 && (
           <p className={s.setup}>
             Set up this week’s targets
@@ -61,6 +82,15 @@ export function WeekBanner({ today }: { today: string }) {
               {hoursText(total.countedMinutes)} of {hoursText(total.targetMinutes)}
               {total.unplannedMinutes > 0 && <em>{hoursText(total.unplannedMinutes)} unplanned</em>}
             </span>
+          </p>
+        )}
+        <Meter
+          done={total.targetMinutes > 0 ? percent(total.countedMinutes, total.targetMinutes) : null}
+          at={elapsed(day, false)}
+        />
+        {total.targetMinutes > 0 && (
+          <p className={s.pace}>
+            {pace(percent(total.countedMinutes, total.targetMinutes), elapsed(day, false))}
           </p>
         )}
         {listed.length > 0 && (

@@ -1,5 +1,12 @@
 package dev.lesfric.feature.reflect.day
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -157,16 +164,27 @@ internal fun PlanContent(repo: DayRepository, timezone: String, startTimer: @Com
 
     val categories = week.categories.sortedByDescending { it.usualMinutes ?: 0 }
     val planning = (week.written.map { it.categoryId } + picks.map { it.id }).toSet()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (categories.isNotEmpty()) Chip("All", chosen.isEmpty()) { chosen = emptyList() }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (categories.isNotEmpty()) CategoryTile("Everything", "all goals", 0f, chosen.isEmpty()) { chosen = emptyList() }
         categories.forEach { c ->
-            Chip((if (c.id in planning) "✓ " else "") + c.name, c.id in chosen) {
-                chosen = if (c.id in chosen) chosen - c.id else chosen + c.id
-            }
+            val target = picks.firstOrNull { it.id == c.id }
+            val of = target?.minutes ?: c.usualMinutes ?: 0
+            val done = target?.focusedMinutes ?: c.focusedMinutes
+            CategoryTile(
+                c.name,
+                when {
+                    target != null -> "${hoursText(done)} of ${hoursText(of)}"
+                    of > 0 -> "usually ${hoursText(of)}"
+                    done > 0 -> "${hoursText(done)} so far"
+                    else -> "no time yet"
+                },
+                done / maxOf(1, of).toFloat(), c.id in chosen, planned = c.id in planning,
+            ) { chosen = if (c.id in chosen) chosen - c.id else chosen + c.id }
         }
-        Chip(
-            together?.let { "With people: ${hoursText(it.focusedMinutes)} of ${hoursText(it.minutes)}" } ?: "Set time with people",
-            together != null, onClick = ::tapYou,
+        CategoryTile(
+            "With people",
+            together?.let { "${hoursText(it.focusedMinutes)} of ${hoursText(it.minutes)}" } ?: "set time",
+            together?.let { it.focusedMinutes / maxOf(1, it.minutes).toFloat() } ?: 0f, false, onClick = ::tapYou,
         )
     }
 
@@ -245,6 +263,27 @@ internal fun PlanContent(repo: DayRepository, timezone: String, startTimer: @Com
         Offers(repo, week)
     }
     RemindersCard(repo, today)
+}
+
+/** A category to look at: how its time stands this week, and whether it is planned. */
+@Composable
+private fun CategoryTile(name: String, about: String, share: Float, on: Boolean, planned: Boolean = false, onClick: () -> Unit) {
+    val ink = if (on) Tokens.onSignal else Tokens.text
+    Column(
+        Modifier.width(138.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Tokens.signal else Tokens.surface)
+            .border(1.dp, if (on) Tokens.signal else Tokens.line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(name, style = Type.bodySmall.copy(color = ink, fontWeight = Type.strong), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (planned) Box(Modifier.size(6.dp).background(Night.plan, CircleShape))
+        }
+        Text(about, style = Type.label.copy(color = ink.copy(alpha = 0.65f)), maxLines = 1)
+        Box(Modifier.fillMaxWidth().height(3.dp).background(ink.copy(alpha = 0.12f), Pill)) {
+            if (share > 0f) Box(Modifier.fillMaxWidth(share.coerceAtMost(1f)).height(3.dp).background(Night.done, Pill))
+        }
+    }
 }
 
 @Composable

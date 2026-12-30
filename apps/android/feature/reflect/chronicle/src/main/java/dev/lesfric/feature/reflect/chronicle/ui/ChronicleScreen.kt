@@ -345,7 +345,7 @@ private fun DayView(
                     Column(Modifier.padding(horizontal = 8.dp, vertical = if (height < 40.dp) 0.dp else 6.dp)) {
                         Text(
                             block.entry.label(),
-                            style = Type.bodySmall.copy(color = if (running) Tokens.onSignal else Tokens.text, fontWeight = Type.heading.fontWeight)
+                            style = Type.bodySmall.copy(color = if (running) Tokens.onSignal else Tokens.text, fontWeight = Type.strong)
                                 .let { if (height < 18.dp) it.copy(fontSize = 9.sp, lineHeight = 9.sp) else it },
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )

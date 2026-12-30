@@ -6,7 +6,7 @@ import { LoadMore } from '../../../shared/ui/LoadMore';
 import type { ReachJobHead, ReachJobPatch } from '../api/reach-api';
 import { FilterBar } from '../components/FilterBar';
 import { JobCard } from '../components/JobCard';
-import { byBest, passes, readFilters, WHERE } from '../domain/filters';
+import { byBest, byNewest, passes, readFilters, WHERE } from '../domain/filters';
 import { plural } from '../domain/format';
 import { asksOf, states } from '../domain/skills';
 import { useJobs, useReachState, useSettings, useSkills, useWrite } from '../hooks/queries';
@@ -45,7 +45,9 @@ export function FindPage() {
     );
     const asked = new Set(every.flatMap((j) => (asksOf(j) ?? []).flatMap((a) => a.any)));
     return {
-      list: found.sort(byBest(settings.data?.minSalaryLakh ?? 20)),
+      list: found.sort(
+        (filters.sort === 'best' ? byBest : byNewest)(settings.data?.minSalaryLakh ?? 20),
+      ),
       counts: counted,
       names: [...asked].sort(),
     };

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_surface">#FBFCFD</color>
-    <color name="widget_raised">#EFF1F4</color>
-    <color name="widget_text">#101216</color>
-    <color name="widget_text2">#646A75</color>
-    <color name="widget_ink">#111317</color>
+    <color name="window">#EFEFED</color>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_raised">#F4F4F2</color>
+    <color name="widget_text">#161616</color>
+    <color name="widget_text2">#66665F</color>
+    <color name="widget_ink">#161616</color>
     <color name="widget_on_ink">#FFFFFF</color>
     <string name="widget_timer_label">Timer</string>
     <string name="widget_timer_about">What’s running, with start and stop</string>

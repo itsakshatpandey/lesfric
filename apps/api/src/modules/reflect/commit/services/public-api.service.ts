@@ -176,13 +176,14 @@ export class PublicApiService implements CommitApi {
     }
     return goals
       .sort((a, b) => a.priority - b.priority)
-      .map(({ id, name, parentGoalId, categoryId, status, priority }) => ({
+      .map(({ id, name, parentGoalId, categoryId, status, priority, deadline }) => ({
         id,
         name,
         parentGoalId,
         categoryId,
         status,
         priority,
+        deadline,
         taskIds: ofGoal.get(id) ?? [],
       }));
   }

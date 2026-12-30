@@ -78,15 +78,15 @@ import kotlin.math.roundToInt
 
 /** The colours of the dark surface the week is drawn on, as on the web. */
 internal object Night {
-    val ground = Color(0xFF0E0F12)
-    val card = Color(0xFF1B1D22)
-    val card2 = Color(0xFF282B32)
+    val ground = Color(0xFF121212)
+    val card = Color(0xFF1E1E1E)
+    val card2 = Color(0xFF2C2C2B)
     val hair = Color(0x1AFFFFFF)
-    val ink = Color(0xFFF4F5F7)
-    val dim = Color(0xFF9298A4)
-    val plan = Color(0xFF8B7CF6)
-    val done = Color(0xFF1FD5EE)
-    val off = Color(0xFFF5A524)
+    val ink = Color(0xFFF4F4F1)
+    val dim = Color(0xFF9D9D97)
+    val plan = Color(0xFFA79FD8)
+    val done = Color(0xFF8CC7C9)
+    val off = Color(0xFFD8A968)
 }
 
 private class View(val x: Float, val y: Float, val k: Float)
@@ -387,7 +387,7 @@ internal fun WeekGraph(
                         drawArc(Night.done.copy(alpha = a), -90f, 360 * share, false, you - Offset(41f, 41f), Size(82f, 82f), style = Stroke(3.5f, cap = StrokeCap.Round))
                     }
                     words(measurer, "You", you.x, if (together == null) you.y else you.y - 7, 15f, Night.ground, 60f, FontWeight.SemiBold)
-                    if (together != null) words(measurer, hoursText(together.focusedMinutes), you.x, you.y + 11, 10.5f, Color(0xFF4D525D), 60f)
+                    if (together != null) words(measurer, hoursText(together.focusedMinutes), you.x, you.y + 11, 10.5f, Color(0xFF545450), 60f)
                     for (s in sky) {
                         val p = s.person
                         val pick = p.id in picked

@@ -42,7 +42,7 @@ private fun Role(reach: Reach, job: JobHead, open: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f).clickable { open(job.id) }) {
-                Text(job.title, style = Type.body.copy(fontWeight = Type.heading.fontWeight))
+                Text(job.title, style = Type.body.copy(fontWeight = Type.strong))
                 Quiet(job.companyName + (job.appliedAt?.let { " · ${day(it)}" } ?: ""))
             }
             Tag(stageName(job.stage))

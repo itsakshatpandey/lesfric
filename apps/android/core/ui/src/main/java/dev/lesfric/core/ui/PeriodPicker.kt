@@ -24,6 +24,7 @@ fun PeriodPicker(
     onUnit: (String) -> Unit,
     onStep: ((Int) -> Unit)?,
 ) {
+    if (LocalFixedWeek.current != null) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Segmented(units, unit, onUnit)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

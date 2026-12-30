@@ -38,7 +38,6 @@ import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Tokens
 import dev.lesfric.core.ui.Type
 import dev.lesfric.core.ui.Variant
-import dev.lesfric.core.ui.dotGrid
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -72,12 +71,12 @@ private fun TreeArt(modifier: Modifier) {
 @Composable
 private fun AuthLayout(title: String, footer: @Composable () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Tokens.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().height(190.dp).dotGrid(24.dp.value * 2.6f)) {
+        Box(Modifier.fillMaxWidth().height(190.dp)) {
             TreeArt(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp))
         }
         Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("lesfric", style = Type.heading)
-            Text(title, style = Type.title)
+            Text("lesfric", style = Type.title)
+            Text(title, style = Type.heading)
             content()
             footer()
         }

@@ -1,8 +1,10 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import type { ReactNode } from 'react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { addDays, shortDate } from '../../../../shared/lib/dates';
 import { Button } from '../../../../shared/ui/Button';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
+import { Pills } from '../../../../shared/ui/Pills';
 import * as chronicle from '../../chronicle';
 import { hoursText } from '../domain/format';
 import { signed } from '../domain/insights';
@@ -36,17 +38,29 @@ function feelingsAbout(
   return out;
 }
 
+/** Each part of the app's statistics for one week, given its Monday. */
+export type WeekSections = Record<string, (week: string) => ReactNode>;
+
 /** A week, written up from what was recorded in it. */
-export function WeekPage() {
+export function WeekPage({ sections }: { sections: WeekSections }) {
   const { date = '' } = useParams();
   const today = useToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
     return <Navigate to={`/reflect/week/${today}`} replace />;
   }
-  return <Letter date={date} today={today} />;
+  return <Letter date={date} today={today} sections={sections} />;
 }
 
-function Letter({ date, today }: { date: string; today: string }) {
+function Letter({
+  date,
+  today,
+  sections,
+}: {
+  date: string;
+  today: string;
+  sections: WeekSections;
+}) {
+  const [query, setQuery] = useSearchParams();
   useInsightsDeps();
   const localDate = useLocalDate();
   const monday = addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
@@ -146,11 +160,17 @@ function Letter({ date, today }: { date: string; today: string }) {
         <h1>Your week</h1>
       </div>
       <nav aria-label="Weeks">
-        <Link to={`/reflect/week/${addDays(monday, -7)}`} aria-label="Previous week">
+        <Link
+          to={{ pathname: `/reflect/week/${addDays(monday, -7)}`, search: query.toString() }}
+          aria-label="Previous week"
+        >
           <ChevronLeft size={18} />
         </Link>
         {sunday < today && (
-          <Link to={`/reflect/week/${addDays(monday, 7)}`} aria-label="Next week">
+          <Link
+            to={{ pathname: `/reflect/week/${addDays(monday, 7)}`, search: query.toString() }}
+            aria-label="Next week"
+          >
             <ChevronRight size={18} />
           </Link>
         )}
@@ -158,8 +178,34 @@ function Letter({ date, today }: { date: string; today: string }) {
     </>
   );
 
+  const tabs = ['review', ...Object.keys(sections)];
+  const tab = tabs.find((t) => t === query.get('tab')) ?? 'review';
+  const picker = (
+    <div className={s.tabs}>
+      <Pills
+        label="Part of the week"
+        options={tabs}
+        value={tab}
+        onChange={(t) => {
+          setQuery(t === 'review' ? {} : { tab: t }, { replace: true });
+        }}
+      />
+    </div>
+  );
+  const section = sections[tab];
+  if (section) {
+    return (
+      <div className={`${s.page ?? ''} ${s.wide ?? ''}`}>
+        <div className={s.head}>{heading}</div>
+        {picker}
+        <div key={`${tab}-${monday}`}>{section(monday)}</div>
+      </div>
+    );
+  }
+
   return (
     <div className={`${s.page ?? ''} ${s.wide ?? ''}`}>
+      {picker}
       <ErrorNote error={review.error} />
       {review.data && (
         // A new week starts its own replay.

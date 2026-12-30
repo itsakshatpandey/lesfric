@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- The application form in the app's own browser. A turn of the phone keeps what was typed. -->
+        <activity
+            android:name="dev.lesfric.feature.reach.ApplyActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <!-- Hands a resume PDF to whatever the user picks to open or share it with. -->
         <provider
             android:name="dev.lesfric.feature.reach.ReachFileProvider"

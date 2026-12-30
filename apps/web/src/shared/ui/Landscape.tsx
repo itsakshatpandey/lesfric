@@ -1,39 +1,66 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import s from './landscape.module.css';
+import { ridges } from './ridges';
 
-export type Place = 'mountains' | 'sea' | 'village' | 'lake' | 'stars';
+export type Place =
+  'mountains' | 'sea' | 'village' | 'lake' | 'stars' | 'dawn' | 'day' | 'dusk' | 'night';
 
 const skies: Record<Place, [string, string]> = {
-  mountains: ['#e3e6ea', '#f8f8f7'],
-  sea: ['#d5d9df', '#f4f4f3'],
-  village: ['#868d98', '#d9dadc'],
-  lake: ['#17181b', '#3c4047'],
-  stars: ['#1c1d21', '#4a4e57'],
+  mountains: ['#dcdee0', '#f8f8f7'],
+  sea: ['#d3d5d8', '#f3f3f2'],
+  village: ['#1f2023', '#63666b'],
+  lake: ['#121315', '#3a3c40'],
+  stars: ['#101113', '#393b3f'],
+  dawn: ['#c4c7cb', '#f8f7f5'],
+  day: ['#e2e4e6', '#fbfbfa'],
+  dusk: ['#3d4044', '#a9abad'],
+  night: ['#111214', '#36383c'],
 };
 
+/** The ones drawn in daylight. In the dark theme they turn to night: the same shapes, far darker. */
+const daylight = new Set<Place>(['mountains', 'sea', 'dawn', 'day']);
+
+function atNight(hex: string): string {
+  const parts = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.24));
+  return `rgb(${parts.join(' ')})`;
+}
+/** Follows the theme by itself, as `color-scheme` is set on the page. */
+const themed = (day: string, night = atNight(day)) => `light-dark(${day}, ${night})`;
+/** What stands out against the land: dark by day, moonlit at night. */
+const figure = { fill: themed('#1b1c1e', '#d6d6d1') };
+
 const stars = [
-  [90, 34, 1.8],
-  [210, 78, 1.3],
-  [330, 26, 2],
-  [455, 66, 1.4],
-  [560, 22, 1.6],
-  [655, 90, 1.3],
-  [745, 40, 1.9],
-  [845, 104, 1.2],
-  [1040, 28, 1.7],
-  [1150, 86, 1.4],
-  [280, 118, 1.2],
-  [615, 128, 1.5],
+  [330, 26, 1.4],
+  [455, 106, 1],
+  [560, 62, 1.2],
+  [655, 128, 0.9],
+  [745, 100, 1.4],
+  [845, 144, 1],
+  [955, 112, 1.6],
+  [1040, 128, 1.2],
+  [1150, 98, 1.3],
+  [615, 142, 1.1],
+] as const;
+/** For the day page, where the rating is written lower down: none where a phone puts the words. */
+const evening = [
+  [560, 24, 1.2],
+  [655, 128, 0.9],
+  [700, 50, 1.4],
+  [745, 100, 1.1],
+  [790, 26, 1],
+  [1150, 98, 1.3],
+  [1178, 62, 1],
+  [1040, 14, 1.2],
 ] as const;
 
-function Stars() {
+function Stars({ at = stars }: { at?: readonly (readonly [number, number, number])[] }) {
   return (
     <>
-      {stars.map(([x, y, r], i) => (
+      {at.map(([x, y, r], i) => (
         <circle
           key={i}
           className={s.star}
-          style={{ '--d': `${String((i % 5) * 0.7)}s` } as CSSProperties}
+          style={{ '--d': `${String((i % 5) * 0.9)}s` } as CSSProperties}
           cx={x}
           cy={y}
           r={r}
@@ -44,193 +71,256 @@ function Stars() {
   );
 }
 
-function Orb({
-  x,
-  y,
-  r,
-  glow,
-  fill,
-}: {
-  x: number;
-  y: number;
-  r: number;
-  glow: string;
-  fill: string;
-}) {
+function Orb({ x, y, r, id }: { x: number; y: number; r: number; id: string }) {
   return (
     <g className={s.orb}>
-      <circle cx={x} cy={y} r={r * 3.6} fill={`url(#${glow})`} />
-      <circle cx={x} cy={y} r={r} fill={fill} />
+      <circle cx={x} cy={y} r={r * 5.5} fill={`url(#${id}glow)`} />
+      <circle cx={x} cy={y} r={r} fill="#fdfdfb" />
     </g>
   );
 }
 
-function Clouds({ opacity }: { opacity: number }) {
+/** One crest, darkest along its top and dissolving into mist below. */
+function Ridge({
+  of,
+  from,
+  to,
+  id,
+  day = false,
+}: {
+  of: keyof typeof ridges;
+  from: string;
+  to: string;
+  id: string;
+  day?: boolean;
+}) {
+  const fill = `${id}${of}`;
   return (
-    <g fill="#fff" opacity={opacity}>
-      <path
-        className={s.cloud}
-        d="M520 74a24 24 0 0 1 24-19 34 34 0 0 1 63 4 20 20 0 0 1 6 39h-86a12 12 0 0 1-7-24z"
-      />
-      <path
-        className={s.cloudSlow}
-        d="M800 40a17 17 0 0 1 17-14 24 24 0 0 1 45 3 14 14 0 0 1 4 28h-61a9 9 0 0 1-5-17z"
-      />
-    </g>
+    <>
+      <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor={from} style={day ? { stopColor: themed(from) } : undefined} />
+        <stop offset="1" stopColor={to} style={day ? { stopColor: themed(to) } : undefined} />
+      </linearGradient>
+      <path fill={`url(#${fill})`} d={ridges[of]} />
+    </>
   );
 }
 
 function House({ x, y, size }: { x: number; y: number; size: number }) {
   return (
     <g transform={`translate(${String(x)} ${String(y)}) scale(${String(size)})`}>
-      <path fill="#2c2f35" d="M0 26 30 0l30 26v44H0z" />
-      <rect className={s.window} x="14" y="36" width="12" height="13" rx="3" fill="#fff" />
-      <rect className={s.window} x="35" y="36" width="12" height="13" rx="3" fill="#fff" />
+      <path fill="#17181a" d="M0 18 21 0l21 18v40H0z" />
+      <rect className={s.window} x="10" y="25" width="7" height="9" fill="#fdfdfb" />
+      <rect className={s.window} x="25" y="25" width="7" height="9" fill="#fdfdfb" />
     </g>
   );
 }
 
-function Tree({ x, y, size }: { x: number; y: number; size: number }) {
+function Hills({
+  colors,
+  id,
+  day = false,
+}: {
+  colors: readonly [string, string, string, string];
+  id: string;
+  day?: boolean;
+}) {
+  const [far, mid, near, mist] = colors;
   return (
-    <path
-      transform={`translate(${String(x)} ${String(y)}) scale(${String(size)})`}
-      fill="#3b3f46"
-      d="M20 0 38 38H29l17 34H24v16h-8V72H-6l17-34H2z"
-    />
+    <>
+      <Ridge id={id} of="farHill" from={far} to={mist} day={day} />
+      <Ridge id={id} of="midHill" from={mid} to={mist} day={day} />
+      <Ridge id={id} of="nearHill" from={near} to={mid} day={day} />
+    </>
   );
 }
 
 /**
- * A banner is much wider than the drawing, so its top third is cropped away. `fit` moves and
- * shrinks what matters into the part that stays visible.
+ * A banner is much wider than the drawing, so its top is cropped away: everything that matters
+ * stays in the lower part, and to the right of the words written over it.
  */
-function scenery(place: Place, glow: string, fit: boolean): ReactNode {
+function scenery(place: Place, id: string): ReactNode {
   switch (place) {
     case 'mountains':
       return (
         <>
-          <g transform={fit ? 'translate(384 77) scale(0.68)' : undefined}>
-            <Orb x={720} y={70} r={34} glow={glow} fill="#fff" />
-            <Clouds opacity={0.95} />
-            <path fill="#cfd3d9" d="M520 240 790 70l120 90L1010 40l210 200z" />
-            <path fill="#aab0b9" d="M700 240 950 50l300 190z" />
-            <path fill="#fff" d="M950 50l-58 44 22-6 16 16 20-18 24 16 18-10z" />
-            <g className={s.flag}>
-              <path stroke="#2b2b2b" strokeWidth="3" strokeLinecap="round" d="M950 50V8" />
-              <path fill="#2b2b2b" d="M952 9l38 12-38 13z" />
-            </g>
+          <Orb id={id} x={905} y={122} r={14} />
+          <Ridge id={id} of="farRange" from="#c9cbce" to="#f4f4f3" day />
+          <Ridge id={id} of="peak" from="#8f9296" to="#ecebea" day />
+          <g className={s.flag}>
+            <path
+              stroke="#1b1c1e"
+              style={{ stroke: figure.fill }}
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              d="M1020 125V104"
+            />
+            <path fill="#1b1c1e" style={figure} d="M1020.6 104.4l14 4.6-14 4.8z" />
           </g>
-          <path fill="#878e99" d="M0 214c200-52 390-40 600-6s400 20 600-24v56H0z" />
+          <Ridge id={id} of="nearRange" from="#5f6266" to="#cfd0d1" day />
+          <Ridge id={id} of="foothill" from="#303235" to="#6b6e72" day />
         </>
       );
     case 'sea':
       return (
         <>
-          <Orb x={930} y={fit ? 138 : 126} r={fit ? 42 : 52} glow={glow} fill="#fff" />
-          <rect y="142" width="1200" height="98" fill="#b9bfc8" />
-          <g transform={fit ? 'translate(0 28)' : undefined}>
-            <g className={s.boat}>
-              <path fill="#2b2b2b" d="M1052 70v74h-52z" />
-              <path fill="#4a4e56" d="M1060 92v52h38z" />
-              <path fill="#2b2b2b" d="M984 152h126l-18 22h-88z" />
-            </g>
+          <Orb id={id} x={880} y={156} r={27} />
+          <linearGradient id={`${id}water`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#c6c9cc" style={{ stopColor: themed('#c6c9cc') }} />
+            <stop offset="1" stopColor="#898d92" style={{ stopColor: themed('#898d92') }} />
+          </linearGradient>
+          <rect y="160" width="1200" height="80" fill={`url(#${id}water)`} />
+          <g className={s.shimmer} stroke="#fff" strokeWidth="1.2" strokeLinecap="round">
+            <path strokeOpacity="0.9" d="M855 165h50M862 171h36" />
+            <path strokeOpacity="0.65" d="M852 178h34M892 178h16M866 186h34" />
+            <path strokeOpacity="0.4" d="M858 195h24M888 195h18M870 206h28" />
           </g>
-          <path
-            className={s.wave}
-            fill="#979eaa"
-            d="M-200 180q75-26 150 0t150 0 150 0 150 0 150 0 150 0 150 0 150 0 150 0 150 0v60H-200z"
-          />
-          <path
-            className={s.waveSlow}
-            fill="#747c89"
-            d="M-200 210q100-30 200 0t200 0 200 0 200 0 200 0 200 0 200 0 200 0v30H-200z"
-          />
+          <g className={s.boat}>
+            <path fill="#1b1c1e" style={figure} d="M1048 116v52h-30q22-22 30-52z" />
+            <path
+              fill="#4b4e52"
+              style={{ fill: themed('#4b4e52', '#8f8f8b') }}
+              d="M1052 126v42h23q-15-16-23-42z"
+            />
+            <path fill="#1b1c1e" style={figure} d="M1010 172h72q-8 11-20 11h-40q-9 0-12-11z" />
+          </g>
+          {/* The waves fade out before they reach the words. */}
+          <linearGradient id={`${id}fade`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0.28" stopColor="#fff" stopOpacity="0" />
+            <stop offset="0.6" stopColor="#fff" />
+          </linearGradient>
+          <mask id={`${id}open`} maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="240">
+            <rect width="1200" height="240" fill={`url(#${id}fade)`} />
+          </mask>
+          <g
+            fill="none"
+            stroke="#fff"
+            strokeWidth="1.2"
+            className={s.swell}
+            mask={`url(#${id}open)`}
+          >
+            <path
+              className={s.wave}
+              d="M-200 200q50-7 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0"
+            />
+            <path
+              className={s.waveSlow}
+              d="M-300 222q75-9 150 0t150 0 150 0 150 0 150 0 150 0 150 0 150 0 150 0 150 0"
+            />
+          </g>
         </>
       );
     case 'village':
       return (
         <>
-          <Orb x={700} y={132} r={46} glow={glow} fill="#f6f6f4" />
-          <Clouds opacity={0.3} />
-          <path fill="#6d747e" d="M0 176c200-60 380-40 560 6s400-70 640-30v88H0z" />
-          <Tree x={800} y={92} size={1} />
-          <House x={862} y={110} size={1.1} />
-          <House x={946} y={88} size={1.4} />
-          <House x={1048} y={116} size={1} />
-          <Tree x={1122} y={84} size={1.2} />
-          <path fill="#3b3f46" d="M0 216c260-42 480-20 700-6s330 0 500-26v56H0z" />
+          <Stars />
+          <Orb id={id} x={1146} y={124} r={14} />
+          <Ridge id={id} of="farHill" from="#4a4d51" to="#6d7074" />
+          <Ridge id={id} of="midHill" from="#2f3134" to="#4a4d51" />
+          <House x={884} y={180} size={0.8} />
+          <House x={934} y={166} size={1.02} />
+          <House x={996} y={182} size={0.76} />
+          <House x={1052} y={172} size={0.94} />
+          <Ridge id={id} of="nearHill" from="#17181a" to="#232427" />
         </>
       );
     case 'lake':
       return (
         <>
           <Stars />
-          <Orb
-            x={fit ? 800 : 950}
-            y={fit ? 111 : 72}
-            r={fit ? 25 : 36}
-            glow={glow}
-            fill="#f1f1ee"
-          />
-          <path
-            fill="#2b2e34"
-            d={
-              fit
-                ? 'M420 160 640 112l160 36 150-32 250 44z'
-                : 'M420 160 640 66l160 76 150-60 250 78z'
-            }
-          />
-          <rect y="158" width="1200" height="82" fill="#202227" />
-          <g transform={fit ? 'translate(-150 0)' : undefined}>
-            <g className={s.shimmer} fill="#f1f1ee">
-              <rect x="900" y="176" width="100" height="5" rx="2.5" opacity="0.55" />
-              <rect x="922" y="194" width="66" height="5" rx="2.5" opacity="0.38" />
-              <rect x="884" y="212" width="124" height="5" rx="2.5" opacity="0.24" />
-            </g>
+          <Orb id={id} x={900} y={126} r={16} />
+          <Ridge id={id} of="farRange" from="#35373b" to="#212225" />
+          <rect y="182" width="1200" height="58" fill="#1a1b1d" />
+          <g className={s.shimmer} stroke="#fdfdfb" strokeWidth="1.1" strokeLinecap="round">
+            <path strokeOpacity="0.7" d="M886 187h28M891 193h18" />
+            <path strokeOpacity="0.4" d="M883 200h26M894 207h20" />
+            <path strokeOpacity="0.2" d="M887 215h30M880 223h22" />
           </g>
-          <path fill="#121316" d="M0 220c160-36 300-22 430 20H0z" />
+          <Ridge id={id} of="foothill" from="#0c0d0e" to="#121315" />
         </>
       );
     case 'stars':
       return (
         <>
           <Stars />
-          <g stroke="#fff" strokeOpacity="0.28" fill="none">
-            <path d="M745 40 845 104 955 52 1040 28 1150 86" />
+          <path
+            stroke="#fff"
+            strokeOpacity="0.3"
+            strokeWidth="0.8"
+            fill="none"
+            d="M745 100 845 144 955 112 1040 128 1150 98"
+          />
+          <Ridge id={id} of="farRange" from="#2c2e31" to="#3d3f43" />
+          <Ridge id={id} of="nearRange" from="#1b1c1e" to="#2a2b2e" />
+          <Ridge id={id} of="foothill" from="#0e0f10" to="#161719" />
+        </>
+      );
+    case 'dawn':
+      return (
+        <>
+          <Orb id={id} x={1105} y={160} r={24} />
+          <g className={s.birds} fill="none" stroke="#54575b" strokeWidth="1.3">
+            <path d="M922 128q6-7 12 0 6-7 12 0M952 117q5-6 10 0 5-6 10 0M894 118q4-5 8 0 4-5 8 0" />
           </g>
-          <circle className={s.star} cx="955" cy="52" r="3.2" fill="#fff" />
-          <path fill="#2e3137" d="M0 190c220-70 420-30 620 6s390-54 580-24v68H0z" />
-          <path fill="#1a1b1f" d="M0 222c260-40 500-12 720 0s330-6 480-26v44H0z" />
+          <Hills id={id} colors={['#c3c6c9', '#a3a6aa', '#7e8186', '#efeeec']} day />
+        </>
+      );
+    case 'day':
+      return (
+        <>
+          <Orb id={id} x={1105} y={128} r={18} />
+          <Hills id={id} colors={['#d6d8da', '#bfc2c5', '#a0a3a7', '#f5f5f4']} day />
+        </>
+      );
+    case 'dusk':
+      return (
+        <>
+          <Stars at={evening} />
+          <Orb id={id} x={1105} y={158} r={22} />
+          <Hills id={id} colors={['#64676b', '#45484c', '#292b2e', '#85888b']} />
+        </>
+      );
+    case 'night':
+      return (
+        <>
+          <Stars at={evening} />
+          <Orb id={id} x={1105} y={124} r={16} />
+          <Hills id={id} colors={['#303236', '#232427', '#141517', '#3b3d41']} />
         </>
       );
   }
 }
 
 /** A decorative landscape that fills its (positioned) parent. */
-export function Landscape({ place, fit = false }: { place: Place; fit?: boolean }) {
+export function Landscape({ place }: { place: Place }) {
   const id = useId();
   const [top, bottom] = skies[place];
-  const dark = place === 'lake' || place === 'stars';
+  const day = daylight.has(place);
   return (
     <svg
       className={s.landscape}
-      data-place={place}
+      data-day={day || undefined}
       viewBox="0 0 1200 240"
       preserveAspectRatio="xMaxYMax slice"
       aria-hidden="true"
     >
       <defs>
         <linearGradient id={`${id}sky`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={top} />
-          <stop offset="1" stopColor={bottom} />
+          <stop offset="0" stopColor={top} style={day ? { stopColor: themed(top) } : undefined} />
+          <stop
+            offset="1"
+            stopColor={bottom}
+            style={day ? { stopColor: themed(bottom) } : undefined}
+          />
         </linearGradient>
         <radialGradient id={`${id}glow`}>
-          <stop offset="0" stopColor="#fff" stopOpacity={dark ? 0.3 : 0.95} />
+          <stop offset="0" stopColor="#fff" className={s.glow} />
+          <stop offset="0.45" stopColor="#fff" className={s.halo} />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect width="1200" height="240" fill={`url(#${id}sky)`} />
-      {scenery(place, `${id}glow`, fit)}
+      {scenery(place, id)}
     </svg>
   );
 }

@@ -40,9 +40,18 @@ class TrackerService : Service() {
         }
     }
 
+    /** While the browser service is off for a payment, looks often for GPay being left. */
+    private val pay = object : Runnable {
+        override fun run() {
+            Pay.watch(this@TrackerService)
+            if (Pay.paused(this@TrackerService)) handler.postDelayed(this, PAY_MS)
+        }
+    }
+
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             handler.removeCallbacks(poll)
+            if (intent.action == Intent.ACTION_SCREEN_OFF) handler.post { Pay.resume(context) }
             // Time with the screen off is not time spent drifting.
             handler.post { drift.reset() }
             handler.postDelayed(poll, AFTER_SCREEN_MS)
@@ -75,9 +84,14 @@ class TrackerService : Service() {
         audio.addOnModeChangedListener({ handler.post(it) }, mode)
         handler.post { onMode(audio.mode) }
         handler.post(poll)
+        handler.post(pay)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == PAY) {
+            handler.removeCallbacks(pay)
+            handler.postDelayed(pay, PAY_MS)
+        }
         val quiet = when (intent?.action) {
             BACK -> 2L
             LATER -> 5L
@@ -182,11 +196,17 @@ class TrackerService : Service() {
             .setUsesChronometer(since != null)
             .setWhen(since ?: System.currentTimeMillis())
             .setContentIntent(
-                PendingIntent.getActivity(
-                    this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE,
-                ),
+                PendingIntent.getActivity(this, 0, app(), PendingIntent.FLAG_IMMUTABLE),
             )
             .build()
+
+    /** The app itself: the package has a second icon, Pay, which mustn't be picked. */
+    private fun app(): Intent {
+        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
+        val found = packageManager.queryIntentActivities(main, 0)
+            .first { it.activityInfo.name != PayActivity::class.java.name }.activityInfo
+        return Intent(main).setClassName(found.packageName, found.name).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 
     companion object {
         private const val CHANNEL = "live"
@@ -196,16 +216,18 @@ class TrackerService : Service() {
         private const val BACK = "nudge.back"
         private const val LATER = "nudge.later"
         private const val BREAK = "nudge.break"
+        const val PAY = "pay.watch"
+        private const val PAY_MS = 3_000L
         private const val POLL_MS = 60_000L
         private const val UPLOAD_EVERY = 3
         private const val AFTER_SCREEN_MS = 4_000L
 
         /** Android refuses this from the background in some states; the next chance tries again. */
-        fun start(context: Context) {
+        fun start(context: Context, action: String? = null) {
             // Only once tracking has been switched on, by granting usage access.
             if (Build.VERSION.SDK_INT < 31 || !UsageReader.allowed(context)) return
             try {
-                context.startForegroundService(Intent(context, TrackerService::class.java))
+                context.startForegroundService(Intent(context, TrackerService::class.java).setAction(action))
             } catch (e: IllegalStateException) {
                 Log.w("Collect", "The tracker could not start now", e)
             }

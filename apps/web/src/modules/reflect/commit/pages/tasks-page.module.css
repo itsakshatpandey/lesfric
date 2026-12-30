@@ -4,9 +4,10 @@
   padding: 28px 28px 90px;
 }
 .title {
+  font-family: var(--font-display);
   font-size: clamp(30px, 4vw, 44px);
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   line-height: 1.08;
 }
 .lead {

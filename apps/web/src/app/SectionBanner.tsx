@@ -35,7 +35,7 @@ export function SectionBanner() {
   return (
     <div className={s.wrap}>
       <div key={section.place} className={s.banner} data-place={section.place} aria-hidden="true">
-        <Landscape place={section.place} fit />
+        <Landscape place={section.place} />
         <div className={s.words}>
           <b>{section.title}</b>
           <span>{section.about}</span>

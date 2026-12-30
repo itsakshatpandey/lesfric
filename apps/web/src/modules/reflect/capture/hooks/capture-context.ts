@@ -21,6 +21,8 @@ export interface CaptureDeps {
   /** Shown after a difficult feeling is logged. */
   Nudge?: ComponentType<{ feelingTypeId: string; exceptId: string; onClose: () => void }>;
   api: CaptureApi;
+  /** A week's feelings drawn day by day, from the week review. `week` is its Monday. */
+  FeelingGraph: ComponentType<{ week: string }>;
   /** The user's timezone, which decides where one day ends and the next begins. */
   timezone: string;
   /** Categories belong to Chronicle and goals to Commit; the app says how to load them. */

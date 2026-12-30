@@ -57,6 +57,12 @@ data class Period(val unit: String = "week", val offset: Int = 0) {
     }
 }
 
+/** The week starting on [monday], as a period counted from the one [today] is in. */
+fun weekPeriod(monday: String, today: String): Period {
+    val current = LocalDate.parse(today).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    return Period("week", Dates.daysBetween(current.toString(), monday).toInt() / 7)
+}
+
 /** Leaves out what was brought over from other apps. */
 const val RECENT = "after December 2026"
 const val RECENT_FROM = "2026-12-01"

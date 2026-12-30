@@ -25,6 +25,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Forms open in a bottom sheet: easier to reach on a phone than a centred dialog. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,7 +34,7 @@ fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         containerColor = Tokens.bg,
         scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
         dragHandle = null,
@@ -49,7 +50,7 @@ fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit)
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(title, style = Type.heading)
+            Text(title, style = Type.title.copy(fontSize = 27.sp, lineHeight = 32.sp))
             content()
         }
     }

@@ -1,3 +1,4 @@
+export { FeelingsPage } from './pages/FeelingsPage';
 export type { CaptureApi } from './api/capture-api';
 export { createHttpCaptureApi } from './api/http-capture-api';
 export { CaptureContext, type CaptureDeps } from './hooks/capture-context';

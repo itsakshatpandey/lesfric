@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -54,11 +53,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -67,16 +68,18 @@ import androidx.compose.ui.unit.dp
 val Shape = RoundedCornerShape(Tokens.radius)
 val Pill = RoundedCornerShape(percent = 50)
 
-/** A white rounded card with a soft shadow: the basic container everywhere. */
+/** Text fields and what opens a list: squarer than buttons, so the two can be told apart. */
+val FieldShape = RoundedCornerShape(14.dp)
+
+/** A white rounded card with a hairline edge: the basic container everywhere. */
 fun Modifier.card(color: Color = Tokens.surface, shape: androidx.compose.ui.graphics.Shape = Shape): Modifier =
-    shadow(10.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x22000000)).background(color, shape)
-        .border(1.dp, Tokens.line, shape)
+    background(color, shape).border(1.dp, if (color == Tokens.signal) Color.Transparent else Tokens.line, shape)
 
 /** Shrinks a little while pressed and springs back on release. */
 @Composable
 fun Modifier.bouncy(source: InteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium), label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "press")
     return graphicsLayer {
         scaleX = scale
         scaleY = scale
@@ -93,7 +96,7 @@ fun Ring(value: Float, modifier: Modifier = Modifier, size: Dp = 132.dp) {
         val ink = Tokens.onSignal
         val track = Tokens.onSignal.copy(alpha = 0.12f)
         Canvas(Modifier.size(size)) {
-            val w = 12.dp.toPx()
+            val w = 7.dp.toPx()
             val at = Offset(w / 2, w / 2)
             val box = Size(this.size.width - w, this.size.height - w)
             drawArc(track, 0f, 360f, false, at, box, style = Stroke(w))
@@ -140,7 +143,7 @@ fun LButton(
             leading()
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = Type.body.copy(fontWeight = Type.heading.fontWeight, color = content))
+        Text(text, style = Type.body.copy(fontWeight = FontWeight.Medium, color = content))
     }
 }
 
@@ -162,7 +165,7 @@ fun LTextField(
     placeholder: String? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label(label, color = Tokens.text)
+        Label(label, color = Tokens.text2)
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -170,13 +173,13 @@ fun LTextField(
             singleLine = singleLine,
             minLines = minLines,
             textStyle = Type.body,
-            shape = if (singleLine) Pill else Shape,
+            shape = FieldShape,
             placeholder = placeholder?.let { { Text(it, style = Type.body.copy(color = Tokens.text3)) } },
             visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Tokens.signal,
-                unfocusedBorderColor = Tokens.line,
+                unfocusedBorderColor = Tokens.lineStrong,
                 cursorColor = Tokens.signal,
                 focusedContainerColor = Tokens.surface,
                 unfocusedContainerColor = Tokens.surface,
@@ -243,25 +246,27 @@ fun Modifier.dotGrid(spacing: Float, offset: Offset = Offset.Zero, color: Color 
 
 @Composable
 fun Tabs(options: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, counts: Map<String, Int> = emptyMap()) {
+    Box(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
     Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.card(Tokens.surface, Pill).clip(Pill).horizontalScroll(rememberScrollState()).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEach { option ->
             val on = option == selected
             val fill by animateColorAsState(if (on) Tokens.signal else Tokens.surface, tween(260), label = "pill")
-            val ink by animateColorAsState(if (on) Tokens.onSignal else Tokens.text, tween(260), label = "pillText")
+            val ink by animateColorAsState(if (on) Tokens.onSignal else Tokens.text2, tween(260), label = "pillText")
             val source = remember { MutableInteractionSource() }
             Row(
                 Modifier.bouncy(source).background(fill, Pill)
                     .clickable(source, indication = null) { onSelect(option) }
                     .semantics { contentDescription = "Show $option" }
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(option.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight))
+                Text(option.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = ink, fontWeight = FontWeight.Medium))
                 counts[option]?.let { Text("  $it", style = Type.label.copy(color = ink.copy(alpha = 0.6f))) }
             }
         }
+    }
     }
 }

@@ -7,9 +7,10 @@
 /* The same heading as Chronicle's other pages, which it sits among. */
 .page h1 {
   padding: 6px 4px 2px;
+  font-family: var(--font-display);
   font-size: clamp(26px, 3vw, 34px);
-  font-weight: 600;
-  letter-spacing: -0.035em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   line-height: 1.1;
 }
 .bar {
@@ -51,9 +52,8 @@
   align-items: center;
   gap: 14px;
   padding: 24px 22px;
-  background: var(--ink-fill);
+  background: var(--ink);
   color: var(--on-ink);
-  box-shadow: var(--ink-glow);
 }
 .hero > div:first-child {
   display: flex;
@@ -62,8 +62,10 @@
   min-width: 0;
 }
 .hero h2 {
+  font-family: var(--font-display);
   font-size: 22px;
-  letter-spacing: -0.02em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   overflow-wrap: anywhere;
 }
 .hero p {
@@ -74,10 +76,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
   opacity: 0.65;
 }
 .dot {
@@ -94,11 +94,11 @@
   }
 }
 .ticker {
-  font-family: var(--font-mono);
+  font-family: var(--font-display);
   font-size: clamp(34px, 10vw, 52px);
-  font-weight: 600;
+  font-weight: 420;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.018em;
   line-height: 1.1;
 }
 
@@ -117,10 +117,11 @@
 }
 .stats dd {
   margin: 0;
+  font-family: var(--font-display);
   font-size: clamp(19px, 5.4vw, 26px);
-  font-weight: 600;
+  font-weight: 420;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.018em;
   white-space: nowrap;
 }
 
@@ -139,7 +140,10 @@
   min-width: 0;
 }
 .head h3 {
-  font-size: 17px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 450;
   overflow-wrap: anywhere;
 }
 .head > h3 {
@@ -152,8 +156,8 @@
 }
 .when {
   color: var(--text-2);
-  font-family: var(--font-mono);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .avatar {
   display: grid;
@@ -292,9 +296,10 @@
   color: var(--text-2);
 }
 .askFocus b {
+  font-family: var(--font-display);
   font-size: 40px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   line-height: 1;
   color: var(--text);
 }

@@ -50,7 +50,7 @@ export function JobCard({
           </Link>
           <span className={s.quiet}>
             {job.companyName} · {job.location || 'Place not given'} ·{' '}
-            {ago(job.postedAt ?? job.firstSeenAt)}
+            {job.postedAt ? 'posted' : 'seen'} {ago(job.postedAt ?? job.firstSeenAt)}
           </span>
         </div>
         {job.fit && (

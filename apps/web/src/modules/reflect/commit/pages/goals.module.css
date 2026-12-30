@@ -11,22 +11,22 @@
   gap: 20px;
 }
 .title {
-  font-size: clamp(40px, 5.4vw, 62px);
+  font-family: var(--font-display);
+  font-size: clamp(38px, 4.6vw, 56px);
   line-height: 1.02;
-  font-weight: 600;
-  letter-spacing: -0.032em;
-  word-spacing: 0.04em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .new {
-  height: 56px;
-  padding: 0 22px 0 7px;
-  font-size: 15px;
+  height: 50px;
+  padding: 0 20px 0 6px;
+  font-size: 14.5px;
 }
 .plus {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   background: var(--on-ink);
   color: var(--ink);
   border-radius: 50%;
@@ -50,12 +50,12 @@
   background: var(--ink);
   color: var(--on-ink);
   border-radius: 24px;
-  box-shadow: var(--shadow-lift);
   overflow: hidden;
 }
 .progress h2 {
-  font-size: 19px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 420;
 }
 .progressBody {
   display: flex;
@@ -70,10 +70,11 @@
   min-width: 190px;
 }
 .time b {
+  font-family: var(--font-display);
   font-size: clamp(42px, 5vw, 60px);
-  font-weight: 600;
+  font-weight: 420;
   line-height: 1;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.018em;
 }
 .time span {
   font-size: 13px;
@@ -95,8 +96,8 @@
 .statIcon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   margin-bottom: 12px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--on-ink) 8%, transparent);
@@ -104,13 +105,14 @@
   transition: transform 400ms var(--spring);
 }
 .stat:hover .statIcon {
-  transform: rotate(-14deg) scale(1.12);
+  transform: scale(1.08);
 }
 .stat b {
+  font-family: var(--font-display);
   font-size: 34px;
-  font-weight: 600;
+  font-weight: 420;
   line-height: 1.05;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.018em;
 }
 .stat span:last-child {
   font-size: 13px;
@@ -126,9 +128,10 @@
   margin: 44px 0 18px;
 }
 .subtitle {
+  font-family: var(--font-display);
   font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .list {
   display: flex;
@@ -152,12 +155,12 @@
   content: '';
   position: absolute;
   left: calc(clamp(20px, 5vw, 40px) / -2);
-  border: 0 solid rgb(var(--shade) / 0.22);
+  border: 0 solid rgb(var(--shade) / 0.16);
 }
 .branch > li::before {
   top: 0;
   bottom: 0;
-  border-left-width: 2px;
+  border-left-width: 1px;
 }
 .branch > li:last-child::before {
   bottom: auto;
@@ -166,7 +169,7 @@
 .branch > li::after {
   top: 54px;
   width: calc(clamp(20px, 5vw, 40px) / 2);
-  border-top-width: 2px;
+  border-top-width: 1px;
 }
 .card {
   position: relative;
@@ -182,11 +185,11 @@
     box-shadow 240ms ease-out;
 }
 .card:hover {
-  transform: translateY(-5px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-lift);
 }
 .card:active {
-  transform: translateY(-2px) scale(0.985);
+  transform: scale(0.992);
 }
 .cardTop {
   display: flex;
@@ -196,8 +199,8 @@
 .arrow {
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   background: var(--raised);
   border-radius: 50%;
   transition:
@@ -211,10 +214,11 @@
   color: var(--on-ink);
 }
 .link {
-  font-size: 21px;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 420;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 /* The whole card is the link's hit area. */
@@ -225,8 +229,8 @@
   border-radius: inherit;
 }
 .bar {
-  height: 10px;
-  background: var(--raised);
+  height: 4px;
+  background: var(--signal);
   border-radius: var(--pill);
   overflow: hidden;
 }
@@ -295,7 +299,9 @@
     padding: 18px 16px 80px;
   }
   .title {
+    font-family: var(--font-display);
     font-size: 40px;
+    font-weight: 420;
   }
   .key {
     display: none;
@@ -316,7 +322,9 @@
     padding-left: 12px;
   }
   .stat b {
+    font-family: var(--font-display);
     font-size: 28px;
+    font-weight: 420;
   }
   .listHead {
     margin: 34px 0 14px;
@@ -325,7 +333,7 @@
     padding: 18px 16px 14px 18px;
   }
   .link {
-    font-size: 19px;
+    font-size: 23px;
   }
   .empty {
     padding: 26px 22px;
@@ -359,8 +367,9 @@
 .focusName {
   flex: 1;
   min-width: 0;
-  font-size: 19px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 420;
   overflow-wrap: anywhere;
 }
 .pick {
@@ -377,8 +386,9 @@
   box-shadow: var(--shadow);
 }
 .week h2 {
-  font-size: 19px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 420;
 }
 .facts {
   display: grid;
@@ -396,9 +406,10 @@
 }
 .facts dd {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .shares {
   display: flex;

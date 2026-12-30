@@ -64,6 +64,7 @@ export interface CommitApi {
       categoryId: string | null;
       status: GoalStatus;
       priority: number;
+      deadline: string | null;
       taskIds: string[];
     }[]
   >;

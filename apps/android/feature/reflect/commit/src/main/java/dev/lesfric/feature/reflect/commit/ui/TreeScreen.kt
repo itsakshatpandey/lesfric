@@ -402,7 +402,7 @@ private fun NodeCard(
             .semantics { contentDescription = "Goal ${node.name}" },
     ) {
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 11.dp, top = 9.dp, bottom = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(node.name, style = Type.bodySmall.copy(color = ink, fontWeight = Type.heading.fontWeight), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(node.name, style = Type.bodySmall.copy(color = ink, fontWeight = Type.strong), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (minutes != null) {
                 Box(Modifier.fillMaxWidth().height(5.dp).background(ink.copy(alpha = 0.14f), CircleShape)) {
                     if (minutes > 0 && treeMinutes > 0) Box(Modifier.fillMaxWidth(minutes.toFloat() / treeMinutes).height(5.dp).background(ink, CircleShape))

@@ -52,7 +52,7 @@ internal fun Chip(text: String, on: Boolean, onClick: () -> Unit, color: String?
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (color != null) Dot(color, 12.dp)
-        Text(text, style = Type.bodySmall.copy(color = if (on) Tokens.onSignal else Tokens.text, fontWeight = Type.heading.fontWeight))
+        Text(text, style = Type.bodySmall.copy(color = if (on) Tokens.onSignal else Tokens.text, fontWeight = Type.strong))
     }
 }
 

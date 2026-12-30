@@ -1,3 +1,4 @@
+export { Stats } from './components/Stats';
 export type { ChronicleApi } from './api/chronicle-api';
 export { categoryColors } from './domain/colors';
 export { createGoalStats, createHttpChronicleApi } from './api/http-chronicle-api';

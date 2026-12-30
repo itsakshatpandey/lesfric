@@ -13,10 +13,11 @@
 }
 .title {
   margin-top: 10px;
+  font-family: var(--font-display);
   font-size: clamp(36px, 4.6vw, 54px);
   line-height: 1.04;
-  font-weight: 600;
-  letter-spacing: -0.032em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .lead {
   max-width: 560px;
@@ -33,7 +34,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
-  margin-top: 26px;
+  margin: 26px 0 16px;
 }
 .panel {
   padding: 22px 20px 18px;
@@ -43,9 +44,11 @@
   min-width: 0;
 }
 .panel h2 {
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 450;
+  letter-spacing: -0.01em;
 }
 .about {
   margin-top: 4px;
@@ -187,9 +190,10 @@
   padding-left: 4px;
 }
 .big b {
+  font-family: var(--font-display);
   font-size: 46px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
   line-height: 1;
 }
 .big span {

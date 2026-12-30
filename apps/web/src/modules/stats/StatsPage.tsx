@@ -1,32 +1,8 @@
-import type { StatSection } from '@lesfric/contracts';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { Pills } from '../../shared/ui/Pills';
 import { StatPanels } from './StatPanels';
 import s from './stats.module.css';
-
-const topics = [
-  'overview',
-  'time',
-  'focus',
-  'feelings',
-  'people',
-  'ranking',
-  'goals',
-  'notes',
-] as const;
-type Topic = (typeof topics)[number];
-
-/** Which part of the server's patterns each topic shows. */
-const sections: Record<Topic, StatSection> = {
-  overview: 'reflect',
-  time: 'chronicle',
-  focus: 'focus',
-  feelings: 'capture',
-  people: 'connect',
-  ranking: 'ranking',
-  goals: 'commit',
-  notes: 'record',
-};
+import { sections, topics } from './topics';
 
 /** Every pattern found across the app, one topic at a time. */
 export function StatsPage() {

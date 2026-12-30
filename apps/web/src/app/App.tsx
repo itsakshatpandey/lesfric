@@ -5,12 +5,13 @@ import { AuthProvider, LoginPage, RegisterPage, useAuth, type AuthApi } from '..
 import * as collect from '../modules/collect';
 import * as record from '../modules/record';
 import * as reach from '../modules/reach';
-import { StatsContext, StatsPage, type StatsApi } from '../modules/stats';
+import { GoalReport, StatsContext, StatsPage, WeekPatterns, type StatsApi } from '../modules/stats';
 import { album, capture, chronicle, commit, connect, day } from '../modules/reflect';
 import { forget, persist } from '../shared/lib/persist';
 import { Button } from '../shared/ui/Button';
 import { ErrorNote } from '../shared/ui/ErrorNote';
 import { Shell } from './Shell';
+import shell from './shell.module.css';
 import s from './shell.module.css';
 
 type Modules = {
@@ -25,6 +26,15 @@ type Modules = {
   reach: Pick<reach.ReachDeps, 'api'>;
   collect: Omit<collect.CollectDeps, 'timezone' | 'PeoplePicker'>;
 };
+
+function CommitStats({ timezone }: { timezone: string }) {
+  return (
+    <div className={shell.tabbed}>
+      <commit.CommitTabs />
+      <GoalReport timezone={timezone} />
+    </div>
+  );
+}
 
 // Modules that show a bit of each other's UI are joined up here.
 const peopleSlots: chronicle.PeopleSlots = {
@@ -103,6 +113,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
   const connectDeps = useMemo(
     () => ({
       ...modules.connect,
+      PeopleGraph: day.WeekPeopleGraph,
       timezone,
       EntryEditor: chronicle.EntryEditor,
       Impressions: capture.Impressions,
@@ -117,6 +128,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
       timezone,
       createTask: async (name: string) =>
         (await modules.commit.api.createTask(null, { kind: 'one_off', name })).id,
+      FeelingGraph: day.WeekFeelingGraph,
       PeoplePicker: connect.PeoplePicker,
       InteractionPicker: connect.InteractionPicker,
       PersonNames: connect.PersonNames,
@@ -225,6 +237,10 @@ function AppRoutes({ modules }: { modules: Modules }) {
                               <Route path="/commit/focus" element={<commit.FocusPage />} />
                               <Route path="/commit/tasks" element={<commit.TasksPage />} />
                               <Route
+                                path="/commit/stats"
+                                element={<CommitStats timezone={timezone} />}
+                              />
+                              <Route
                                 path="/chronicle/*"
                                 element={
                                   <chronicle.ChroniclePage
@@ -243,7 +259,22 @@ function AppRoutes({ modules }: { modules: Modules }) {
                               />
                               <Route path="/reflect/insights" element={<day.InsightsPage />} />
                               <Route path="/reflect/plan" element={<day.PlanPage />} />
-                              <Route path="/reflect/week/:date" element={<day.WeekPage />} />
+                              <Route
+                                path="/reflect/week/:date"
+                                element={
+                                  <day.WeekPage
+                                    sections={{
+                                      goals: (week) => (
+                                        <GoalReport week={week} timezone={timezone} />
+                                      ),
+                                      time: (week) => <chronicle.Stats week={week} />,
+                                      feelings: (week) => <capture.FeelingsPage week={week} />,
+                                      people: (week) => <connect.StatsPage week={week} />,
+                                      patterns: (week) => <WeekPatterns week={week} />,
+                                    }}
+                                  />
+                                }
+                              />
                               <Route
                                 path="/reflect/:date"
                                 element={

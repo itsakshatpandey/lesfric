@@ -6,6 +6,7 @@ const tabs = [
   { to: '/commit/focus', label: 'Focus now' },
   { to: '/commit/calendar', label: 'Calendar' },
   { to: '/commit/tasks', label: 'No goal' },
+  { to: '/commit/stats', label: 'Stats' },
 ];
 
 export function CommitTabs() {

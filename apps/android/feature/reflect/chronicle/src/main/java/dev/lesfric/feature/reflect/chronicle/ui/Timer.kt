@@ -85,7 +85,7 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
                 draft = ""
             }
             Row(
-                Modifier.fillMaxWidth().card(Tokens.surface, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                Modifier.fillMaxWidth().card(Tokens.surface, RoundedCornerShape(24.dp)).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -117,7 +117,7 @@ fun TimerBar(repo: ChronicleRepository, timezone: String, modifier: Modifier = M
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().background(Tokens.signal, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                Modifier.fillMaxWidth().background(Tokens.signal, RoundedCornerShape(24.dp)).padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(

@@ -148,7 +148,7 @@ object Widgets {
         }
         val hour = LocalTime.now().hour
         val sky = sky(hour)
-        val ink = if (dusky(hour)) Color.WHITE else Color.parseColor("#101216")
+        val ink = if (dusky(hour)) Color.WHITE else Color.parseColor("#161616")
         for (id in ids) {
             val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180)
             val room = ((height - 96) / 40).coerceIn(0, 10)
@@ -200,10 +200,10 @@ object Widgets {
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val colors = when {
-            hour in 5..10 -> listOf("#E6E8ED", "#D3D7DE", "#BCC1CB", "#A2A8B3")
-            hour in 11..16 -> listOf("#EFF1F4", "#DADDE3", "#BEC3CC", "#9CA2AD")
-            hour in 17..19 -> listOf("#6C7280", "#565C69", "#424752", "#31353E")
-            else -> listOf("#1B1E25", "#262A33", "#1F222A", "#14161B")
+            hour in 5..10 -> listOf("#E3E4E5", "#C3C6C9", "#A3A6AA", "#7E8186")
+            hour in 11..16 -> listOf("#EDEEEE", "#D6D8DA", "#BFC2C5", "#A0A3A7")
+            hour in 17..19 -> listOf("#74777A", "#64676B", "#45484C", "#292B2E")
+            else -> listOf("#1C1D20", "#303236", "#232427", "#141517")
         }.map(Color::parseColor)
         canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w, h), 36f, 36f, Path.Direction.CW) })
         canvas.drawColor(colors[0])

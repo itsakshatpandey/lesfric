@@ -74,7 +74,7 @@ internal fun LinkedRecords(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (type != null) Dot(type.color, 10.dp)
-                    Text(type?.name ?: if (item.feeling != null) "Feeling" else "Thought", style = Type.label.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight))
+                    Text(type?.name ?: if (item.feeling != null) "Feeling" else "Thought", style = Type.label.copy(color = Tokens.text, fontWeight = Type.strong))
                     Text(if (day == today) "Today" else Dates.short(day, today), style = Type.label)
                 }
                 if (!text.isNullOrBlank()) Text(text, style = Type.bodySmall, maxLines = 6, overflow = TextOverflow.Ellipsis)

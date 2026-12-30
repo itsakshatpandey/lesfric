@@ -153,7 +153,7 @@ private fun MinDaysField(value: String, onCommit: (String) -> Unit) {
 }
 
 @Composable
-private fun PanelCard(panel: StatPanel, full: Boolean, onPerson: ((String) -> Unit)?) {
+internal fun PanelCard(panel: StatPanel, full: Boolean, onPerson: ((String) -> Unit)?, share: Boolean = false) {
     var open by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().card().animateContentSize(tween(220)).padding(18.dp),
@@ -164,11 +164,11 @@ private fun PanelCard(panel: StatPanel, full: Boolean, onPerson: ((String) -> Un
         if (panel.rows.isEmpty()) Text(panel.empty, style = Type.bodySmall)
         // The full list is long, but a few hundred rows of text are cheap enough to lay out.
         val rows = if (full || open) panel.rows else panel.rows.take(SHORT)
-        rows.forEachIndexed { index, row -> Entry(row, if (full) index + 1 else null, onPerson) }
+        rows.forEachIndexed { index, row -> Entry(row, if (full) index + 1 else null, onPerson, share) }
         if (!full && panel.rows.size > SHORT) {
             Text(
                 if (open) "Show fewer" else "Show all ${panel.rows.size}",
-                style = Type.label.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight),
+                style = Type.label.copy(color = Tokens.text, fontWeight = Type.strong),
                 modifier = Modifier.clickable { open = !open }.padding(vertical = 6.dp),
             )
         }
@@ -176,17 +176,17 @@ private fun PanelCard(panel: StatPanel, full: Boolean, onPerson: ((String) -> Un
 }
 
 @Composable
-private fun Entry(row: StatRow, place: Int?, onPerson: ((String) -> Unit)?) {
+private fun Entry(row: StatRow, place: Int?, onPerson: ((String) -> Unit)?, share: Boolean) {
     val person = row.personId
     val tap = if (person != null && onPerson != null) Modifier.clickable { onPerson(person) } else Modifier
     Row(Modifier.fillMaxWidth().then(tap), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (place != null) Text("$place", style = Type.label, modifier = Modifier.width(24.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(row.label, style = Type.body.copy(fontWeight = Type.heading.fontWeight), modifier = Modifier.weight(1f))
+                Text(row.label, style = Type.body.copy(fontWeight = Type.strong), modifier = Modifier.weight(1f))
                 Text(row.value, style = Type.mono.copy(color = Tokens.text))
             }
-            row.score?.let { Diverging(it.toFloat()) }
+            row.score?.let { if (share) Share(it.toFloat()) else Diverging(it.toFloat()) }
             val note = listOfNotNull("few days".takeIf { row.thin }, row.note).joinToString(" · ")
             if (note.isNotEmpty()) Text(note, style = Type.label)
         }
@@ -207,5 +207,13 @@ private fun Diverging(score: Float) {
                 if (score > 0) Box(Modifier.fillMaxWidth(length).fillMaxHeight().background(Tokens.signal, Pill))
             }
         }
+    }
+}
+
+/** A bar for a share of the largest. */
+@Composable
+private fun Share(share: Float) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(Pill).background(Tokens.raised)) {
+        Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxHeight().background(Tokens.signal, Pill))
     }
 }

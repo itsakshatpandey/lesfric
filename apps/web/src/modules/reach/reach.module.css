@@ -68,7 +68,10 @@
 }
 .card h3,
 .card h2 {
-  font-size: 15.5px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 450;
   margin: 0;
 }
 .title {
@@ -124,7 +127,7 @@ a.title:hover {
   color: var(--text-2);
 }
 .tag[data-strong] {
-  background: var(--ink-fill);
+  background: var(--ink);
   border-color: transparent;
   color: var(--on-ink);
 }
@@ -230,8 +233,9 @@ a.title:hover {
   gap: 10px;
 }
 .number {
+  font-family: var(--font-display);
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 420;
   font-variant-numeric: tabular-nums;
 }
 .areas {

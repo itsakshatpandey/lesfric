@@ -32,8 +32,10 @@
   flex-direction: column;
 }
 .figures b {
+  font-family: var(--font-display);
   font-size: 24px;
-  letter-spacing: -0.03em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .chart div {
   display: flex;

@@ -151,7 +151,7 @@ internal fun SkillSet(reach: Reach, skills: Skills, onDismiss: () -> Unit) {
                             val on = state == of
                             Text(
                                 label,
-                                style = if (on) Type.body.copy(fontWeight = Type.title.fontWeight) else Type.bodySmall,
+                                style = if (on) Type.body.copy(fontWeight = Type.strong) else Type.bodySmall,
                                 modifier = Modifier.clickable { reach.repo.markSoon(skill.name, level) }.padding(vertical = 10.dp),
                             )
                         }

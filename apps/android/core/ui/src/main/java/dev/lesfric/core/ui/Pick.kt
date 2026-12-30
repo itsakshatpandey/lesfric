@@ -45,16 +45,16 @@ fun Pick(label: String, options: List<String>, selected: String, onSelect: (Stri
                 .padding(start = 16.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(selected.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight), maxLines = 1)
+            Text(selected.replaceFirstChar { it.uppercase() }, style = Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.strong), maxLines = 1)
             Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Tokens.text2)
         }
-        DropdownMenu(open, { open = false }, shape = Shape, containerColor = Tokens.raised) {
+        DropdownMenu(open, { open = false }, shape = FieldShape, containerColor = Tokens.surface) {
             options.forEach { option ->
                 DropdownMenuItem(
                     text = {
                         Text(
                             option.replaceFirstChar { it.uppercase() },
-                            style = Type.body.copy(fontWeight = if (option == selected) Type.heading.fontWeight else Type.body.fontWeight),
+                            style = Type.body.copy(fontWeight = if (option == selected) Type.strong else Type.body.fontWeight),
                         )
                     },
                     onClick = {

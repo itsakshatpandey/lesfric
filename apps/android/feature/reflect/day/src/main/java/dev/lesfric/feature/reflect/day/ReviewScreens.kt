@@ -1,5 +1,9 @@
 package dev.lesfric.feature.reflect.day
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -104,6 +108,29 @@ internal fun initials(name: String) = name.split(' ').filter { it.isNotEmpty() }
 /** How many picks are listed on the card before the rest are only counted. */
 private const val LISTED = 5
 
+/** One line for the week: filled as far as the targets are met, with a mark at where today is. */
+@Composable
+private fun WeekLine(done: Int?, gone: Float) {
+    val fill = Tokens.signal
+    val track = Tokens.raised
+    val mark = Tokens.warn
+    val gap = Tokens.surface
+    Canvas(
+        Modifier.fillMaxWidth().height(16.dp)
+            .semantics { contentDescription = (done?.let { "$it% done, " } ?: "") + "${(gone * 100).roundToInt()}% of the week gone" },
+    ) {
+        val thick = 8.dp.toPx()
+        val top = (size.height - thick) / 2
+        val round = CornerRadius(thick / 2)
+        drawRoundRect(track, Offset(0f, top), Size(size.width, thick), round)
+        val width = size.width * ((done ?: 0) / 100f).coerceIn(0f, 1f)
+        if (width > 0f) drawRoundRect(fill, Offset(0f, top), Size(width, thick), round)
+        val x = (size.width * gone).coerceIn(3.dp.toPx(), size.width - 3.dp.toPx())
+        drawRoundRect(gap, Offset(x - 3.5.dp.toPx(), 0f), Size(7.dp.toPx(), size.height), CornerRadius(3.5.dp.toPx()))
+        drawRoundRect(mark, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height), CornerRadius(1.5.dp.toPx()))
+    }
+}
+
 /** The week's picks against the week's days, under today's header. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -122,13 +149,6 @@ internal fun WeekBanner(repo: DayRepository, today: String, onPlan: () -> Unit, 
                 Label("This week", Modifier.weight(1f), color = Tokens.text)
                 Label(if (week.day == 7) "Last day" else "Day ${week.day} of 7")
             }
-            // A bar for each day: those gone are filled, and half of today's.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (i in 1..7) Box(Modifier.weight(1f).height(3.dp).background(Tokens.raised, Pill)) {
-                    val filled = if (i < week.day) 1f else if (i == week.day) 0.5f else 0f
-                    if (filled > 0f) Box(Modifier.fillMaxWidth(filled).height(3.dp).background(Tokens.signal, Pill))
-                }
-            }
             if (picks.isEmpty()) Text("Set up this week’s targets  ›", style = Type.body)
             if (total.targetMinutes > 0) Row(verticalAlignment = Alignment.Bottom) {
                 Text("${percent(total.countedMinutes, total.targetMinutes)}", style = Type.title.copy(fontSize = 52.sp, lineHeight = 52.sp))
@@ -138,12 +158,28 @@ internal fun WeekBanner(repo: DayRepository, today: String, onPlan: () -> Unit, 
                     if (total.unplannedMinutes > 0) Text("${hoursText(total.unplannedMinutes)} unplanned", style = Type.bodySmall)
                 }
             }
+            val done = if (total.targetMinutes > 0) percent(total.countedMinutes, total.targetMinutes) else null
+            // The days gone and the hours of today, out of the seven.
+            val gone = (week.day - 1 + java.time.LocalTime.now().toSecondOfDay() / 86_400f) / 7f
+            WeekLine(done, gone.coerceIn(0f, 1f))
+            if (done != null) {
+                val behind = (gone * 100).roundToInt() - done
+                Text(
+                    when {
+                        done >= 100 -> "All of it done"
+                        kotlin.math.abs(behind) <= 3 -> "On pace"
+                        behind > 0 -> "$behind% behind the week"
+                        else -> "${-behind}% ahead of the week"
+                    },
+                    style = Type.label,
+                )
+            }
             listed.take(LISTED).forEach { t ->
                 Column(Modifier.unsaved(t.id), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             if (t.main) "${t.name} ✦" else t.name,
-                            style = if (t.main) Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.heading.fontWeight) else Type.bodySmall.copy(color = Tokens.text),
+                            style = if (t.main) Type.bodySmall.copy(color = Tokens.text, fontWeight = Type.strong) else Type.bodySmall.copy(color = Tokens.text),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
                         Text("${hoursText(t.focusedMinutes)} / ${hoursText(t.minutes)}", style = Type.mono)

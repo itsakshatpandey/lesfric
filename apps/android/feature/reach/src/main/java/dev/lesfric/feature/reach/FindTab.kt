@@ -62,7 +62,7 @@ internal fun FindTab(
         val f = if (unknownPay == false) filters.copy(hideUnknownPay = true) else filters
         val every = jobs.data.orEmpty()
         Found(
-            every.filter { passes(it, f, all) }.sortedWith(byBest(minPay)),
+            every.filter { passes(it, f, all) }.sortedWith(if (f.sort == "best") byBest(minPay) else byNewest(minPay)),
             WHERE.associateWith { where -> every.count { passes(it, f.copy(where = where), all) } },
             every.flatMap { job -> job.allAsks.orEmpty().flatMap { it.any } }.distinct().sorted(),
         )
@@ -137,6 +137,13 @@ private fun Filtering(f: Filters, skills: List<String>, set: (Filters) -> Unit) 
         Choice("Pays at least", listOf("" to "Any pay") + listOf("20", "30", "40", "60").map { it to "₹$it L" }, f.pay) {
             set(f.copy(pay = it))
         }
+        Choice("Order", listOf("" to "Newest first", "best" to "Best match first"), f.sort) { set(f.copy(sort = it)) }
+        Choice("Posted", listOf("" to "Any time", "7" to "Past week", "14" to "Past 2 weeks", "30" to "Past month", "90" to "Past 3 months"), f.posted) {
+            set(f.copy(posted = it))
+        }
+        Choice("Experience", listOf("" to "Any experience", "0" to "Freshers (0 years)", "1" to "Up to 1 year", "2" to "Up to 2 years", "3" to "Up to 3 years", "none" to "Not stated"), f.exp) {
+            set(f.copy(exp = it))
+        }
         Choice("Fit", listOf("" to "Any fit", "strong" to "Strong", "good" to "Good", "weak" to "Weak"), f.fit) { set(f.copy(fit = it)) }
         Choice("Missing skills", listOf("" to "Any", "0" to "None", "1" to "At most 1", "2" to "At most 2"), f.missing) {
             set(f.copy(missing = it))
@@ -163,7 +170,7 @@ private fun JobCard(
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(job.title, style = Type.name)
-                Quiet("${job.companyName} · ${job.location.ifEmpty { "Place not given" }} · ${ago(job.postedAt ?: job.firstSeenAt)}")
+                Quiet("${job.companyName} · ${job.location.ifEmpty { "Place not given" }} · ${if (job.postedAt != null) "posted" else "seen"} ${ago(dateOf(job))}")
             }
             job.fit?.let { Tag("${it.level} fit", strong = it.level == "strong") }
         }

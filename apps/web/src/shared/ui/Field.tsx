@@ -161,8 +161,10 @@ export function Select<T extends string>({
     const below = window.innerHeight - box.bottom - 14;
     const up = below < wanted && box.top > below;
     const height = Math.min(wanted, up ? box.top - 14 : below);
-    el.style.width = `${String(box.width)}px`;
-    el.style.left = `${String(box.left)}px`;
+    // As wide as the button, unless that is too narrow to read or search in.
+    const width = Math.max(box.width, searchable ? 220 : 150);
+    el.style.width = `${String(width)}px`;
+    el.style.left = `${String(Math.max(8, Math.min(box.left, window.innerWidth - width - 8)))}px`;
     el.style.maxHeight = `${String(height)}px`;
     // Held by the edge next to the button, so it stays put as a search shortens the list.
     el.style.top = up ? 'auto' : `${String(box.bottom + 6)}px`;

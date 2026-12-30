@@ -66,14 +66,14 @@ fun Choice(
         var open by remember { mutableStateOf(false) }
         Box {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Tokens.lineStrong, Shape)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Tokens.surface, FieldShape).border(1.dp, Tokens.lineStrong, FieldShape)
                     .clickable { open = true }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(options.first { it.first == selected }.second.trimStart { it == '\u00A0' }, style = Type.body, modifier = Modifier.weight(1f))
                 Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Tokens.text2)
             }
-            DropdownMenu(open, { open = false }, shape = Shape, containerColor = Tokens.raised) {
+            DropdownMenu(open, { open = false }, shape = FieldShape, containerColor = Tokens.surface) {
                 options.forEach { (value, text) ->
                     val off = value in disabled
                     DropdownMenuItem(
@@ -97,7 +97,7 @@ fun DateField(label: String, value: String?, onChange: (String?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Label(label)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Tokens.lineStrong, Shape)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Tokens.surface, FieldShape).border(1.dp, Tokens.lineStrong, FieldShape)
                 .clickable { open = true }.padding(start = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

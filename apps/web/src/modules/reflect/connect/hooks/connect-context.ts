@@ -16,6 +16,8 @@ export interface ConnectDeps {
   UsualFeeling: ComponentType<{ personId: string }>;
   /** The thoughts and feelings about one interaction, shown under it. Also from Capture. */
   Linked: ComponentType<{ interactionId: string; personIds: string[] }>;
+  /** You and the people around you in one week, from the week planner. `week` is its Monday. */
+  PeopleGraph: ComponentType<{ week: string }>;
 }
 
 export const ConnectContext = createContext<ConnectDeps | null>(null);

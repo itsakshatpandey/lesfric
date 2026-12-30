@@ -155,8 +155,7 @@ export function ranking(model: Model): StatPanel[] {
   const solid = rated.filter((p) => p.changes.length >= model.enough);
   const thin = rated.filter((p) => p.changes.length < model.enough);
   const unknown = people.filter((p) => p.changes.length === 0);
-  const how =
-    `Each person’s part in how days went against the week before, after others seen on those days have had theirs. Zero is an ordinary day with people. ${model.past ? 'Older feelings are included.' : 'Only feelings from 10 December 2026 are used.'} These happened together, which isn’t the same as one causing the other.`;
+  const how = `Each person’s part in how days went against the week before, after others seen on those days have had theirs. Zero is an ordinary day with people. ${model.past ? 'Older feelings are included.' : 'Only feelings from 10 December 2026 are used.'} These happened together, which isn’t the same as one causing the other.`;
   return [
     panel(
       'ranked',

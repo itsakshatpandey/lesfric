@@ -17,8 +17,10 @@
 }
 .letter h2 {
   margin-top: 8px;
-  font-size: 15px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 450;
   color: var(--text-2);
 }
 .letter ul {
@@ -84,4 +86,26 @@
   .grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.tabs {
+  display: flex;
+  justify-content: safe center;
+  margin-bottom: 14px;
+  overflow-x: auto;
+}
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.head h1 {
+  font-size: 34px;
+  line-height: 1.1;
+}
+.head nav {
+  display: flex;
+  gap: 10px;
 }

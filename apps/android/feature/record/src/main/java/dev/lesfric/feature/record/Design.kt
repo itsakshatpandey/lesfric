@@ -167,7 +167,7 @@ internal fun Step(number: Int, title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().enter(number).card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(30.dp).background(Tokens.signal, CircleShape), contentAlignment = Alignment.Center) {
-                Text("$number", style = Type.body.copy(color = Tokens.onSignal, fontSize = 14.sp, fontWeight = Type.heading.fontWeight))
+                Text("$number", style = Type.body.copy(color = Tokens.onSignal, fontSize = 14.sp, fontWeight = Type.strong))
             }
             Text(title, style = Type.name, modifier = Modifier.weight(1f))
         }

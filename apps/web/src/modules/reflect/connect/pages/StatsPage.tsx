@@ -2,7 +2,14 @@ import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { todayIn } from '../../../../shared/lib/dates';
-import { apiRange, RECENT, THIS_WEEK, type Period } from '../../../../shared/lib/period';
+import {
+  apiRange,
+  periodSpan,
+  RECENT,
+  THIS_WEEK,
+  weekPeriod,
+  type Period,
+} from '../../../../shared/lib/period';
 import { PeriodPicker } from '../../../../shared/ui/PeriodPicker';
 import { Pills } from '../../../../shared/ui/Pills';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
@@ -252,17 +259,23 @@ function WhoForWhat({ stats }: { stats: Stats }) {
   );
 }
 
-export function StatsPage() {
-  const { timezone } = useConnectDeps();
-  const [period, setPeriod] = useState<Period>(THIS_WEEK);
+export function StatsPage({ week }: { week?: string }) {
+  const { timezone, PeopleGraph } = useConnectDeps();
+  const today = todayIn(timezone);
+  const [period, setPeriod] = useState<Period>(() => (week ? weekPeriod(week, today) : THIS_WEEK));
   const stats = useStats(period.unit === RECENT ? 'new' : apiRange(period), period.offset);
   return (
     <>
-      <h1 className={`${p.title ?? ''} rise`}>Statistics</h1>
-      <div className={p.toolbar}>
-        <PeriodPicker value={period} onChange={setPeriod} today={todayIn(timezone)} recent />
-      </div>
+      {!week && (
+        <>
+          <h1 className={`${p.title ?? ''} rise`}>Statistics</h1>
+          <div className={p.toolbar}>
+            <PeriodPicker value={period} onChange={setPeriod} today={today} recent />
+          </div>
+        </>
+      )}
       <ErrorNote error={stats.error} />
+      {period.unit === 'week' && <PeopleGraph week={periodSpan(period, today)?.from ?? today} />}
       {stats.data && (
         <div className={s.grid}>
           <YourPeople stats={stats.data} period={period} />

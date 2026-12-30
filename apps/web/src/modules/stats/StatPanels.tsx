@@ -21,7 +21,18 @@ const values: Record<(typeof ranges)[number], StatRange> = {
 /** A long list shows this many until it is opened. */
 const SHORT = 8;
 
-function Panel({ panel, full, index }: { panel: StatPanel; full: boolean; index: number }) {
+export function Panel({
+  panel,
+  full,
+  index,
+  share = false,
+}: {
+  panel: StatPanel;
+  full: boolean;
+  index: number;
+  /** The bars are shares of the largest, not sways either side of a middle. */
+  share?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const rows = full || open ? panel.rows : panel.rows.slice(0, SHORT);
   return (
@@ -46,13 +57,15 @@ function Panel({ panel, full, index }: { panel: StatPanel; full: boolean; index:
                     <span className="mono">{r.value}</span>
                   </span>
                   {r.score !== null && (
-                    <span className={s.axis}>
+                    <span className={s.axis} data-share={share || undefined}>
                       <i
                         data-down={r.score < 0 || undefined}
                         style={
-                          r.score < 0
-                            ? { right: '50%', width: `${String(-r.score * 50)}%` }
-                            : { left: '50%', width: `${String(r.score * 50)}%` }
+                          share
+                            ? { left: 0, width: `${String(r.score * 100)}%` }
+                            : r.score < 0
+                              ? { right: '50%', width: `${String(-r.score * 50)}%` }
+                              : { left: '50%', width: `${String(r.score * 50)}%` }
                         }
                       />
                     </span>

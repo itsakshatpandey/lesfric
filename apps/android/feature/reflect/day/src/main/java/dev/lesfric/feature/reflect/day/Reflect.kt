@@ -67,6 +67,8 @@ fun ReflectScreens(
     startTimer: @Composable (taskId: String, name: String) -> Unit,
     /** Something waiting elsewhere in the app, shown on today. */
     notice: @Composable () -> Unit = {},
+    /** Each part of the app's statistics for one week, given its Monday. */
+    sections: Map<String, @Composable (week: String) -> Unit> = emptyMap(),
 ) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = DayRoute) {
@@ -85,7 +87,7 @@ fun ReflectScreens(
         composable<InsightsRoute> { InsightsScreen(repo, timezone) { nav.popBackStack() } }
         composable<WeekRoute> {
             WeekScreen(
-                repo, timezone, it.toRoute<WeekRoute>().date,
+                repo, timezone, it.toRoute<WeekRoute>().date, sections,
                 onFinished = {
                     nav.popBackStack()
                     nav.navigate(PlanRoute)
@@ -277,7 +279,14 @@ private fun list(names: List<String>): String =
 
 /** A week, written up from what was recorded in it. */
 @Composable
-internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, onFinished: () -> Unit, onBack: () -> Unit) {
+internal fun WeekScreen(
+    repo: DayRepository,
+    timezone: String,
+    initial: String,
+    sections: Map<String, @Composable (week: String) -> Unit>,
+    onFinished: () -> Unit,
+    onBack: () -> Unit,
+) {
     val zone = remember(timezone) { ZoneId.of(timezone) }
     val today = Dates.today(timezone)
     var date by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(initial) }
@@ -294,6 +303,12 @@ internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, 
             }
             IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous week", { date = Dates.addDays(monday, -7) })
             if (sunday < today) IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next week", { date = Dates.addDays(monday, 7) })
+        }
+        var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("review") }
+        dev.lesfric.core.ui.Tabs(listOf("review") + sections.keys, tab, { tab = it })
+        sections[tab]?.let { section ->
+            androidx.compose.runtime.key(tab, monday) { section(monday) }
+            return@Page
         }
         ErrorNote(loaded.error)
         val (_, week, calendar) = loaded.data?.takeIf { it.first == monday } ?: return@Page

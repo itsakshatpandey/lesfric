@@ -1,18 +1,18 @@
 /* Planned, done, and time on what wasn't planned. */
 .palette {
-  --plan: #8b7cf6;
-  --done: #1fd5ee;
-  --off: #f5a524;
+  --plan: #a79fd8;
+  --done: #8cc7c9;
+  --off: #d8a968;
 }
 /* The dark surface the week is drawn on. */
 .night {
   composes: palette;
-  --night: #0e0f12;
-  --card: #1b1d22;
-  --card-2: #282b32;
+  --night: #121212;
+  --card: #1e1e1e;
+  --card-2: #2c2c2b;
   --hair: rgb(255 255 255 / 0.1);
-  --ink-on: #f4f5f7;
-  --dim: #9298a4;
+  --ink-on: #f4f4f1;
+  --dim: #9d9d97;
   color: var(--ink-on);
   background: var(--night);
 }

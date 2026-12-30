@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,18 +58,18 @@ object Tokens {
 
     private fun pick(light: Long, night: Long) = Color(if (dark) night else light)
 
-    val bg get() = pick(0xFFE9EBEF, 0xFF08090B)
-    val surface get() = pick(0xFFFBFCFD, 0xFF17191F)
-    val raised get() = pick(0xFFEFF1F4, 0xFF22252D)
-    val line get() = pick(0xFFE1E4E9, 0xFF2A2E37)
-    val lineStrong get() = pick(0xFFCFD3DA, 0xFF3A404C)
-    val text get() = pick(0xFF101216, 0xFFEEF0F4)
-    val text2 get() = pick(0xFF646A75, 0xFF9AA1AE)
-    val text3 get() = pick(0xFF9BA1AC, 0xFF666E7C)
-    val signal get() = pick(0xFF111317, 0xFFEEF0F4)
-    val onSignal get() = pick(0xFFFFFFFF, 0xFF0B0C0F)
-    val danger = Color(0xFFD9484D)
-    val warn = Color(0xFFC98A3A)
+    val bg get() = pick(0xFFEFEFED, 0xFF0D0D0D)
+    val surface get() = pick(0xFFFFFFFF, 0xFF181818)
+    val raised get() = pick(0xFFF4F4F2, 0xFF242423)
+    val line get() = pick(0xFFE7E7E4, 0xFF2B2B2A)
+    val lineStrong get() = pick(0xFFD5D5D1, 0xFF3E3E3C)
+    val text get() = pick(0xFF161616, 0xFFF1F1EE)
+    val text2 get() = pick(0xFF66665F, 0xFFA2A29C)
+    val text3 get() = pick(0xFF96968F, 0xFF74746F)
+    val signal get() = pick(0xFF161616, 0xFFF1F1EE)
+    val onSignal get() = pick(0xFFFFFFFF, 0xFF121212)
+    val danger get() = pick(0xFFB8434A, 0xFFDF7C81)
+    val warn get() = pick(0xFFA8762F, 0xFFD3A35E)
     val good = Color(0xFF7FA88A)
     val bad = Color(0xFFC07F86)
     val radius = 20.dp
@@ -83,12 +84,31 @@ private fun uiFont(weight: Int) = Font(
 
 val UiFont = FontFamily(uiFont(400), uiFont(500), uiFont(600), uiFont(700))
 
+/** The serif for whatever is large. [size] picks the drawing made for that size: finer strokes when bigger. */
+@OptIn(ExperimentalTextApi::class)
+private fun displayFont(size: Float, weight: Int, italic: Boolean = false) = FontFamily(
+    Font(
+        if (italic) R.font.newsreader_italic else R.font.newsreader,
+        weight = FontWeight.Normal,
+        style = if (italic) FontStyle.Italic else FontStyle.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.Setting("opsz", size)),
+    ),
+)
+
+private val TitleFont = displayFont(44f, 420)
+private val HeadingFont = displayFont(20f, 460)
+private val CaptionFont = displayFont(16f, 400, italic = true)
+
 object Type {
+    /** For names and choices in the UI font that should stand out from the text around them. */
+    val strong = FontWeight.SemiBold
     val body get() = TextStyle(fontFamily = UiFont, fontSize = 15.sp, lineHeight = 21.sp, color = Tokens.text)
     val bodySmall get() = body.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Tokens.text2)
     val name get() = body.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-    val title get() = TextStyle(fontFamily = UiFont, fontSize = 34.sp, lineHeight = 38.sp, color = Tokens.text, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
-    val heading get() = body.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    val title get() = TextStyle(fontFamily = TitleFont, fontSize = 38.sp, lineHeight = 42.sp, color = Tokens.text, fontWeight = FontWeight.Normal, letterSpacing = (-0.6).sp)
+    val heading get() = TextStyle(fontFamily = HeadingFont, fontSize = 20.sp, lineHeight = 25.sp, color = Tokens.text, fontWeight = FontWeight.Normal, letterSpacing = (-0.2).sp)
+    /** The line under the name of a section. */
+    val caption get() = TextStyle(fontFamily = CaptionFont, fontSize = 15.sp, lineHeight = 19.sp, color = Tokens.text2, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Italic)
     val mono get() = body.copy(fontSize = 12.5.sp, lineHeight = 17.sp, color = Tokens.text2, fontFeatureSettings = "tnum")
     val label get() = body.copy(fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = Tokens.text2)
 }

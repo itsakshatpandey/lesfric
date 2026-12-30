@@ -1,7 +1,7 @@
 import type { TargetKind, WeekChoice, WeekReview } from '@lesfric/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Zap } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { matches } from '../../../../../shared/lib/search';
 import { hoursText } from '../../domain/format';
@@ -198,7 +198,7 @@ export function Planner({
             </ul>
           )}
         </div>
-        <div className={s.chips}>
+        <div className={s.categories} role="group" aria-label="Categories">
           {categories.length > 0 && (
             <button
               type="button"
@@ -207,28 +207,61 @@ export function Planner({
                 setChosen([]);
               }}
             >
-              All
+              <b>Everything</b>
+              <small>all goals</small>
+              <i />
             </button>
           )}
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={chosen.includes(c.id)}
-              onClick={() => {
-                setChosen(
-                  chosen.includes(c.id) ? chosen.filter((id) => id !== c.id) : [...chosen, c.id],
-                );
-              }}
-            >
-              {planning.has(c.id) ? '✓ ' : ''}
-              {c.name}
-            </button>
-          ))}
-          <button type="button" data-plan onClick={tapYou}>
-            {together
-              ? `With people: ${hoursText(together.focusedMinutes)} of ${hoursText(together.minutes)}`
-              : 'Set time with people'}
+          {categories.map((c) => {
+            const target = picks.find((t) => t.id === c.id);
+            const of = target?.minutes ?? c.usualMinutes ?? 0;
+            const done = target?.focusedMinutes ?? c.focusedMinutes;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={chosen.includes(c.id)}
+                data-planned={planning.has(c.id) || undefined}
+                onClick={() => {
+                  setChosen(
+                    chosen.includes(c.id) ? chosen.filter((id) => id !== c.id) : [...chosen, c.id],
+                  );
+                }}
+              >
+                <b>{c.name}</b>
+                <small>
+                  {target
+                    ? `${hoursText(done)} of ${hoursText(of)}`
+                    : of > 0
+                      ? `usually ${hoursText(of)}`
+                      : done > 0
+                        ? `${hoursText(done)} so far`
+                        : 'no time yet'}
+                </small>
+                <i
+                  style={
+                    {
+                      '--share': `${String(Math.min(100, (done / Math.max(1, of)) * 100))}%`,
+                    } as CSSProperties
+                  }
+                />
+              </button>
+            );
+          })}
+          <button type="button" data-people onClick={tapYou}>
+            <b>With people</b>
+            <small>
+              {together
+                ? `${hoursText(together.focusedMinutes)} of ${hoursText(together.minutes)}`
+                : 'set time'}
+            </small>
+            <i
+              style={
+                {
+                  '--share': `${String(together ? Math.min(100, (together.focusedMinutes / Math.max(1, together.minutes)) * 100) : 0)}%`,
+                } as CSSProperties
+              }
+            />
           </button>
         </div>
       </div>

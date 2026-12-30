@@ -9,4 +9,5 @@ export { GoalTreePage } from './pages/GoalTreePage';
 export { CalendarPage, DayCalendar } from './pages/CalendarPage';
 export { FocusPage } from './pages/FocusPage';
 export { TasksPage } from './pages/TasksPage';
+export { CommitTabs } from './components/CommitTabs';
 export { DayDone, DayTasks } from './components/Day';

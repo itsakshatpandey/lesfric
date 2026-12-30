@@ -11,9 +11,10 @@
   gap: 12px 20px;
 }
 .title {
+  font-family: var(--font-display);
   font-size: clamp(26px, 3.4vw, 38px);
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: 420;
+  letter-spacing: -0.018em;
 }
 .controls {
   display: flex;
@@ -321,8 +322,10 @@
   box-shadow: var(--shadow);
 }
 .shelf h2 {
-  font-size: 18px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 450;
 }
 .shelf p {
   margin-top: 4px;
@@ -336,6 +339,7 @@
   margin-top: 18px;
 }
 .shelf h3 {
+  font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 600;
   color: var(--text-2);

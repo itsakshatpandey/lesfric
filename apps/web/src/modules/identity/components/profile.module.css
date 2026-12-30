@@ -9,8 +9,10 @@
   border-top: 1px solid rgb(var(--shade) / 0.07);
 }
 .password h3 {
-  font-size: 15px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 450;
 }
 .done {
   font-size: 13px;

@@ -1,3 +1,4 @@
+export { StatsPage } from './pages/StatsPage';
 export type { ConnectApi } from './api/connect-api';
 export { createHttpConnectApi } from './api/http-connect-api';
 export { ConnectContext, type ConnectDeps } from './hooks/connect-context';

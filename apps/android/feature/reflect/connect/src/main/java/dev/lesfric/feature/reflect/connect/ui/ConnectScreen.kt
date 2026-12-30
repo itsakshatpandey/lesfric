@@ -339,7 +339,7 @@ private fun Rows(repo: ConnectRepository, items: List<Interaction>, zone: ZoneId
                 val names = namesOf(item.personIds)
                 Box { Avatar(names.firstOrNull() ?: "?") }
                 Column(Modifier.weight(1f)) {
-                    Text(nameList(names), style = Type.body.copy(fontWeight = Type.heading.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(nameList(names), style = Type.body.copy(fontWeight = Type.strong), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val start = item.start?.let(Instant::parse)
                     val end = item.end?.let(Instant::parse)
                     val time = if (start == null) "Here and there" else "${clock(minutesOf(start, zone))} – ${end?.let { clock(minutesOf(it, zone)) } ?: "now"}"
