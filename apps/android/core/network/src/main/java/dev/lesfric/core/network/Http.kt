@@ -77,8 +77,8 @@ private val dispatcher = Dispatcher().apply { maxRequestsPerHost = 64 }
  * A JSON Retrofit instance. With [tokens], requests carry the bearer token, and a 401
  * triggers one refresh and retry.
  */
-fun createRetrofit(baseUrl: String, tokens: AccessTokens? = null): Retrofit {
-    val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
+fun createRetrofit(baseUrl: String, tokens: AccessTokens? = null, readSeconds: Long = 20): Retrofit {
+    val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(readSeconds, TimeUnit.SECONDS)
         .addInterceptor(ServerAddress.interceptor)
         .dispatcher(dispatcher)
         .cache(Remembered.http.takeIf { tokens != null })

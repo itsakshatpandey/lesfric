@@ -3,7 +3,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  height: clamp(660px, calc(100vh - 104px), 980px);
   overflow: clip;
   border-radius: 32px;
   box-shadow: 0 30px 70px -30px rgb(10 12 18 / 0.55);
@@ -47,8 +46,8 @@
 }
 .canvas {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  height: clamp(440px, calc(100vh - 330px), 760px);
   overflow: clip;
 }
 .title {
@@ -95,12 +94,11 @@
   padding: 0;
 }
 .chips {
-  flex: 1 1 0;
+  flex: 1 1 100%;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .chips button {
   flex: none;
@@ -1260,9 +1258,10 @@
 }
 
 @media (max-width: 720px) {
+  .canvas {
+    height: clamp(380px, 56svh, 600px);
+  }
   .planner {
-    height: calc(100svh - 70px);
-    min-height: 580px;
     border-radius: 24px;
   }
   .top {

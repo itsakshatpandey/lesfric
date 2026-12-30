@@ -1,5 +1,6 @@
 package dev.lesfric.feature.reflect.day
 
+import androidx.compose.ui.text.input.KeyboardType
 import dev.lesfric.core.network.isNew
 import dev.lesfric.core.ui.unsaved
 import dev.lesfric.core.network.keepShowing
@@ -184,6 +185,7 @@ internal fun DayScreen(
                 val full = day.format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US))
                 Text(if (date == today) "Today, $full" else full, style = Type.label.copy(color = place.ink.copy(alpha = 0.75f)))
                 Text(day.format(DateTimeFormatter.ofPattern("EEEE", Locale.US)), style = Type.title.copy(color = place.ink))
+                if (!future) DayMarkLine(repo, date, place.ink)
             }
             Row(
                 Modifier.align(Alignment.BottomStart).padding(14.dp),
@@ -608,5 +610,32 @@ private fun MonthPicker(repo: DayRepository, zone: ZoneId, date: String, today: 
             }
         }
         Text("Dot: how the day felt. Line: time tracked.", style = Type.label)
+    }
+}
+
+/** What the day is called and how it went, under its name. */
+@Composable
+private fun DayMarkLine(repo: DayRepository, date: String, ink: Color) {
+    val marks = load(repo, "mark-$date") { listOfNotNull(repo.dayMark(date)) }
+    val known = marks.data ?: return
+    val mark = known.firstOrNull()
+    var open by remember(date) { mutableStateOf(false) }
+    val score = mark?.rating?.let { "${number(it)}/10" + if (mark.oldScale) " (old scale)" else "" }
+    Text(
+        (listOfNotNull(mark?.title, score).joinToString("  ·  ").ifEmpty { "Name and rate the day" }) + "  ✎",
+        style = Type.bodySmall.copy(color = ink.copy(alpha = 0.85f)), maxLines = 2,
+        modifier = Modifier.unsaved("mark-$date", ink).clickable { open = true }.padding(vertical = 6.dp),
+    )
+    if (!open) return
+    var title by remember { mutableStateOf(mark?.title.orEmpty()) }
+    var rating by remember { mutableStateOf(mark?.rating?.let(::number).orEmpty()) }
+    val value = rating.trim().toDoubleOrNull()?.takeIf { it in 0.0..10.0 }
+    Sheet("The day", { open = false }) {
+        LTextField("Title", title, { title = it.take(300) })
+        LTextField("Rating out of 10", rating, { rating = it.take(5) }, keyboardType = KeyboardType.Decimal)
+        SheetActions("Save", {
+            repo.setDayMarkSoon(date, title.trim().ifEmpty { null }, value)
+            open = false
+        }, { open = false }, enabled = rating.isBlank() || value != null)
     }
 }

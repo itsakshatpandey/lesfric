@@ -10,6 +10,7 @@ import { inTheWay, initials, picksOf, reducedMotion, requestOf, usePickActions }
 import { PickPanel } from './PickPanel';
 import { useTween } from './useTween';
 import { WeekGraph } from './WeekGraph';
+import { WrittenPlans } from './WrittenPlans';
 import s from './plan.module.css';
 
 /** How many regulars are shown. Anyone else is found by searching. */
@@ -55,7 +56,7 @@ export function Planner({
   today: string;
   children: ReactNode;
 }) {
-  const [category, setCategory] = useState('');
+  const [chosen, setChosen] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
@@ -130,7 +131,7 @@ export function Planner({
     }
     const goal = review.goals.find((g) => g.id === id);
     if (goal) {
-      setCategory('');
+      setChosen([]);
       tapGoal(goal);
     } else add('person', id, null);
   }
@@ -138,11 +139,17 @@ export function Planner({
   const blocking = swap && inTheWay(review, swap.id);
   const { total, usualMinutes, usualShare, previous } = review;
   const goals = useMemo(
-    () => (category ? review.goals.filter((g) => g.categoryId === category) : review.goals),
-    [review.goals, category],
+    () =>
+      chosen.length > 0
+        ? review.goals.filter((g) => g.categoryId !== null && chosen.includes(g.categoryId))
+        : review.goals,
+    [review.goals, chosen],
   );
-  const inUse = review.categories.filter((c) => review.goals.some((g) => g.categoryId === c.id));
-  const current = review.categories.find((c) => c.id === category);
+  const categories = useMemo(
+    () => [...review.categories].sort((a, b) => (b.usualMinutes ?? 0) - (a.usualMinutes ?? 0)),
+    [review.categories],
+  );
+  const planning = new Set([...review.written.map((w) => w.categoryId), ...picks.map((t) => t.id)]);
   const together = picks.find((t) => t.kind === 'people');
   const over = usualMinutes !== null && total.targetMinutes > usualMinutes;
   const inset = {
@@ -192,45 +199,32 @@ export function Planner({
           )}
         </div>
         <div className={s.chips}>
-          {inUse.length > 1 &&
-            [{ id: '', name: 'All' }, ...inUse].map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                aria-pressed={category === c.id}
-                onClick={() => {
-                  setCategory(c.id);
-                }}
-              >
-                {c.name}
-              </button>
-            ))}
-          {(current ? [current] : inUse.length === 1 ? inUse : []).map((c) => {
-            const own = picks.find((t) => t.id === c.id);
-            return (
-              <button
-                key={`whole-${c.id}`}
-                type="button"
-                data-plan
-                onClick={() => {
-                  toggle('category', c.id, c.suggestedMinutes);
-                }}
-              >
-                {own ? `All of ${c.name}: ${hoursText(own.minutes)}` : `Set hours for ${c.name}`}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            data-plan
-            onClick={() => {
-              document
-                .getElementById('written')
-                ?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
-            }}
-          >
-            Plan by category
-          </button>
+          {categories.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={chosen.length === 0}
+              onClick={() => {
+                setChosen([]);
+              }}
+            >
+              All
+            </button>
+          )}
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={chosen.includes(c.id)}
+              onClick={() => {
+                setChosen(
+                  chosen.includes(c.id) ? chosen.filter((id) => id !== c.id) : [...chosen, c.id],
+                );
+              }}
+            >
+              {planning.has(c.id) ? '✓ ' : ''}
+              {c.name}
+            </button>
+          ))}
           <button type="button" data-plan onClick={tapYou}>
             {together
               ? `With people: ${hoursText(together.focusedMinutes)} of ${hoursText(together.minutes)}`
@@ -238,6 +232,15 @@ export function Planner({
           </button>
         </div>
       </div>
+
+      <WrittenPlans
+        review={review}
+        chosen={chosen}
+        onHours={(c) => {
+          if (picks.some((t) => t.id === c.id)) setSelected(c.id);
+          else add('category', c.id, c.suggestedMinutes);
+        }}
+      />
 
       <div className={s.canvas}>
         <WeekGraph
@@ -306,7 +309,7 @@ export function Planner({
                 className={s.pick}
                 data-selected={selected === t.id || undefined}
                 onClick={() => {
-                  setCategory('');
+                  setChosen([]);
                   setSelected(t.id);
                   setFocus({ id: t.id, at: Date.now() });
                 }}
@@ -370,7 +373,7 @@ export function Planner({
           disabled={picks.length === 0 || locking}
           onClick={() => {
             setSelected(null);
-            setCategory('');
+            setChosen([]);
             setLocking(true);
             window.setTimeout(() => void navigate('/reflect'), reducedMotion() ? 300 : 2100);
           }}

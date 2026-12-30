@@ -52,6 +52,12 @@ internal data class WeekChoice(
     val id: String,
     val name: String,
     val parentId: String? = null,
+    val categoryId: String? = null,
+    /** The focused minutes on each day, Monday first. */
+    val byDay: List<Int> = emptyList(),
+    val usualMinutes: Int? = null,
+    /** The open task last worked on under it, for starting a timer. */
+    val task: TaskRef? = null,
     val trackedMinutes: Int = 0,
     val focusedMinutes: Int = 0,
     val suggestedMinutes: Int = 60,
@@ -59,7 +65,28 @@ internal data class WeekChoice(
 )
 
 @Serializable
-internal data class WeekPerson(val id: String, val name: String, val seen: Boolean = false, val timesSeen: Int = 0)
+internal data class WeekPerson(
+    val id: String,
+    val name: String,
+    val seen: Boolean = false,
+    val timesSeen: Int = 0,
+    /** The days of the week they were seen on: 1 on Monday to 7 on Sunday. */
+    val days: List<Int> = emptyList(),
+    /** Goals worked on with them in the week. */
+    val goalIds: List<String> = emptyList(),
+    val minutes: Int = 0,
+    val daysSince: Int? = null,
+    val usualGapDays: Int? = null,
+)
+
+@Serializable
+internal data class TaskRef(val id: String, val name: String)
+
+@Serializable
+internal data class DayTotal(val planned: Int, val unplanned: Int)
+
+@Serializable
+internal data class PeopleTime(val minutes: Int = 0, val usualMinutes: Int? = null)
 
 @Serializable
 internal data class PreviousTarget(val kind: String, val id: String, val name: String, val minutes: Int? = null, val lines: List<TargetLine> = emptyList())
@@ -84,6 +111,9 @@ internal data class WeekReview(
     val usualShare: Int? = null,
     val previous: List<PreviousTarget>,
     val written: List<Written> = emptyList(),
+    val writtenBefore: List<Written> = emptyList(),
+    val days: List<DayTotal> = emptyList(),
+    val peopleTime: PeopleTime = PeopleTime(),
     val offers: List<Offer>,
     val last: LastWeek,
 )
@@ -132,6 +162,19 @@ internal fun changeLines(target: WeekTarget, dayOf: (String) -> String): List<St
         else -> null
     }
 }
+
+/** Every addition, change and removal of a week's targets, newest first: the name and what happened. */
+internal fun changeLog(targets: List<WeekTarget>, dayOf: (String) -> String): List<Pair<String, String>> =
+    targets.flatMap { target -> target.changes.map { target to it } }
+        .sortedByDescending { it.second.at }
+        .mapNotNull { (target, c) ->
+            val line = if (c.kind == "added") {
+                "Added" + (c.toMinutes?.let { " at ${hoursText(it)}" } ?: "") + " on ${dayOf(c.at)}"
+            } else {
+                changeLines(target.copy(changes = listOf(c)), dayOf).firstOrNull()
+            }
+            line?.let { target.name to it }
+        }
 
 private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 

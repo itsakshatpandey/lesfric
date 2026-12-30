@@ -148,7 +148,7 @@ fun ConnectScreen(
             onBack = { personId = null },
             impressions = impressions,
             usualFeeling = usualFeeling,
-            history = { id -> History(repo, zone, today, id) { opened = Opened.Edit(it) } },
+            history = { id -> History(repo, zone, today, id) { opened = it } },
             onAddInteraction = { opened = Opened.Create(today, personIds = listOf(open)) },
         )
     } else {
@@ -292,13 +292,35 @@ private fun DayRows(repo: ConnectRepository, zone: ZoneId, today: String, date: 
 
 /** Every interaction with one person, newest first. */
 @Composable
-private fun History(repo: ConnectRepository, zone: ZoneId, today: String, personId: String, onOpen: (Interaction) -> Unit) {
+private fun History(repo: ConnectRepository, zone: ZoneId, today: String, personId: String, onOpen: (Opened) -> Unit) {
     val feed = load(repo, "with-$personId") { repo.interactionsWith(personId) }
     val people = load(repo, "people") { repo.people() }
     val namesOf: (List<String>) -> List<String> = { ids -> ids.mapNotNull { id -> people.data?.firstOrNull { it.id == id }?.name } }
+    var view by rememberSaveable(personId) { mutableStateOf("list") }
+    var date by rememberSaveable(personId) { mutableStateOf(today) }
+    val now = rememberNow(30_000)
+    Segmented(listOf("list", "calendar"), view, { view = it })
     ErrorNote(feed.error)
-    if (feed.data?.isEmpty() == true) Text("No interactions yet.", style = Type.bodySmall)
-    Rows(repo, feed.data.orEmpty(), zone, today, rememberNow(30_000), namesOf, onOpen = onOpen)
+    if (view == "list") {
+        if (feed.data?.isEmpty() == true) Text("No interactions yet.", style = Type.bodySmall)
+        Rows(repo, feed.data.orEmpty(), zone, today, now, namesOf, onOpen = { onOpen(Opened.Edit(it)) })
+        return
+    }
+    val monday = mondayOf(date)
+    val dates = (0..6L).map { Dates.addDays(monday, it) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("${Dates.short(monday, today)} – ${Dates.short(dates.last(), today)}", style = Type.body, modifier = Modifier.weight(1f))
+        IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous week", { date = Dates.addDays(date, -7) })
+        IconTap(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next week", { if (dates.last() < today) date = minOf(Dates.addDays(date, 7), today) })
+    }
+    Calendar(
+        dates, today, zone, feed.data.orEmpty(), namesOf, now,
+        onOpen = { onOpen(Opened.Edit(it)) },
+        onCreate = { start -> onOpen(Opened.Create(date, start = start, personIds = listOf(personId))) },
+        onCreateAllDay = { onOpen(Opened.Create(it, allDay = true, personIds = listOf(personId))) },
+        // Tapping a day's name moves to it, and the week stays.
+        onPickDay = { date = it },
+    )
 }
 
 @Composable

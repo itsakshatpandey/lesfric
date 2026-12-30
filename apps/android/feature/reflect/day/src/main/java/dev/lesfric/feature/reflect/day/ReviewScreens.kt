@@ -32,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.lesfric.core.network.Dates
@@ -100,7 +99,7 @@ private fun Bar(share: Float, height: Dp = 6.dp) {
 
 private fun share(t: WeekTarget) = (percent(t.focusedMinutes, t.minutes) / 100f).coerceIn(0f, 1f)
 
-private fun initials(name: String) = name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase()
+internal fun initials(name: String) = name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase()
 
 /** How many picks are listed on the card before the rest are only counted. */
 private const val LISTED = 5
@@ -181,7 +180,7 @@ internal fun WeekBanner(repo: DayRepository, today: String, onPlan: () -> Unit, 
 
 /** What has fallen behind, each with a one-tap reminder for tomorrow. */
 @Composable
-private fun Offers(repo: DayRepository, week: WeekReview) {
+internal fun Offers(repo: DayRepository, week: WeekReview) {
     var other by remember { mutableStateOf<IfThen?>(null) }
     week.offers.forEach { offer ->
         val person = offer.kind == "person"
@@ -209,66 +208,9 @@ private fun Offers(repo: DayRepository, week: WeekReview) {
     other?.let { PlanSheet(repo, it) { other = null } }
 }
 
-/** A pick that isn't in the week yet, as far as it can be told before the server works it out. */
-private fun newTarget(kind: String, choice: WeekChoice?, id: String, name: String) = WeekTarget(
-    kind, id, name, 0, 0, trackedMinutes = choice?.trackedMinutes ?: 0, focusedMinutes = choice?.focusedMinutes ?: 0,
-)
-
-/** What can still be picked: goals under one another, then categories and people. */
-private fun options(week: WeekReview): List<Pair<WeekTarget, String>> {
-    val taken = picksOf(week).map { it.id }.toSet()
-    val known = week.goals.map { it.id }.toSet()
-    val below = week.goals.groupBy { g -> g.parentId?.takeIf { it in known } }
-    fun under(parent: String?, depth: Int): List<Pair<WeekTarget, String>> = below[parent].orEmpty()
-        .sortedBy { it.name.lowercase() }
-        .flatMap { g ->
-            val own = if (g.id in taken) emptyList()
-            else listOf(newTarget("goal", g, g.id, g.name) to "\u00A0\u00A0\u00A0\u00A0".repeat(depth.coerceAtMost(5)) + g.name)
-            own + under(g.id, depth + 1)
-        }
-    val categories = week.categories.filter { it.id !in taken }.map { newTarget("category", it, it.id, it.name) to "All of ${it.name}" }
-    val people = week.people.filter { it.id !in taken }.sortedByDescending { it.timesSeen }
-        .map { newTarget("person", null, it.id, it.name) to "${it.name} (person)" }
-    val together = if ("people" in taken) emptyList() else listOf(newTarget("people", null, "people", "Time with people") to "Time with people")
-    return under(null, 0) + categories + together + people
-}
-
-/** A new pick when [target] is null, else its hours, what to get done and whether it is the main one. */
-@Composable
-private fun TargetSheet(repo: DayRepository, week: WeekReview, target: WeekTarget?, onDismiss: () -> Unit) {
-    var chosen by remember { mutableStateOf(target?.id.orEmpty()) }
-    var hours by remember { mutableStateOf(target?.takeIf { it.minutes > 0 }?.let { number(it.minutes / 60.0) }.orEmpty()) }
-    var lines by remember { mutableStateOf(target?.lines.orEmpty().joinToString("\n") { it.text }) }
-    var main by remember { mutableStateOf(target?.main == true) }
-    val offered = if (target == null) options(week) else emptyList()
-    val pick = target ?: offered.firstOrNull { it.first.id == chosen }?.first
-    val person = pick?.kind == "person"
-    val minutes = hours.trim().toDoubleOrNull()?.let { (it * 60).roundToInt() }?.takeIf { it in 15..10_080 }
-    Sheet(target?.let { "This week: ${it.name}" } ?: "Add to the week", onDismiss) {
-        if (target == null) {
-            val blocked = week.goals.filter { it.blockedBy != null }.map { it.id }.toSet()
-            Choice("What", listOf("" to "Choose…") + offered.map { it.first.id to it.second }, chosen, blocked) { id ->
-                chosen = id
-                // Its usual hours, to start from.
-                val choice = (week.goals + week.categories).firstOrNull { it.id == id }
-                if (choice != null) hours = number(choice.suggestedMinutes / 60.0)
-            }
-            if (blocked.isNotEmpty()) Text("Goals above or below a picked one are greyed out.", style = Type.bodySmall)
-        }
-        if (!person) LTextField("Hours this week", hours, { hours = it.take(5) }, keyboardType = KeyboardType.Decimal)
-        LTextField("What to get done (optional, a line each)", lines, { lines = it.take(2000) }, singleLine = false, minLines = 2)
-        LButton(if (main) "✦  The week’s main one" else "Make it the main one", { main = !main }, variant = if (main) Variant.Primary else Variant.Default)
-        SheetActions("Save", {
-            val next = pick!!.copy(minutes = if (person) 0 else minutes!!, lines = linesOf(lines, pick.lines), main = main)
-            repo.setTargetSoon(week.week, if (target == null) next.copy(firstMinutes = next.minutes) else next)
-            onDismiss()
-        }, onDismiss, enabled = pick != null && (person || minutes != null))
-    }
-}
-
 /** A target's lines, each ticked off with a tap. */
 @Composable
-private fun Lines(repo: DayRepository, week: String, target: WeekTarget) {
+internal fun Lines(repo: DayRepository, week: String, target: WeekTarget) {
     target.lines.forEachIndexed { index, line ->
         Row(
             Modifier.fillMaxWidth().clickable {
@@ -280,90 +222,6 @@ private fun Lines(repo: DayRepository, week: String, target: WeekTarget) {
             Text(line.text, style = Type.body)
         }
     }
-}
-
-/** The week's picks, with adding, changing and dropping them. */
-@Composable
-private fun TargetsCard(repo: DayRepository, week: WeekReview) {
-    var adding by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<WeekTarget?>(null) }
-    val targets = picksOf(week)
-    Card("Targets", "+  Add", { adding = true }) {
-        if (targets.isEmpty()) Text("Pick what this week is for, and how long each should get.", style = Type.bodySmall)
-        val usual = week.usualMinutes
-        if (usual != null && week.total.targetMinutes > usual) {
-            Text("Your targets add up to ${hoursText(week.total.targetMinutes)}; a usual week has ${hoursText(usual)} on goals.", style = Type.bodySmall)
-        }
-        week.usualShare?.let { Text("You usually reach $it% of a target.", style = Type.bodySmall) }
-        targets.forEach { t ->
-            Column(Modifier.unsaved(t.id), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (t.main) "${t.name} ✦" else t.name, style = Type.body, modifier = Modifier.weight(1f))
-                    if (t.kind != "person") Text("${hoursText(t.focusedMinutes)} of ${hoursText(t.minutes)}", style = Type.mono)
-                }
-                if (t.kind != "person") Bar(share(t), 2.dp)
-                Lines(repo, week.week, t)
-                if (t.shortWeeks >= 2) Label("Short ${t.shortWeeks} weeks running")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LButton("Edit", { editing = t })
-                    LButton("Drop", { repo.dropTargetSoon(week.week, t) }, variant = Variant.Ghost)
-                }
-            }
-        }
-        if (week.previous.isNotEmpty()) {
-            fun keep(p: PreviousTarget) = repo.setTargetSoon(
-                week.week,
-                WeekTarget(p.kind, p.id, p.name, p.minutes ?: 0, p.minutes ?: 0, p.lines.map { it.copy(done = false) }, trackedMinutes = 0, focusedMinutes = 0),
-            )
-            Label("From last week")
-            week.previous.forEach { p ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name + (p.minutes?.let { " · ${hoursText(it)}" } ?: ""), style = Type.body, modifier = Modifier.weight(1f))
-                    LButton("Keep", { keep(p) })
-                }
-            }
-            if (week.previous.size > 1) LButton("Keep all", { week.previous.forEach(::keep) }, Modifier.fillMaxWidth())
-        }
-    }
-    if (adding) TargetSheet(repo, week, null) { adding = false }
-    editing?.let { TargetSheet(repo, week, it) { editing = null } }
-}
-
-/** Where the week's time went, goal by goal, each under the one it belongs to. */
-@Composable
-private fun TimeTreeCard(week: WeekReview) {
-    val spent = week.goals.filter { it.trackedMinutes > 0 }
-    if (spent.isEmpty()) return
-    val ids = spent.map { it.id }.toSet()
-    val below = spent.groupBy { g -> g.parentId?.takeIf { it in ids } }
-    fun under(parent: String?, depth: Int): List<Pair<WeekChoice, Int>> = below[parent].orEmpty()
-        .sortedByDescending { it.trackedMinutes }
-        .flatMap { listOf(it to depth) + under(it.id, depth + 1) }
-    val most = spent.maxOf { it.trackedMinutes }
-    Card("Where the time went") {
-        under(null, 0).forEach { (goal, depth) ->
-            Column(Modifier.padding(start = (depth * 14).coerceAtMost(56).dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(goal.name, style = Type.body, modifier = Modifier.weight(1f))
-                    Text(hoursText(goal.trackedMinutes), style = Type.mono)
-                }
-                Bar(goal.trackedMinutes.toFloat() / most, 2.dp)
-            }
-        }
-    }
-}
-
-/** This week: what it is for, and where its time is going. */
-@Composable
-internal fun PlanContent(repo: DayRepository, timezone: String) {
-    val today = Dates.today(timezone)
-    val loaded = load(repo, "week-$today") { repo.week(today) }
-    ErrorNote(loaded.error)
-    val week = loaded.data ?: return
-    if (week.offers.isNotEmpty()) Card("Falling behind") { Offers(repo, week) }
-    TargetsCard(repo, week)
-    TimeTreeCard(week)
-    RemindersCard(repo, today)
 }
 
 @Composable
@@ -437,7 +295,7 @@ internal fun newPlan(label: String = "", goalId: String? = null) = IfThen("", la
 
 /** The reminders that are set, so that any of them can be changed or removed. */
 @Composable
-private fun RemindersCard(repo: DayRepository, today: String) {
+internal fun RemindersCard(repo: DayRepository, today: String) {
     val loaded = load(repo, "plans") { repo.ifThens() to repo.choices().second.associate { it.id to it.name } }
     var open by remember { mutableStateOf<IfThen?>(null) }
     val write = writes()
@@ -460,16 +318,19 @@ private fun RemindersCard(repo: DayRepository, today: String) {
 }
 
 /**
- * A week that was aimed at something: each target against what happened, where the time went,
- * what was lost to distractions, thought about and changed. Ends with closing it.
+ * A week that was aimed at something: played back on the graph, then each target against what
+ * happened, then what the week's records say. Ends with closing it.
  */
 @Composable
 internal fun WeeklyReview(
     repo: DayRepository,
     timezone: String,
     monday: String,
-    /** After the time: the parts that come from the week's records. */
-    records: @Composable () -> Unit,
+    /** What was felt about each person in the week. */
+    about: Map<String, List<String>>,
+    focus: @Composable () -> Unit,
+    letter: @Composable () -> Unit,
+    feelings: @Composable () -> Unit,
     onFinished: () -> Unit,
 ) {
     val today = Dates.today(timezone)
@@ -478,39 +339,16 @@ internal fun WeeklyReview(
     val lost = load(repo, "lost-$monday") { repo.distractions(monday, Dates.addDays(monday, 6)) }
     val write = writes()
     ErrorNote(write.error ?: loaded.error ?: lost.error)
-    val week = loaded.data?.takeIf { it.week == monday } ?: return
+    val week = loaded.data?.takeIf { it.week == monday }
     fun dayOf(iso: String) = Dates.short(Instant.parse(iso).atZone(zone).toLocalDate().toString(), today)
-
-    Card("Targets") {
-        val total = week.total
-        if (week.targets.isEmpty()) Text("No targets were set this week.", style = Type.bodySmall)
-        if (total.targetMinutes > 0) {
-            Text("${percent(total.countedMinutes, total.targetMinutes)}%: ${hoursText(total.countedMinutes)} focused of ${hoursText(total.targetMinutes)}", style = Type.bodySmall)
-        }
-        week.targets.forEach { t ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(t.name, style = Type.body, modifier = Modifier.weight(1f))
-                    if (t.kind != "person") Text(if (t.dropped) "dropped" else "${percent(t.focusedMinutes, t.firstMinutes)}% of first", style = Type.mono)
-                }
-                if (t.kind != "person") {
-                    val ended = if (!t.dropped && t.minutes != t.firstMinutes) ", ended at ${hoursText(t.minutes)}" else ""
-                    Label("${hoursText(t.focusedMinutes)} focused, ${hoursText(t.trackedMinutes)} tracked · set ${hoursText(t.firstMinutes)}$ended")
-                }
-                changeLines(t, ::dayOf).forEach { Label(it) }
-                if (!t.dropped) Lines(repo, week.week, t)
-            }
-        }
+    if (week != null) {
+        WeekReplay(repo, week, today, thisWeek = mondayOf(today))
+        TargetResults(repo, week, ::dayOf)
+        WrittenResults(week)
     }
-    if (week.written.isNotEmpty()) Card("What you planned") {
-        week.written.forEach { w ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(week.categories.firstOrNull { it.id == w.categoryId }?.name ?: "Plan")
-                Text(w.text, style = Type.body)
-            }
-        }
-    }
-    TimeTreeCard(week)
+    focus()
+    letter()
+    if (week != null) PeopleResults(repo, week, about)
 
     val apps = lost.data.orEmpty().take(8)
     if (apps.isNotEmpty()) Card("Distractions") {
@@ -521,8 +359,7 @@ internal fun WeeklyReview(
             }
         }
     }
-
-    records()
+    feelings()
 
     // A week can be closed once it is over.
     if (Dates.addDays(monday, 6) < today) {
@@ -532,6 +369,21 @@ internal fun WeeklyReview(
                 onFinished()
             }
         }, Modifier.fillMaxWidth(), variant = Variant.Primary)
+    }
+}
+
+/** The week's written plans next to the time each category got. */
+@Composable
+private fun WrittenResults(week: WeekReview) {
+    val rows = week.written.mapNotNull { w -> week.categories.firstOrNull { it.id == w.categoryId }?.let { it to w.text } }
+    if (rows.isEmpty()) return
+    Card("What you planned") {
+        rows.forEach { (category, text) ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Label(category.name + " · " + if (category.trackedMinutes > 0) "${hoursText(category.trackedMinutes)} tracked" else "nothing tracked")
+                Text(text, style = Type.body)
+            }
+        }
     }
 }
 

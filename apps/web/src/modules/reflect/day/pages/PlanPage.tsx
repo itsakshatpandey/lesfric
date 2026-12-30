@@ -2,8 +2,8 @@ import { Link } from 'react-router';
 import { addDays, shortDate } from '../../../../shared/lib/dates';
 import { ErrorNote } from '../../../../shared/ui/ErrorNote';
 import { Offers } from '../components/Offers';
+import { ChangeLog } from '../components/plan/ChangeLog';
 import { Planner } from '../components/plan/Planner';
-import { WrittenPlans } from '../components/plan/WrittenPlans';
 import { RemindersCard } from '../components/Plans';
 import { useInsightsDeps } from '../hooks/insights-context';
 import { useToday } from '../hooks/queries';
@@ -21,7 +21,7 @@ export function PlanPage() {
       <ErrorNote error={review.error} />
       {data && (
         <>
-          <Planner review={data} today={today}>
+          <Planner key={data.week} review={data} today={today}>
             <div>
               <p>
                 {shortDate(data.week, today)} – {shortDate(addDays(data.week, 6), today)}
@@ -30,7 +30,7 @@ export function PlanPage() {
             </div>
             <Link to={`/reflect/week/${data.last.week}`}>Review last week</Link>
           </Planner>
-          <WrittenPlans key={data.week} review={data} />
+          <ChangeLog review={data} today={today} />
           <div className={s.pair}>
             <Offers offers={data.offers} week={data.week} />
             <RemindersCard today={today} />

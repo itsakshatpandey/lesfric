@@ -161,12 +161,7 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
                 PeriodPicker(listOf("week", "month", "year", "all time"), unit, period.label(today), offset < 0, { unit = it; offset = 0 }, if (period.steps) { step -> offset += step } else null)
                 LocalPeopleSlots.current?.Picker("About", people) { people = it }
             }
-            if (tab == "feelings") {
-                // All time starts at the first feeling rather than the date asked from.
-                val felt = about.mapNotNull { row -> row.type?.let { row.date to it.tone } }
-                MoodCard(felt, if (span == null) felt.minOfOrNull { it.first } ?: today else from, to)
-                MostFelt(about.mapNotNull { it.type }, typeId) { typeId = it }
-            }
+            if (tab == "feelings") Patterns(repo, period, zone, today, people, typeId) { typeId = it }
             if (tab == "journal") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     categories.data.orEmpty().forEach {
@@ -198,6 +193,38 @@ fun CaptureScreen(repo: CaptureRepository, timezone: String) {
         }
     }
     request?.let { slots.Form(it) { request = null } }
+}
+
+/** The statistics for the feelings of [period], about [people] if any are chosen. */
+@Composable
+private fun Patterns(
+    repo: CaptureRepository,
+    period: Period,
+    zone: ZoneId,
+    today: String,
+    people: List<String>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+) {
+    val span = period.span(today)
+    val before = period.previous(today)
+    val loaded = load(repo, "patterns" to (span to before)) {
+        Triple(
+            repo.feelingTypes().associateBy { it.id },
+            repo.feelingsIn(span?.from ?: FIRST_DATE, span?.to ?: today),
+            before?.let { repo.feelingsIn(it.from, it.to) }.orEmpty(),
+        )
+    }
+    val (types, now, then) = loaded.data ?: return
+    fun about(list: List<Feeling>) = list.filter { f -> people.isEmpty() || f.personIds.any(people::contains) }
+    val felt = about(now)
+    if (felt.isEmpty()) return
+    // All time starts at the first feeling rather than the date asked from.
+    val from = span?.from ?: felt.minOf { Instant.parse(it.at) }.atZone(zone).toLocalDate().toString()
+    val stats = remember(felt, then, types, from, people) {
+        feelingStats(felt, about(then), types.mapValues { it.value.tone }, from, span?.to ?: today, zone)
+    }
+    FeelingPatterns(stats, types, today, before != null, selected, onSelect)
 }
 
 @Composable

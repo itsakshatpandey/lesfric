@@ -28,7 +28,9 @@ class Read internal constructor(val path: String, internal val query: Map<String
         /** Null for what isn't kept: pictures, and notes, which have a saver of their own. */
         internal fun of(url: HttpUrl): Read? {
             val path = url.encodedPath.substringAfter(API, "")
-            if ((!path.startsWith("reflect/") && !path.startsWith("stats/")) || path.endsWith("/file")) return null
+            val kept = path.startsWith("reflect/") || path.startsWith("stats/") || path.startsWith("reach/")
+            // Files are bytes, which aren't kept as text.
+            if (!kept || path.endsWith("/file") || path.endsWith("/pdf")) return null
             return Read(path, url.queryParameterNames.associateWith { url.queryParameter(it) })
         }
     }

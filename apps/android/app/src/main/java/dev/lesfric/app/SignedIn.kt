@@ -66,6 +66,7 @@ import dev.lesfric.core.ui.LocalPhotoSlots
 import dev.lesfric.core.ui.LocalSideMenu
 import dev.lesfric.core.ui.LocalStatSlots
 import dev.lesfric.feature.record.RecordScreens
+import dev.lesfric.feature.reach.ReachScreens
 import dev.lesfric.feature.collect.CollectScreen
 import dev.lesfric.feature.collect.EntryCheck
 import dev.lesfric.feature.collect.SavedEntry
@@ -108,6 +109,8 @@ import dev.lesfric.feature.reflect.capture.ui.captureSlots
 import dev.lesfric.feature.reflect.day.GoalFeeling
 import dev.lesfric.feature.reflect.day.ReflectScreens
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Feeds the charts on Commit's goal page from Chronicle. */
 private class ChronicleStats(private val repo: ChronicleRepository, private val zone: ZoneId) : TimeStatsSource {
@@ -132,7 +135,7 @@ private class ChronicleStats(private val repo: ChronicleRepository, private val 
 /** The sections in the bar below, and the ones that look across them, in the side menu. */
 private enum class Section(val title: String, val about: String? = null) {
     Reflect("Reflect"), Commit("Commit"), Chronicle("Chronicle"), Connect("Connect"), Capture("Capture"),
-    Stats("Stats", "Patterns across everything"), Record("Record", "Your study notes")
+    Stats("Stats", "Patterns across everything"), Record("Record", "Your study notes"), Reach("Reach", "Jobs that suit you")
 }
 
 @Composable
@@ -188,6 +191,7 @@ fun SignedIn(container: AppContainer, user: User) {
                     capture.invalidate()
                     day.invalidate()
                     container.record.invalidate()
+                    container.reach.invalidate()
                     container.album.invalidate()
                 },
                 modifier = Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.ime.union(WindowInsets.navigationBars)),
@@ -201,6 +205,7 @@ fun SignedIn(container: AppContainer, user: User) {
                             taskDetails = { id, today ->
                                 TaskDetails(container.commit, id, today) { StartTaskTimer(chronicle, user.timezone, it.id, it.name) }
                             },
+                            startTimer = { id, name -> StartTaskTimer(chronicle, user.timezone, id, name) },
                             notice = {
                                 dev.lesfric.feature.record.ReviseNotice(container.record) {
                                     container.record.requestRevise()
@@ -235,6 +240,9 @@ fun SignedIn(container: AppContainer, user: User) {
                         )
                         Section.Capture -> CaptureScreen(capture, user.timezone)
                         Section.Record -> RecordScreens(container.record)
+                        Section.Reach -> ReachScreens(container.reach) { name ->
+                            container.commit.createGoal(buildJsonObject { put("name", name) })
+                        }
                         Section.Stats -> StatsScreen(onPerson = {
                             connect.requestOpen(it)
                             section = Section.Connect

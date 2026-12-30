@@ -63,6 +63,8 @@ fun ReflectScreens(
     calendar: @Composable (date: String, today: String, version: Any?) -> Unit,
     /** Commit's description, status and actions for one task, shown under its name. */
     taskDetails: @Composable (taskId: String, today: String) -> Unit,
+    /** A button that starts a timer on a task. */
+    startTimer: @Composable (taskId: String, name: String) -> Unit,
     /** Something waiting elsewhere in the app, shown on today. */
     notice: @Composable () -> Unit = {},
 ) {
@@ -90,7 +92,9 @@ fun ReflectScreens(
                 },
             ) { nav.popBackStack() }
         }
-        composable<PlanRoute> { PlanScreen(repo, timezone) { nav.popBackStack() } }
+        composable<PlanRoute> {
+            PlanScreen(repo, timezone, { task -> startTimer(task.id, task.name) }) { nav.popBackStack() }
+        }
     }
 }
 
@@ -308,57 +312,63 @@ internal fun WeekScreen(repo: DayRepository, timezone: String, initial: String, 
         val oneOffs = r.tasks.filter { t -> t.completedAt?.let { inWeek(localDate(it, zone)) } == true }
         val completed = oneOffs.size + calendar.recurring.count { it.done }
         val moods = days.mapNotNull { it.mood }
-        Column(Modifier.fillMaxWidth().card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(
-                (if (minutes == 0) "You didn’t track any time this week." else "You tracked ${hoursText(minutes)} this week.") +
-                    (if (top.isNotEmpty()) " Most of your goal time went to ${list(top)}." else ""),
-                style = Type.body,
-            )
-            Text(
-                (if (completed == 0) "No tasks were completed." else "You completed $completed ${if (completed == 1) "task" else "tasks"}, counting every time a repeating one was done.") +
-                    (if (oneOffs.isNotEmpty()) " Finished: ${list(oneOffs.map { it.name })}." else ""),
-                style = Type.body,
-            )
-            if (r.progress.isNotEmpty()) {
-                Text("What moved forward", style = Type.heading)
-                r.progress.sortedBy { it.date }.forEach { Text("·  ${it.text}", style = Type.body) }
-            }
-            if (r.events.isNotEmpty()) {
-                Text("What happened", style = Type.heading)
-                r.events.sortedBy { it.at }.forEach { Text("${Dates.short(localDate(it.at, zone), today)}  ·  ${it.description}", style = Type.body) }
-            }
-            val seen = people.mapNotNull(week.names.people::get)
-            if (seen.isNotEmpty()) Text("You spent some of it with ${list(seen)}.", style = Type.body)
-            Text(
-                if (moods.isEmpty()) "You didn’t log how you felt."
-                else "You logged feelings on ${moods.size} ${if (moods.size == 1) "day" else "days"}, averaging ${signed(moods.average())} on a scale of −4 to +4.",
-                style = Type.body,
-            )
-        }
         val thoughts = load(repo, "thoughts-$monday") { repo.thoughts(monday, sunday) }.data.orEmpty()
             .filter { inWeek(localDate(it.at, zone)) }
-        WeeklyReview(repo, timezone, monday, records = {
-            FocusCard(r.entries, r.categories, monday, sunday, zone)
-            val names = r.types.associate { it.id to it.name }
-            val felt = r.feelings.filter { inWeek(localDate(it.at, zone)) }
-                .mapNotNull { names[it.feelingTypeId] }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-            if (felt.isNotEmpty()) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Feelings", style = Type.heading)
-                felt.forEach { (name, n) -> Text("$name  ·  $n×", style = Type.body) }
-            }
-            if (thoughts.isNotEmpty()) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Thoughts", style = Type.heading)
-                thoughts.sortedBy { it.at }.forEach { Text("${Dates.short(localDate(it.at, zone), today)}  ·  ${it.text}", style = Type.body) }
-            }
-        }, onFinished = onFinished)
+        val types = r.types.associateBy { it.id }
+        val felt = r.feelings.filter { inWeek(localDate(it.at, zone)) }
+        val about = felt.flatMap { f -> f.personIds.mapNotNull { id -> types[f.feelingTypeId]?.let { id to it.name } } }
+            .groupBy({ it.first }, { it.second })
+        WeeklyReview(
+            repo, timezone, monday, about,
+            focus = { FocusCard(r.entries, r.categories, monday, sunday, zone) },
+            letter = {
+                Column(Modifier.fillMaxWidth().card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        (if (minutes == 0) "You didn’t track any time this week." else "You tracked ${hoursText(minutes)} this week.") +
+                            (if (top.isNotEmpty()) " Most of your goal time went to ${list(top)}." else ""),
+                        style = Type.body,
+                    )
+                    Text(
+                        (if (completed == 0) "No tasks were completed." else "You completed $completed ${if (completed == 1) "task" else "tasks"}, counting every time a repeating one was done.") +
+                            (if (oneOffs.isNotEmpty()) " Finished: ${list(oneOffs.map { it.name })}." else ""),
+                        style = Type.body,
+                    )
+                    if (r.progress.isNotEmpty()) {
+                        Text("What moved forward", style = Type.heading)
+                        r.progress.sortedBy { it.date }.forEach { Text("·  ${it.text}", style = Type.body) }
+                    }
+                    if (r.events.isNotEmpty()) {
+                        Text("What happened", style = Type.heading)
+                        r.events.sortedBy { it.at }.forEach { Text("${Dates.short(localDate(it.at, zone), today)}  ·  ${it.description}", style = Type.body) }
+                    }
+                    val seen = people.mapNotNull(week.names.people::get)
+                    if (seen.isNotEmpty()) Text("You spent some of it with ${list(seen)}.", style = Type.body)
+                    Text(
+                        if (moods.isEmpty()) "You didn’t log how you felt."
+                        else "You logged feelings on ${moods.size} ${if (moods.size == 1) "day" else "days"}, averaging ${signed(moods.average())} on a scale of −4 to +4.",
+                        style = Type.body,
+                    )
+                }
+            },
+            feelings = {
+                FeelingGraph(felt, types, week.names.people) { at ->
+                    java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(monday), java.time.LocalDate.parse(localDate(at, zone))).toInt()
+                }
+                if (thoughts.isNotEmpty()) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Thoughts", style = Type.heading)
+                    thoughts.sortedBy { it.at }.forEach { Text("${Dates.short(localDate(it.at, zone), today)}  ·  ${it.text}", style = Type.body) }
+                }
+            },
+            onFinished = onFinished,
+        )
     }
 }
 
 /** This week's targets, behind the banner on today's page. */
 @Composable
-internal fun PlanScreen(repo: DayRepository, timezone: String, onBack: () -> Unit) {
+internal fun PlanScreen(repo: DayRepository, timezone: String, startTimer: @Composable (TaskRef) -> Unit, onBack: () -> Unit) {
     Page(onBack) {
         Text("This week", style = Type.title, modifier = Modifier.padding(start = 6.dp))
-        PlanContent(repo, timezone)
+        PlanContent(repo, timezone, startTimer, onDone = onBack)
     }
 }

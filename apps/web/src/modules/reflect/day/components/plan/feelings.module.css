@@ -19,6 +19,29 @@
   font-size: 13px;
   color: var(--dim);
 }
+.how {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.how b {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--ink-on);
+}
+.dot {
+  fill: #fff;
+  opacity: 0.8;
+}
+.card text.who {
+  fill: var(--dim);
+  font-size: 10px;
+  font-weight: 500;
+  paint-order: stroke;
+  stroke: var(--night);
+  stroke-width: 3px;
+}
 .scroll {
   margin-top: 14px;
   overflow-x: auto;
@@ -46,7 +69,7 @@
   stroke-dasharray: 2 7;
 }
 .card text.side {
-  fill: #6d737f;
+  fill: #8b92a0;
   font-size: 11px;
   font-weight: 500;
   text-anchor: start;
@@ -63,7 +86,7 @@
 }
 .mood {
   stroke-width: 1.6;
-  opacity: 0.4;
+  opacity: 0.6;
   stroke-dasharray: 1;
   animation: draw 1.8s var(--ease) both;
 }
@@ -143,18 +166,15 @@
   stroke: var(--night);
   stroke-width: 4px;
 }
-.name[data-quiet] {
-  opacity: 0;
-}
-.bubble:hover .name,
-.bubble:focus-visible .name,
-.bubble[data-open] .name {
-  opacity: 1;
-}
 .person circle {
   fill: var(--card);
   stroke: #4b4f5a;
 }
+.person {
+  cursor: pointer;
+}
+.person[data-pinned] circle,
+.person:focus-visible circle,
 .person:hover circle {
   stroke: #fff;
 }

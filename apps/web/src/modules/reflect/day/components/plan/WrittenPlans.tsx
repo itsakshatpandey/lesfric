@@ -1,5 +1,4 @@
 import type { WeekChoice, WeekReview } from '@lesfric/contracts';
-import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '../../../../../shared/ui/ErrorNote';
 import { hoursText } from '../../domain/format';
@@ -7,9 +6,6 @@ import { useChange } from '../../hooks/review';
 import s from './written.module.css';
 
 const SAVE_AFTER_MS = 900;
-/** How many categories are offered before "More". */
-const OFFERED = 8;
-
 const timeOf = (c: WeekChoice) =>
   [
     c.trackedMinutes > 0 ? `${hoursText(c.trackedMinutes)} so far` : '',
@@ -25,6 +21,8 @@ function Card({
   saved,
   before,
   fresh,
+  hours,
+  onHours,
 }: {
   category: WeekChoice;
   week: string;
@@ -33,6 +31,9 @@ function Card({
   before: string | undefined;
   /** Just added, so ready to type in. */
   fresh: boolean;
+  /** The hours set for all of it, if any. */
+  hours: string | null;
+  onHours: () => void;
 }) {
   const [text, setText] = useState(saved);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -104,72 +105,58 @@ function Card({
           </button>
         </div>
       )}
-      <small className={s.state} role="status">
-        {write.isPending ? 'Saving…' : text.trim() ? (dirty ? 'Not saved yet' : 'Saved') : ''}
-      </small>
+      <footer>
+        <button type="button" onClick={onHours}>
+          {hours ? `Hours: ${hours}` : 'Set hours'}
+        </button>
+        <small className={s.state} role="status">
+          {write.isPending ? 'Saving…' : text.trim() ? (dirty ? 'Not saved yet' : 'Saved') : ''}
+        </small>
+      </footer>
       <ErrorNote error={write.error} />
     </li>
   );
 }
 
-/** What is planned for the week in words, a box for each category that has something to say. */
-export function WrittenPlans({ review }: { review: WeekReview }) {
-  const [added, setAdded] = useState<string[]>([]);
-  const [all, setAll] = useState(false);
+/** A box for each category chosen above, and for each one that already has words. */
+export function WrittenPlans({
+  review,
+  chosen,
+  onHours,
+}: {
+  review: WeekReview;
+  chosen: readonly string[];
+  onHours: (category: WeekChoice) => void;
+}) {
   const now = new Map(review.written.map((w) => [w.categoryId, w.text]));
   const before = new Map(review.writtenBefore.map((w) => [w.categoryId, w.text]));
   // A box stays once it is there, even if its text is cleared.
   const [first] = useState(() => new Set([...now.keys(), ...before.keys()]));
   const open = [
-    ...review.categories.filter((c) => first.has(c.id) && !added.includes(c.id)),
-    ...added.flatMap((id) => review.categories.find((c) => c.id === id) ?? []),
+    ...review.categories.filter((c) => first.has(c.id) && !chosen.includes(c.id)),
+    ...chosen.flatMap((id) => review.categories.find((c) => c.id === id) ?? []),
   ];
-  const rest = review.categories
-    .filter((c) => !open.includes(c))
-    .sort((a, b) => (b.usualMinutes ?? 0) - (a.usualMinutes ?? 0));
+  if (open.length === 0) return null;
   return (
-    <section id="written" className={s.card} aria-label="Plan by category">
-      <h3>Plan by category</h3>
-      {open.length > 0 && (
-        <ul className={s.boxes}>
-          {open.map((c) => (
-            <Card
-              key={c.id}
-              category={c}
-              week={review.week}
-              saved={now.get(c.id) ?? ''}
-              before={before.get(c.id)}
-              fresh={added.includes(c.id)}
-            />
-          ))}
-        </ul>
-      )}
-      <div className={s.more}>
-        {(all ? rest : rest.slice(0, OFFERED)).map((c) => (
-          <button
+    <ul className={`${s.boxes ?? ''} ${s.inline ?? ''}`} aria-label="Plan by category">
+      {open.map((c) => {
+        const target = review.targets.find((t) => t.id === c.id && !t.dropped);
+        return (
+          <Card
             key={c.id}
-            type="button"
-            onClick={() => {
-              setAdded([...added, c.id]);
+            category={c}
+            week={review.week}
+            saved={now.get(c.id) ?? ''}
+            before={before.get(c.id)}
+            fresh={chosen.at(-1) === c.id}
+            hours={target ? hoursText(target.minutes) : null}
+            onHours={() => {
+              onHours(c);
             }}
-          >
-            <Plus size={14} />
-            {c.name}
-          </button>
-        ))}
-        {!all && rest.length > OFFERED && (
-          <button
-            type="button"
-            data-quiet
-            onClick={() => {
-              setAll(true);
-            }}
-          >
-            {rest.length - OFFERED} more
-          </button>
-        )}
-      </div>
-    </section>
+          />
+        );
+      })}
+    </ul>
   );
 }
 

@@ -87,6 +87,7 @@ internal data class Feeling(
     val at: String,
     val moment: String = "day",
     val outcome: String? = null,
+    val personIds: List<String> = emptyList(),
     /** The time of day is not known: [at] holds a stand-in. */
     val untimed: Boolean = false,
 )
@@ -157,6 +158,10 @@ internal data class Earlier(val months: Int, val date: String, val lines: List<S
 @Serializable
 internal data class Worry(val id: String, val at: String, val name: String, val note: String)
 
+/** What a day is called and how it went, out of 10. */
+@Serializable
+internal data class DayMark(val date: String, val title: String? = null, val rating: Double? = null, val oldScale: Boolean = false)
+
 @Serializable
 internal data class Lost(val label: String, val minutes: Int)
 
@@ -170,6 +175,9 @@ internal interface DayService {
     @GET("$R/chronicle/categories") suspend fun categories(): List<Named>
     @GET("$R/capture/feelings") suspend fun feelings(@Query("from") from: String, @Query("to") to: String): List<Feeling>
     @PATCH("$R/capture/feelings/{id}") suspend fun patchFeeling(@Path("id") id: String, @Body body: JsonObject): Feeling
+    @GET("$R/capture/day-marks") suspend fun dayMarks(@Query("from") from: String, @Query("to") to: String): List<DayMark>
+    @PUT("$R/capture/day-marks/{date}") suspend fun putDayMark(@Path("date") date: String, @Body body: JsonObject): Response<Unit>
+    @DELETE("$R/capture/day-marks/{date}") suspend fun deleteDayMark(@Path("date") date: String): Response<Unit>
     @GET("$R/capture/on-this-day") suspend fun onThisDay(@Query("date") date: String): List<Earlier>
     @GET("$R/capture/worries") suspend fun worries(): List<Worry>
     @GET("$R/capture/feeling-types") suspend fun feelingTypes(): List<FeelingType>
@@ -193,6 +201,7 @@ internal interface DayService {
     @GET("$R/review/week/{date}") suspend fun week(@Path("date") date: String): WeekReview
     @PUT("$R/review/targets/{id}/{week}") suspend fun setTarget(@Path("id") id: String, @Path("week") week: String, @Body body: JsonObject): Response<Unit>
     @DELETE("$R/review/targets/{id}/{week}") suspend fun removeTarget(@Path("id") id: String, @Path("week") week: String): Response<Unit>
+    @PUT("$R/review/written/{id}/{week}") suspend fun writePlan(@Path("id") id: String, @Path("week") week: String, @Body body: JsonObject): Response<Unit>
     @POST("$R/review/offers/{id}/{week}/dismiss") suspend fun dismissOffer(@Path("id") id: String, @Path("week") week: String): Response<Unit>
     @POST("$R/review/week/{date}/done") suspend fun finishReview(@Path("date") date: String): Response<Unit>
     @GET("stats/distractions") suspend fun distractions(@Query("from") from: String, @Query("to") to: String): List<Lost>
@@ -458,12 +467,54 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
         }
     }
 
+    /** What is planned for a category that week, in words. An empty text takes it away. */
+    internal fun writePlanSoon(week: String, categoryId: String, name: String, text: String) {
+        val change = inWeek(week, categoryId) { body ->
+            val written = body["written"] as? JsonArray ?: return@inWeek body
+            val others = written.filterNot { (it as? JsonObject)?.text("categoryId") == categoryId }
+            val own = draft(Written.serializer(), Written(categoryId, text))
+            body.with(mapOf("written" to JsonArray(if (text.isEmpty()) others else others + own)))
+        }
+        Unsaved.change("Plan for $name", categoryId, change, turn = "written-$categoryId") {
+            writeUnit { service.writePlan(categoryId, week, buildJsonObject { put("text", text) }) }
+        }
+    }
+
     internal fun dismissOfferSoon(week: String, offer: Offer) {
         val change = inWeek(week, offer.id) { body ->
             val offers = body["offers"] as? JsonArray ?: return@inWeek body
             body.with(mapOf("offers" to JsonArray(offers.filterNot { (it as? JsonObject)?.id == offer.id })))
         }
         Unsaved.change("Ignoring an offer", offer.id, change) { writeUnit { service.dismissOffer(offer.id, week) } }
+    }
+
+    /** The goals of any timer running now. */
+    internal suspend fun runningGoals(today: String): Set<String> = api {
+        service.entries(today, today).filter { it.end == null }.flatMap { e -> e.tasks.mapNotNull { it.goalId } }.toSet()
+    }
+
+    internal suspend fun dayMark(date: String): DayMark? = api { service.dayMarks(date, date) }.firstOrNull { it.date == date }
+
+    /** Nothing left to say about the day removes the mark. */
+    internal fun setDayMarkSoon(date: String, title: String?, rating: Double?) {
+        val change = object : Change {
+            override fun touches(read: Read, text: String) = read.path == "reflect/capture/day-marks" && read.covers(date)
+            override fun apply(read: Read, body: JsonElement): JsonElement {
+                if (read.path != "reflect/capture/day-marks" || !read.covers(date) || body !is JsonArray) return body
+                val others = body.filterNot { (it as? JsonObject)?.text("date") == date }
+                if (title == null && rating == null) return JsonArray(others)
+                return JsonArray(others + draft(DayMark.serializer(), DayMark(date, title, rating)))
+            }
+        }
+        Unsaved.change("Naming the day", "mark-$date", change) {
+            writeUnit {
+                if (title == null && rating == null) service.deleteDayMark(date)
+                else service.putDayMark(date, buildJsonObject {
+                    put("title", JsonPrimitive(title))
+                    put("rating", JsonPrimitive(rating))
+                })
+            }
+        }
     }
 
     internal suspend fun finishReview(week: String) = writeUnit { service.finishReview(week) }

@@ -115,6 +115,27 @@ export function changeLines(target: WeekTarget, dayOf: (iso: string) => string):
   });
 }
 
+/** Every addition, change and removal of a week's targets, newest first. */
+export function changeLog(
+  targets: readonly WeekTarget[],
+  dayOf: (iso: string) => string,
+): { key: string; name: string; line: string }[] {
+  return targets
+    .flatMap((target) =>
+      target.changes.map((c, i) => {
+        const to = c.toMinutes === null ? '' : ` at ${hoursText(c.toMinutes)}`;
+        const line =
+          c.kind === 'added'
+            ? `Added${to} on ${dayOf(c.at)}`
+            : changeLines({ ...target, changes: [c] }, dayOf)[0];
+        return { key: `${target.id}-${String(i)}`, at: c.at, name: target.name, line: line ?? '' };
+      }),
+    )
+    .filter((e) => e.line !== '')
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map(({ key, name, line }) => ({ key, name, line }));
+}
+
 /** The part of a total that was reached, in percent. */
 export const percent = (done: number, target: number): number =>
   target > 0 ? Math.round((done / target) * 100) : 0;

@@ -41,6 +41,7 @@ dependencies {
     implementation(project(":feature:reflect:album"))
     implementation(project(":feature:record"))
     implementation(project(":feature:collect"))
+    implementation(project(":feature:reach"))
     implementation(libs.compose.icons)
     implementation(libs.activity.compose)
     implementation(libs.navigation.compose)

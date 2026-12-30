@@ -56,6 +56,8 @@ data class Feeling(
     val eventIds: List<String> = emptyList(),
     val interactionIds: List<String> = emptyList(),
     val outcome: String? = null,
+    /** The time of day is not known: [at] holds a stand-in. */
+    val untimed: Boolean = false,
 )
 
 @Serializable

@@ -256,6 +256,8 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
     var deadline by remember { mutableStateOf(task?.deadline) }
     var type by remember { mutableStateOf(task?.recurrence?.type ?: "daily") }
     var days by remember { mutableStateOf(task?.recurrence?.daysOfWeek ?: listOf(1, 3, 5)) }
+    // Null is today, which the server takes when nothing is said.
+    var startsOn by remember { mutableStateOf(task?.startsOn) }
     var every by remember { mutableStateOf((task?.recurrence?.everyNDays ?: 3).toString()) }
     // Empty means no goal.
     val before = (if (task != null) task.goalId else goalId).orEmpty()
@@ -282,6 +284,7 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
                 put("type", type)
                 if (type == "weekly") put("daysOfWeek", JsonArray(days.sorted().map(::JsonPrimitive)))
                 if (type == "interval") put("everyNDays", every.toIntOrNull() ?: 0)
+                startsOn?.let { put("startsOn", it) }
             } else {
                 put("deadline", JsonPrimitive(deadline))
             }
@@ -332,6 +335,7 @@ internal fun TaskFormSheet(repo: CommitRepository, goalId: String?, task: Task?,
         }
         if (kind == "recurring") {
             Choice("Repeats", listOf("daily" to "Every day", "weekly" to "On certain days", "interval" to "Every few days"), type) { type = it }
+            DateField("Starting (today if empty)", startsOn) { startsOn = it }
             if (type == "weekly") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     dayNames.forEachIndexed { i, label ->
