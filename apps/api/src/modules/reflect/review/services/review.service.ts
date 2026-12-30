@@ -47,6 +47,9 @@ const OFFER_FROM_DAY = 3;
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
 
+/** A paused goal can still be planned for; an achieved or abandoned one can't. */
+const unfinished = (status: string | undefined) => status === 'active' || status === 'paused';
+
 export const mondayOf = (date: string) => addDays(date, 1 - dayOfWeek(date));
 
 export class ReviewService {
@@ -325,7 +328,7 @@ export class ReviewService {
       return before ?? Math.max(60, Math.round((usualMinutes ?? 0) / 30) * 30);
     };
     const goalChoices: WeekChoice[] = goals
-      .filter((g) => g.status === 'active' || goalPicks.includes(g.id))
+      .filter((g) => unfinished(g.status) || goalPicks.includes(g.id))
       .map((g) => {
         const usualMinutes = usual((w) => w.goals.byGoal.get(g.id) ?? 0);
         return {
@@ -364,7 +367,7 @@ export class ReviewService {
       .filter(
         (t) =>
           t.kind !== 'goal' ||
-          (byId.get(t.goalId)?.status === 'active' &&
+          (unfinished(byId.get(t.goalId)?.status) &&
             !goalPicks.some((id) => related(byId, id, t.goalId))),
       )
       .map((t) => ({

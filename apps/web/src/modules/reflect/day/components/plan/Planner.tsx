@@ -262,9 +262,7 @@ export function Planner({
             save.mutate({ id: t.id, target: requestOf(t, { main: !t.main }) });
           }}
         />
-        {goals.length === 0 && (
-          <p className={s.nothing}>No active goals here. Add some in Commit.</p>
-        )}
+        {goals.length === 0 && <p className={s.nothing}>No goals here. Add some in Commit.</p>}
         {swap && (
           <p className={s.toast} role="status">
             <span>

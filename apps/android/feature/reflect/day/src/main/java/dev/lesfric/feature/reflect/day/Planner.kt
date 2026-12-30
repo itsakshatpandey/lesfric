@@ -186,7 +186,7 @@ internal fun PlanContent(repo: DayRepository, timezone: String, startTimer: @Com
         onYou = ::tapYou,
         onHold = { repo.setTargetSoon(week.week, it.copy(main = !it.main)) },
     )
-    if (goals.isEmpty()) Text("No active goals here. Add some in Commit.", style = Type.bodySmall)
+    if (goals.isEmpty()) Text("No goals here. Add some in Commit.", style = Type.bodySmall)
     open?.let { target ->
         PickPanel(repo, week, target, startTimer) { selected = null }
     }
