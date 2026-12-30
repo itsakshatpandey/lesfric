@@ -25,6 +25,7 @@ const HOSTS = new Set([
   'weworkremotely.com',
   'hn.algolia.com',
   'api.adzuna.com',
+  'mcp.career-ops.org',
   'ntfy.sh',
   'careers.qualcomm.com',
   'careers.lamresearch.com',

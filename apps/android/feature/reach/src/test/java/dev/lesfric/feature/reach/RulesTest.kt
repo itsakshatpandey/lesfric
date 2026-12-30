@@ -77,6 +77,18 @@ class RulesTest {
     }
 
     @Test
+    fun topCompaniesLeadTheDayAndSeniorOnesStayOutOfForYou() {
+        val plain = job(title = "Plain").copy(postedAt = "2026-12-29T08:00:00Z")
+        val top = job(title = "Top", verdict = "maybe").copy(postedAt = "2026-12-29T02:00:00Z", top = true)
+        assertEquals(listOf("Top", "Plain"), listOf(plain, top).sortedWith(byNewest(20.0)).map { it.title })
+        val senior = job(verdict = "maybe").copy(reasons = listOf("Reads like a role for experienced people"))
+        assertFalse(passes(senior, Filters(), mine, now))
+        assertTrue(passes(senior, Filters(where = "All"), mine, now))
+        assertEquals("Might be senior", verdictOf(senior).first)
+        assertEquals(listOf("This week"), byAge(listOf(plain), now).map { it.first })
+    }
+
+    @Test
     fun demandCountsEitherOfAPairOnlyWhenBothAreLacking() {
         val found = demand(listOf(job(asks = listOf(Ask(listOf("Rust", "C++"), "must")))), mine, now)
         assertEquals(1, found.skills.getValue("Rust").missing)

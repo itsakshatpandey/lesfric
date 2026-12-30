@@ -1,6 +1,13 @@
 import { htmlToText, tidy } from '../domain/text.js';
 import type { Source } from '../domain/types.js';
-import type { Detail, JobBoard, Listing, Posting } from '../ports.js';
+import {
+  pastSince,
+  type Detail,
+  type JobBoard,
+  type Listing,
+  type ListOptions,
+  type Posting,
+} from '../ports.js';
 import type { Http } from './http.js';
 import { arr, date, expectList, obj, str, type Raw } from './parse.js';
 
@@ -20,7 +27,7 @@ export class OracleBoard implements JobBoard {
     return obj(expectList(data['items'], "Oracle's feed")[0]);
   }
 
-  async list(source: Source): Promise<Listing> {
+  async list(source: Source, options?: ListOptions): Promise<Listing> {
     const s = source as Oracle;
     const first = await this.search(s, '');
     const all = Number(first['TotalJobsCount']) || 0;
@@ -37,6 +44,7 @@ export class OracleBoard implements JobBoard {
       );
       total = Number(data['TotalJobsCount']) || total;
       const found = expectList(data['requisitionList'], "Oracle's feed");
+      const before = postings.length;
       for (const value of found) {
         const j = obj(value);
         const id = str(j['Id']);
@@ -53,6 +61,7 @@ export class OracleBoard implements JobBoard {
           version: null,
         });
       }
+      if (pastSince(postings.slice(before), options?.since)) break;
       if (found.length < PAGE || postings.length >= total) break;
     }
     return { postings, total: all, complete: postings.length >= total };

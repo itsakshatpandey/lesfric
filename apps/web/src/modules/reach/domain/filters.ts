@@ -1,7 +1,7 @@
 import type { ReachJobHead } from '@lesfric/contracts';
 import { asksOf, gaps, type States } from './skills';
 
-export const WHERE = ['All', 'India', 'YC', 'Remote'] as const;
+export const WHERE = ['For you', 'Top companies', 'Remote', 'Startups', 'All', 'Saved'] as const;
 export type Where = (typeof WHERE)[number];
 
 export const ROLES = [
@@ -53,6 +53,7 @@ export const SOURCES: Record<ReachJobHead['origin'], string> = {
   wwr: 'We Work Remotely',
   hackernews: 'Hacker News',
   adzuna: 'Jobs by Adzuna',
+  map: 'career-ops Map',
   link: 'Added by you',
   mail: 'LinkedIn mail',
 };
@@ -60,25 +61,65 @@ export const SOURCES: Record<ReachJobHead['origin'], string> = {
 export const isRemote = (job: ReachJobHead) =>
   job.place === 'remote_ok' || job.place === 'remote_unclear';
 
-export const inWhere = (job: ReachJobHead, where: Where) =>
-  where === 'All'
-    ? true
-    : where === 'India'
-      ? job.place === 'india'
-      : where === 'YC'
-        ? job.origin === 'yc' || job.alsoOn.includes('yc') || job.yc !== null
-        : isRemote(job);
+/** The description reads like a role for experienced people, though it names no number of years. */
+export const readsSenior = (job: ReachJobHead) =>
+  job.reasons.some((r) => /experienced people/i.test(r));
+
+const isStartup = (job: ReachJobHead) =>
+  job.origin === 'yc' || job.alsoOn.includes('yc') || job.yc !== null || job.group === 'startup';
+
+export function inWhere(job: ReachJobHead, where: Where): boolean {
+  switch (where) {
+    case 'For you':
+      return !readsSenior(job) && job.fit?.level !== 'weak';
+    case 'Top companies':
+      return job.top;
+    case 'Remote':
+      return isRemote(job);
+    case 'Startups':
+      return isStartup(job);
+    case 'Saved':
+      return job.stage === 'shortlisted';
+    case 'All':
+      return true;
+  }
+}
+
+/** How suitable it looks, in words that need no explaining. */
+export function verdictOf(job: ReachJobHead): { text: string; tone: 'good' | 'fair' | 'doubt' } {
+  if (job.verdict === 'out') return { text: 'Ruled out', tone: 'doubt' };
+  if (job.fit?.level === 'strong') return { text: 'Strong match', tone: 'good' };
+  if (job.fit?.level === 'good') return { text: 'Good match', tone: 'good' };
+  if (job.fit?.level === 'weak') return { text: 'Weak match', tone: 'doubt' };
+  if (readsSenior(job)) return { text: 'Might be senior', tone: 'doubt' };
+  return job.verdict === 'match'
+    ? { text: 'Good match', tone: 'good' }
+    : { text: 'Worth a look', tone: 'fair' };
+}
 
 export const PLACE: Record<ReachJobHead['place'], string> = {
   india: 'India',
   remote_ok: 'Remote, open to India',
-  remote_unclear: "Remote, doesn't say if India is allowed",
+  remote_unclear: 'Remote, may not allow India',
   abroad: 'Outside India',
   restricted: 'Not open to India',
 };
 
+export const placeText = (job: ReachJobHead): string => {
+  const city = job.location.replace(/^[\s,]+/, '');
+  if (job.place === 'india') return city || 'India';
+  return city ? `${city} · ${PLACE[job.place]}` : PLACE[job.place];
+};
+
 /** What the job pays, in lakh a year: its own figure, else what the company is known to pay. */
 export const payOf = (job: ReachJobHead): number | null => job.salary?.lakhMax ?? job.payLakh;
+
+/** The same as payText without where the figure comes from; null when nothing is known. */
+export function payShort(job: ReachJobHead): string | null {
+  if (job.salary) return job.salary.shown;
+  if (job.payLakh === null) return null;
+  return `${job.payBasis === 'likely' ? 'Likely above' : 'Around'} ₹${String(job.payLakh)} L a year`;
+}
 
 export function payText(job: ReachJobHead): string {
   if (job.salary) return job.salary.shown;
@@ -88,8 +129,6 @@ export function payText(job: ReachJobHead): string {
   if (job.payBasis === 'yours') return `₹${lakh} L (your figure)`;
   return `₹${lakh} L, ${job.payNote ?? 'reported for the company'}`;
 }
-
-export const FITS = ['strong', 'good', 'weak'] as const;
 
 export interface Filters {
   where: Where;
@@ -117,7 +156,7 @@ export function readFilters(params: URLSearchParams): Filters {
   const where = params.get('where');
   const pay = Number(params.get('pay'));
   return {
-    where: WHERE.find((w) => w === where) ?? 'All',
+    where: WHERE.find((w) => w === where) ?? 'For you',
     q: params.get('q') ?? '',
     role: params.get('role') ?? '',
     city: params.get('city') ?? '',
@@ -155,6 +194,12 @@ function experienceFits(job: ReachJobHead, exp: string): boolean {
   if (!exp) return true;
   const years = yearsAsked(job);
   return exp === 'none' ? years === null : years !== null && years <= Number(exp);
+}
+
+export function experienceText(job: ReachJobHead): string {
+  const years = yearsAsked(job);
+  if (years === null) return 'Experience not stated';
+  return years === 0 ? 'Open to freshers' : `${String(years)}+ years`;
 }
 
 /** When it was posted, or when Reach first saw it if the source gives no date. */
@@ -203,7 +248,9 @@ const FIT_RANK = { strong: 0, good: 1, weak: 3 } as const;
 
 /** Matches first, then the better fit, then known good pay, then the newest. */
 export function byBest(minPay: number) {
-  const verdict = (j: ReachJobHead) => (j.verdict === 'match' ? 0 : j.verdict === 'maybe' ? 1 : 2);
+  const unread = (j: ReachJobHead) => j.reasons.some((r) => r.startsWith('Description not read'));
+  const verdict = (j: ReachJobHead) =>
+    j.verdict === 'match' ? 0 : j.verdict === 'out' ? 3 : unread(j) ? 2 : 1;
   const fit = (j: ReachJobHead) => (j.fit ? FIT_RANK[j.fit.level] : 2);
   const paid = (j: ReachJobHead) => ((payOf(j) ?? 0) >= minPay && j.payBasis !== 'unknown' ? 0 : 1);
   return (a: ReachJobHead, b: ReachJobHead) =>
@@ -213,9 +260,20 @@ export function byBest(minPay: number) {
     b.firstSeenAt.localeCompare(a.firstSeenAt);
 }
 
-/** By the day it was posted, newest first; within a day, the better match. */
+/** By the day it was posted, newest first; within a day, top companies, then the better match. */
 export function byNewest(minPay: number) {
   const best = byBest(minPay);
   const day = (j: ReachJobHead) => dateOf(j).slice(0, 10);
-  return (a: ReachJobHead, b: ReachJobHead) => day(b).localeCompare(day(a)) || best(a, b);
+  return (a: ReachJobHead, b: ReachJobHead) =>
+    day(b).localeCompare(day(a)) || Number(b.top) - Number(a.top) || best(a, b);
+}
+
+/** The list under headings a person thinks in. Expects the newest first. */
+export function byAge(list: ReachJobHead[], now = Date.now()) {
+  const days = (j: ReachJobHead) => (now - Date.parse(dateOf(j))) / 86_400_000;
+  return [
+    { name: 'Last 24 hours', jobs: list.filter((j) => days(j) < 1) },
+    { name: 'This week', jobs: list.filter((j) => days(j) >= 1 && days(j) < 7) },
+    { name: 'Earlier', jobs: list.filter((j) => days(j) >= 7) },
+  ].filter((g) => g.jobs.length);
 }

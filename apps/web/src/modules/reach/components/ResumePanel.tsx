@@ -7,6 +7,7 @@ import type { ReachJob, ReachResume } from '../api/reach-api';
 import { plural } from '../domain/format';
 import { useReachApi, useWrite } from '../hooks/queries';
 import s from '../reach.module.css';
+import { ChatStep } from './ChatStep';
 import { download } from './download';
 
 export function DownloadPdf({ id }: { id: string }) {
@@ -172,7 +173,14 @@ function Editor({ resume, onDone }: { resume: ReachResume; onDone: () => void })
 export function ResumePanel({ job }: { job: ReachJob }) {
   const [editing, setEditing] = useState(false);
   const [showing, setShowing] = useState(false);
-  const make = useWrite((api) => api.makeResume(job.id));
+  const api = useReachApi();
+  const [asking, setAsking] = useState(false);
+  const make = useWrite((a, from: { reply: string } | { plain: true }) =>
+    a.makeResume(job.id, from),
+  );
+  const close = () => {
+    setAsking(false);
+  };
   const resume = job.resume;
   const locked = !!resume?.lockedAt;
   return (
@@ -201,17 +209,52 @@ export function ResumePanel({ job }: { job: ReachJob }) {
           )}
         </>
       )}
-      <ErrorNote error={make.error} />
+      {!asking && <ErrorNote error={make.error} />}
+      {asking && !locked && (
+        <ChatStep
+          name={`resume-${job.id}`}
+          load={() => api.resumePrompt(job.id)}
+          busy={make.isPending}
+          error={make.error}
+          action="Make the resume"
+          onReply={(reply) => {
+            make.mutate({ reply }, { onSuccess: close });
+          }}
+        />
+      )}
+      {!resume && !asking && (
+        <span className={s.quiet}>
+          Tailoring takes one copy and paste with ChatGPT. Reach checks the answer against your own
+          resume, so nothing untrue gets in.
+        </span>
+      )}
       <div className={s.row}>
-        {!locked && (
+        {!locked && !asking && (
           <Button
             variant={resume ? 'default' : 'primary'}
-            disabled={make.isPending}
+            disabled={make.isPending || !job.description}
+            title={job.description ? undefined : 'Paste the description first'}
             onClick={() => {
-              make.mutate(undefined);
+              setAsking(true);
             }}
           >
-            {make.isPending ? 'Making it…' : resume ? 'Make again' : 'Make resume'}
+            {resume ? 'Tailor again' : 'Tailor my resume'}
+          </Button>
+        )}
+        {!locked && !resume && (
+          <Button
+            variant="ghost"
+            disabled={make.isPending}
+            onClick={() => {
+              make.mutate({ plain: true }, { onSuccess: close });
+            }}
+          >
+            Use it as it is
+          </Button>
+        )}
+        {asking && (
+          <Button variant="ghost" onClick={close}>
+            Cancel
           </Button>
         )}
         {resume && (

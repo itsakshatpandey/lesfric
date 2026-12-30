@@ -167,9 +167,8 @@ gcloud scheduler jobs create http reach-check --project lesfric --location us-ce
   --headers "x-reach-key=$(gcloud secrets versions access latest --secret reach-cron-key --project lesfric)"
 ```
 
-First thing to try afterwards: **Compare with my resume** on one job, which shows that the token
-works from Cloud Run. If it doesn't, Reach still finds and tracks jobs, and the AI parts can run
-from the laptop against the same database.
+Reach asks Claude nothing by itself. Comparing and tailoring go through ChatGPT by copy and paste,
+so the token is only needed by APKs from before 2026-12-31, whose buttons still ask Claude.
 
 The token expires after a year. Reach says so on its status line; make a new one and add it with
 `gcloud secrets versions add claude-token`.

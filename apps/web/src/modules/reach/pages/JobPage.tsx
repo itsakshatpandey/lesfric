@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Clock, GraduationCap, MapPin, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
@@ -6,27 +6,31 @@ import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import { TextArea } from '../../../shared/ui/Field';
 import type { ReachJob, ReachJobPatch } from '../api/reach-api';
 import { Answers } from '../components/Answers';
+import { ChatStep } from '../components/ChatStep';
+import { Monogram } from '../components/Monogram';
 import { OpenApplication } from '../components/OpenApplication';
 import { Changes, DownloadPdf, ResumePanel, ResumeText } from '../components/ResumePanel';
 import { SkillGaps } from '../components/SkillGaps';
 import { StageControl } from '../components/StageControl';
-import { PLACE, payText, SOURCES } from '../domain/filters';
+import { experienceText, payText, placeText, SOURCES, verdictOf } from '../domain/filters';
 import { ago } from '../domain/format';
 import { askState, asksOf, isGap, label, states } from '../domain/skills';
 import { APPLIED_STAGES } from '../domain/track';
-import { useJob, useReachState, useSkills, useWrite } from '../hooks/queries';
+import { useJob, useReachApi, useReachState, useSkills, useWrite } from '../hooks/queries';
 import s from '../reach.module.css';
 
 function Fit({ job }: { job: ReachJob }) {
-  const compare = useWrite((api) => api.compare(job.id));
+  const api = useReachApi();
+  const [asking, setAsking] = useState(false);
+  const compare = useWrite((a, reply: string) => a.compareReply(reply));
   const fit = job.fit;
   return (
     <section className={s.card}>
-      <h3>Fit</h3>
+      <h3>How it suits you</h3>
       {fit ? (
         <>
           <span>
-            <b>{fit.level}</b> · {fit.wants}
+            <b>{verdictOf(job).text}</b> · {fit.wants}
           </span>
           {fit.strengths.length > 0 && <span>Going for you: {fit.strengths.join(' · ')}</span>}
           {fit.gaps.length > 0 && <span>Also wanted: {fit.gaps.join(' · ')}</span>}
@@ -37,16 +41,30 @@ function Fit({ job }: { job: ReachJob }) {
       ) : (
         <span className={s.quiet}>Not compared yet</span>
       )}
-      <ErrorNote error={compare.error} />
-      {(!fit || fit.stale) && job.description && (
+      {(!fit || fit.stale) && job.description && !asking && (
         <Button
-          disabled={compare.isPending}
           onClick={() => {
-            compare.mutate(undefined);
+            setAsking(true);
           }}
         >
-          {compare.isPending ? 'Comparing…' : fit ? 'Compare again' : 'Compare with my resume'}
+          {fit ? 'Compare again' : 'Compare with my resume'}
         </Button>
+      )}
+      {asking && (
+        <ChatStep
+          name={`compare-${job.id}`}
+          load={() => api.comparePrompt(job.id)}
+          busy={compare.isPending}
+          error={compare.error}
+          action="Save the comparison"
+          onReply={(reply) => {
+            compare.mutate(reply, {
+              onSuccess: () => {
+                setAsking(false);
+              },
+            });
+          }}
+        />
       )}
     </section>
   );
@@ -131,6 +149,7 @@ export function JobPage() {
     return job.error ? <ErrorNote error={job.error} /> : <p className={s.quiet}>Loading…</p>;
   }
   const data = job.data;
+  const verdict = verdictOf(data);
   const sent = APPLIED_STAGES.some((stage) => stage === data.stage);
   const ready = state.data?.profileReady ?? false;
   const answered = () => {
@@ -140,17 +159,40 @@ export function JobPage() {
   };
   return (
     <div className={s.stack}>
-      <Link className={s.quiet} to="/reach">
+      <Link className={s.back} to="/reach">
         <ArrowLeft size={14} /> All jobs
       </Link>
-      <div>
-        <h2>{data.title}</h2>
-        <span className={s.quiet}>
-          {data.companyName} · {data.location || 'Place not given'} · {PLACE[data.place]} ·{' '}
-          {payText(data)} · via {SOURCES[data.origin]} · seen {ago(data.firstSeenAt)}
+      <header className={s.head}>
+        <Monogram name={data.companyName} />
+        <div className={s.about}>
+          <span className={s.company}>
+            {data.companyName}
+            {data.top && <span className={s.top}>Top company</span>}
+          </span>
+          <h1>{data.title}</h1>
+          <ul className={s.facts}>
+            <li>
+              <MapPin size={14} /> {placeText(data)}
+            </li>
+            <li>
+              <GraduationCap size={15} /> {experienceText(data)}
+            </li>
+            <li>
+              <Wallet size={14} /> {payText(data)}
+            </li>
+            <li>
+              <Clock size={14} /> {data.postedAt ? 'Posted' : 'First seen'}{' '}
+              {ago(data.postedAt ?? data.firstSeenAt)}
+            </li>
+          </ul>
+          <span className={s.quiet}>
+            {data.reasons.join(' · ')} · found through {SOURCES[data.origin]}
+          </span>
+        </div>
+        <span className={s.verdict} data-tone={verdict.tone}>
+          {verdict.text}
         </span>
-        <p>{data.reasons.join(' · ')}</p>
-      </div>
+      </header>
       {data.closedAt && <span className={s.warn}>This posting has closed.</span>}
       {!sent && params.get('applied') === '1' && (
         <div className={s.card}>

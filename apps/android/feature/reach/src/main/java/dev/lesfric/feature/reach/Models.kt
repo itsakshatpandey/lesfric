@@ -54,6 +54,8 @@ data class JobHead(
     val payBasis: String,
     val payNote: String? = null,
     val hasResume: Boolean = false,
+    /** One of the companies wanted first. */
+    val top: Boolean = false,
 )
 
 @Serializable
@@ -86,6 +88,8 @@ data class Job(
     val payBasis: String,
     val payNote: String? = null,
     val hasResume: Boolean = false,
+    /** One of the companies wanted first. */
+    val top: Boolean = false,
     val description: String? = null,
     val note: String = "",
     val resume: Resume? = null,
@@ -94,7 +98,7 @@ data class Job(
         get() = JobHead(
             id, companyId, companyName, origin, alsoOn, place, yc, title, location, url, applyUrl, postedAt, salary,
             asks, verdict, reasons, fit, stage, appliedAt, followUpAt, firstSeenAt, lastSeenAt, closedAt, group,
-            payLakh, payBasis, payNote, hasResume,
+            payLakh, payBasis, payNote, hasResume, top,
         )
 }
 
@@ -228,7 +232,14 @@ data class Summary(val added: Int = 0)
 data class FirstLook(val read: Int, val total: Int)
 
 @Serializable
-data class Ai(val enabled: Boolean, val pausedUntil: String? = null, val error: String? = null)
+data class Ai(val enabled: Boolean, val pausedUntil: String? = null, val error: String? = null, val waiting: Int = 0)
+
+/** Text to take to a chat, and how many jobs it covers. */
+@Serializable
+data class Prompt(val prompt: String, val jobs: Int = 0)
+
+@Serializable
+data class Done(val done: Int)
 
 @Serializable
 data class ReachState(

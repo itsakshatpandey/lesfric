@@ -6,6 +6,7 @@ const RATES: Record<string, number> = {
   workday: 500,
   oracle: 500,
   eightfold: 2000,
+  map: 1200,
 };
 /** Also held across all hosts: Workday's companies share one front door. */
 const TOGETHER: Record<string, number> = { workday: 334 };

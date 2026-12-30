@@ -1,4 +1,9 @@
-import type { ReachResume, ReachResumePatch } from '@lesfric/contracts';
+import type {
+  ReachMakeResume,
+  ReachPrompt,
+  ReachResume,
+  ReachResumePatch,
+} from '@lesfric/contracts';
 import { ConflictError, NotFoundError } from '../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
@@ -39,11 +44,7 @@ export class ResumesService {
    * Makes the job's resume: tailored by Claude when it can be, otherwise the full profile
    * fitted to one page. Saved answers and plain facts are filled in either way.
    */
-  async make(
-    ctx: RequestContext,
-    job: Job,
-    counter: 'resumes' | 'autoResumes' = 'resumes',
-  ): Promise<ReachResume> {
+  async make(ctx: RequestContext, job: Job, options: ReachMakeResume = {}): Promise<ReachResume> {
     const current = await this.repository.resumeForJob(ctx.userId, job.id);
     if (current?.lockedAt) {
       throw new ConflictError('LOCKED', 'This is what was sent, so it stays as it is');
@@ -53,24 +54,17 @@ export class ResumesService {
       throw new ConflictError('NO_PROFILE', 'Add your resume under My resume first');
     }
     const questions = fill(job.questions ?? usualQuestions(job.companyName), profile);
-    const blocked = await this.thinker.blocked(ctx, counter);
+    const plain =
+      !options.reply && (options.plain === true || !!(await this.thinker.blocked(ctx, 'resumes')));
     let content: ResumeContent = contentOf(profile);
     let changes: Resume['changes'] = [];
     let refused: Resume['refused'] = [];
     let gaps: string[] = [];
-    if (!blocked && job.description) {
-      const custom = customSkills(profile.skillSet.map((s) => s.name));
-      const shown = new Set(found(profile.skills.flatMap((g) => g.items).join(', ') + ',', custom));
-      const asked = new Set((job.asks ?? []).flatMap((a) => a.any));
-      // Skills saved as known that the job asks for and the resume lacks.
-      const known = profile.skillSet
-        .filter((s) => s.level === 'know' && asked.has(s.name) && !shown.has(s.name))
-        .map((s) => s.name);
-      const open = questions.map((q, i) => ({ q, id: String(i) })).filter(({ q }) => draftable(q));
-      const reply = await this.thinker.tailor(ctx, counter, job, profile, {
-        known,
-        questions: open.map(({ q, id }) => ({ id, question: q.question })),
-      });
+    if (!plain && job.description) {
+      const { known, open, extra } = this.wanted(job, profile, questions);
+      const reply = options.reply
+        ? this.thinker.tailorReply(options.reply)
+        : await this.thinker.tailor(ctx, 'resumes', job, profile, extra);
       ({ content, changes, refused } = assemble(profile, reply, known));
       gaps = reply.gaps.slice(0, 8).map((g) => g.slice(0, 200));
       for (const { id, answer } of reply.answers) {
@@ -91,11 +85,38 @@ export class ResumesService {
       pages: fitted.pages,
       lockedAt: null,
       jobDescription: null,
-      general: blocked !== null || !job.description,
+      general: plain || !job.description,
     };
     await this.repository.saveResume(ctx.userId, resume);
     await this.repository.updateJob(ctx.userId, job.id, { resumeId: resume.id });
     return this.toResponse(ctx, resume, job);
+  }
+
+  /** What to ask a chat for, to get this job's resume and answers. */
+  async prompt(ctx: RequestContext, job: Job): Promise<ReachPrompt> {
+    const profile = await this.profile(ctx);
+    if (!profile.items.length) {
+      throw new ConflictError('NO_PROFILE', 'Add your resume under My resume first');
+    }
+    if (!job.description) {
+      throw new ConflictError('NO_TEXT', "Paste the job's description first");
+    }
+    const questions = fill(job.questions ?? usualQuestions(job.companyName), profile);
+    const { extra } = this.wanted(job, profile, questions);
+    return { prompt: await this.thinker.tailorPrompt(ctx, job, profile, extra), jobs: 1 };
+  }
+
+  private wanted(job: Job, profile: Profile, questions: Answer[]) {
+    const custom = customSkills(profile.skillSet.map((s) => s.name));
+    const shown = new Set(found(profile.skills.flatMap((g) => g.items).join(', ') + ',', custom));
+    const asked = new Set((job.asks ?? []).flatMap((a) => a.any));
+    // Skills saved as known that the job asks for and the resume lacks.
+    const known = profile.skillSet
+      .filter((s) => s.level === 'know' && asked.has(s.name) && !shown.has(s.name))
+      .map((s) => s.name);
+    const open = questions.map((q, i) => ({ q, id: String(i) })).filter(({ q }) => draftable(q));
+    const extra = { known, questions: open.map(({ q, id }) => ({ id, question: q.question })) };
+    return { known, open, extra };
   }
 
   async patch(ctx: RequestContext, id: string, input: ReachResumePatch): Promise<ReachResume> {

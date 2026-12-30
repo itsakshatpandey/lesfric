@@ -3,10 +3,11 @@ import { ConflictError, NotFoundError } from '../../../shared/errors/app-error.j
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../shared/time/clock.js';
-import { assess, keyOf } from '../domain/intake.js';
-import { hiddenBySettings, judge } from '../domain/judge.js';
+import { assess, keyOf, placeOf } from '../domain/intake.js';
+import { hiddenNow, judge } from '../domain/judge.js';
 import { parseLink } from '../domain/links.js';
 import { asks } from '../domain/skills.js';
+import { isTop } from '../domain/top.js';
 import { normaliseCompany, tidy } from '../domain/text.js';
 import type { Company, Job, Settings, Source, Stage } from '../domain/types.js';
 import type { JobBoard, Posting } from '../ports.js';
@@ -191,7 +192,8 @@ export class JobsService {
       if (!jobs.length) return;
       for (const job of jobs) {
         await this.repository.updateJob(ctx.userId, job.id, {
-          ...this.judged(job, settings),
+          ...this.judged(this.placed(job), settings),
+          place: this.placed(job).place,
           ...(options.skills && {
             asks: job.description ? asks(job.description, custom) : null,
           }),
@@ -205,6 +207,18 @@ export class JobsService {
     const job = await this.repository.findJob(ctx.userId, id);
     if (!job) throw new NotFoundError('Job', id);
     return job;
+  }
+
+  /** A place left unclear is worked out again, since the rules for it have grown. */
+  private placed(job: Job): Job {
+    if (job.place !== 'remote_unclear') return job;
+    const { title, location } = job;
+    const place = placeOf(
+      { ...job, title, location, remote: true },
+      job.origin,
+      job.description ?? '',
+    );
+    return { ...job, place };
   }
 
   private judged(job: Job, settings: Settings) {
@@ -248,10 +262,11 @@ export class JobsService {
     );
     const hash = profileHash(await this.repository.getProfile(ctx.userId));
     const withResume = new Set(await this.repository.resumeJobIds(ctx.userId));
+    const now = this.clock.now();
     return (job: JobHead): ReachJobHead => {
       const company = job.companyId ? companies.get(job.companyId) : undefined;
       // Only what nothing has been done with yet can be hidden by a setting.
-      const hidden = job.stage === 'new' ? hiddenNow(job, settings) : null;
+      const hidden = job.stage === 'new' ? hiddenNow(job, settings, now) : null;
       return {
         id: job.id,
         companyId: job.companyId,
@@ -287,6 +302,7 @@ export class JobsService {
         lastSeenAt: job.lastSeenAt.toISOString(),
         closedAt: job.closedAt?.toISOString() ?? null,
         group: company?.group ?? null,
+        top: company?.favourite === true || isTop(job.companyName),
         payLakh: company?.payLakh ?? null,
         payBasis: company?.payBasis ?? 'unknown',
         payNote: company?.payNote ?? null,
@@ -294,16 +310,6 @@ export class JobsService {
       };
     };
   }
-}
-
-function hiddenNow(job: JobHead, settings: Settings): string | null {
-  if (job.origin === 'link') return null;
-  if (job.origin === 'yc' && !settings.yc) return 'YC search is off';
-  if (job.origin !== 'yc' && job.place === 'india' && !settings.india) return 'India search is off';
-  if ((job.place === 'remote_ok' || job.place === 'remote_unclear') && !settings.remote) {
-    return 'Remote search is off';
-  }
-  return hiddenBySettings(job, settings);
 }
 
 const sameSource = (a: Source, b: Source) => JSON.stringify(a) === JSON.stringify(b);

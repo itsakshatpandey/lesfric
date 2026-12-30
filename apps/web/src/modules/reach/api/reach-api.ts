@@ -7,6 +7,7 @@ import type {
   ReachJobInput,
   ReachJobPatch,
   ReachProfile,
+  ReachPrompt,
   ReachResume,
   ReachResumePatch,
   ReachSettings,
@@ -25,6 +26,7 @@ export type {
   ReachJobInput,
   ReachJobPatch,
   ReachProfile,
+  ReachPrompt,
   ReachResume,
   ReachResumePatch,
   ReachSettings,
@@ -48,8 +50,12 @@ export interface ReachApi {
   job(id: string): Promise<ReachJob>;
   addJob(input: ReachJobInput): Promise<ReachJob>;
   patchJob(id: string, patch: ReachJobPatch): Promise<ReachJob>;
-  compare(id: string): Promise<ReachJob>;
-  makeResume(jobId: string): Promise<ReachJob>;
+  /** What to send in a chat to compare the next jobs with the resume, or just one job. */
+  comparePrompt(jobId?: string): Promise<ReachPrompt>;
+  compareReply(reply: string): Promise<{ done: number }>;
+  resumePrompt(jobId: string): Promise<ReachPrompt>;
+  /** From a chat's answer, or the resume as it is, without tailoring. */
+  makeResume(jobId: string, from: { reply: string } | { plain: true }): Promise<ReachJob>;
   patchResume(id: string, patch: ReachResumePatch): Promise<ReachResume>;
   pdf(resumeId: string): Promise<{ blob: Blob; name: string }>;
   /** The whole profile as it would print. */
@@ -61,7 +67,8 @@ export interface ReachApi {
   addStarters(): Promise<{ added: number }>;
   profile(): Promise<ReachProfile>;
   saveProfile(profile: ReachProfile): Promise<ReachProfile>;
-  importProfile(text: string): Promise<{ draft: ReachProfile; check: string[] }>;
+  importPrompt(text: string): Promise<ReachPrompt>;
+  importProfile(text: string, reply: string): Promise<{ draft: ReachProfile; check: string[] }>;
   skills(): Promise<ReachSkills>;
   markSkill(mark: ReachSkillMark): Promise<ReachSkills>;
   settings(): Promise<ReachSettings>;

@@ -20,7 +20,7 @@ export function readDeShaw(html: string): Posting[] {
     return {
       externalId: str(j['id']),
       title: str(j['displayName']),
-      location: `${offices.join(' / ')}, India`,
+      location: [offices.join(' / '), 'India'].filter(Boolean).join(', '),
       url,
       applyUrl: url,
       description: null,

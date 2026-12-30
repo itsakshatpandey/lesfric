@@ -64,12 +64,15 @@ internal fun JobScreen(reach: Reach, id: String, onBack: () -> Unit, onSkill: (S
 
         item(key = "title") {
             Panel {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Monogram(data.companyName)
+                    Quiet(data.companyName, Modifier.weight(1f))
+                    VerdictBadge(head)
+                }
                 Text(data.title, style = Type.title.copy(fontSize = Type.heading.fontSize * 1.3f, lineHeight = Type.heading.lineHeight * 1.4f))
-                Quiet(
-                    "${data.companyName} · ${data.location.ifEmpty { "Place not given" }} · ${PLACE[data.place]} · " +
-                        "${payText(head)} · via ${SOURCES[data.origin] ?: data.origin} · seen ${ago(data.firstSeenAt)}",
-                )
-                if (data.reasons.isNotEmpty()) Text(data.reasons.joinToString(" · "), style = Type.body)
+                if (data.top) TopBadge()
+                Facts(head, payText(head))
+                Quiet((data.reasons + "found through ${SOURCES[data.origin] ?: data.origin}").joinToString(" · "))
                 if (data.closedAt != null) Warn("This posting has closed.")
                 if (!sent && data.closedAt == null) {
                     LButton(if (opening.busy) "Preparing…" else "Open application", {
@@ -148,24 +151,25 @@ private fun SkillGaps(job: Job, all: Map<String, SkillState>, ready: Boolean, pi
 
 @Composable
 private fun FitPanel(reach: Reach, job: Job) {
-    val compare = rememberAction()
+    var asking by rememberSaveable(job.id) { mutableStateOf(false) }
     val fit = job.fit
     Panel {
-        Heading("Fit")
+        Heading("How it suits you")
         if (fit == null) {
             Quiet("Not compared yet")
         } else {
-            Text("${fit.level.replaceFirstChar { it.uppercase() }} · ${fit.wants}", style = Type.body)
+            Text("${verdictOf(job.head).first} · ${fit.wants}", style = Type.body)
             if (fit.strengths.isNotEmpty()) Quiet("Going for you: ${fit.strengths.joinToString(" · ")}")
             if (fit.gaps.isNotEmpty()) Quiet("Also wanted: ${fit.gaps.joinToString(" · ")}")
             if (fit.stale) Quiet("Your skills have changed since this was compared.")
         }
-        ErrorNote(compare.error)
-        if ((fit == null || fit.stale) && !job.description.isNullOrEmpty()) {
-            LButton(
-                if (compare.busy) "Comparing…" else if (fit != null) "Compare again" else "Compare with my resume",
-                { compare.run { reach.repo.compare(job.id) } }, Modifier.fillMaxWidth(), enabled = !compare.busy,
-            )
+        if (asking) {
+            ChatStep("compare-${job.id}", { reach.repo.comparePrompt(job.id) }, "Save the comparison") {
+                reach.repo.compareReply(it)
+                asking = false
+            }
+        } else if ((fit == null || fit.stale) && !job.description.isNullOrEmpty()) {
+            LButton(if (fit != null) "Compare again" else "Compare with my resume", { asking = true }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -230,6 +234,7 @@ private fun PdfButtons(reach: Reach, id: String) {
 @Composable
 private fun ResumePanel(reach: Reach, job: Job) {
     val make = rememberAction()
+    var asking by rememberSaveable(job.id) { mutableStateOf(false) }
     var showing by rememberSaveable(job.id) { mutableStateOf(false) }
     var editing by rememberSaveable(job.id) { mutableStateOf(false) }
     val resume = job.resume
@@ -248,11 +253,24 @@ private fun ResumePanel(reach: Reach, job: Job) {
             if (editing && !locked) Editor(reach, resume) { editing = false }
         }
         ErrorNote(make.error)
-        if (!locked) {
+        if (asking && !locked) {
+            ChatStep("resume-${job.id}", { reach.repo.resumePrompt(job.id) }, "Make the resume") {
+                reach.repo.makeResume(job.id, it)
+                asking = false
+            }
+            TextLink("Cancel", { asking = false })
+        } else if (!locked) {
+            if (resume == null) Quiet(
+                "Tailoring takes one copy and paste with ChatGPT. Reach checks the answer against your own resume, so nothing untrue gets in.",
+            )
             LButton(
-                if (make.busy) "Making it…" else if (resume != null) "Make again" else "Make resume",
-                { make.run { reach.repo.makeResume(job.id) } }, Modifier.fillMaxWidth(),
-                variant = if (resume == null) Variant.Primary else Variant.Default, enabled = !make.busy,
+                if (resume != null) "Tailor again" else "Tailor my resume", { asking = true }, Modifier.fillMaxWidth(),
+                variant = if (resume == null) Variant.Primary else Variant.Default,
+                enabled = !make.busy && !job.description.isNullOrEmpty(),
+            )
+            if (resume == null) LButton(
+                if (make.busy) "Making it…" else "Use it as it is", { make.run { reach.repo.makeResume(job.id, null) } },
+                Modifier.fillMaxWidth(), variant = Variant.Ghost, enabled = !make.busy,
             )
         }
         if (resume != null) {

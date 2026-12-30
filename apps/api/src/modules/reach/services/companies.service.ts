@@ -4,6 +4,7 @@ import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import { cataloguePay, newStarters, type NewCompany } from '../domain/catalogue.js';
 import { parseLink } from '../domain/links.js';
+import { isTop, SWITCH_ON } from '../domain/top.js';
 import { normaliseCompany } from '../domain/text.js';
 import type { Company, Source } from '../domain/types.js';
 import type { ReachRepository } from '../repositories/reach.repository.js';
@@ -29,6 +30,25 @@ export class CompaniesService {
       ctx.userId,
       newStarters(have).map((c) => ({ ...c, id: this.ids.next() })),
     );
+  }
+
+  /** Brings in the big companies added since the catalogue was first copied. */
+  async addTop(ctx: RequestContext): Promise<void> {
+    const have = await this.repository.listCompanies(ctx.userId);
+    await this.repository.insertCompanies(
+      ctx.userId,
+      newStarters(have)
+        .filter((c) => isTop(c.name))
+        .map((c) => ({ ...c, id: this.ids.next() })),
+    );
+    for (const company of have) {
+      if (SWITCH_ON.includes(company.name)) {
+        await this.repository.updateCompany(ctx.userId, company.id, {
+          enabled: true,
+          cadence: 'hourly',
+        });
+      }
+    }
   }
 
   async create(

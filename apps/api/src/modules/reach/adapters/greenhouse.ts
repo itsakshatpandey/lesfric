@@ -41,6 +41,7 @@ export class GreenhouseBoard implements JobBoard {
     const data = obj(await this.http.json(url, { service: 'greenhouse' }));
     return {
       description: htmlToText(str(data['content'])),
+      postedAt: date(data['first_published']) ?? posting.postedAt,
       questions: questions(arr(data['questions'])),
     };
   }

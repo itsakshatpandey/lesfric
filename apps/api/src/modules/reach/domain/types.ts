@@ -30,6 +30,7 @@ export type Origin =
   | 'wwr'
   | 'hackernews'
   | 'adzuna'
+  | 'map'
   | 'link'
   | 'mail';
 
@@ -82,6 +83,8 @@ export interface Settings {
   resumesPerDay: number;
   scoreCallsPerDay: number;
   followUpDays: number;
+  /** Postings older than this are hidden. */
+  maxAgeDays: number;
   ntfyTopic: string;
 }
 
@@ -104,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
   resumesPerDay: 8,
   scoreCallsPerDay: 10,
   followUpDays: 10,
+  maxAgeDays: 30,
   ntfyTopic: '',
 };
 
@@ -134,6 +138,8 @@ export interface ReachStateDoc {
   usage: Usage;
   aiPausedUntil: Date | null;
   aiError: string | null;
+  /** The rules and companies the stored data was last brought up to. */
+  version?: number;
 }
 
 export interface Salary {

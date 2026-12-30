@@ -43,13 +43,21 @@ export class GoogleBoard implements JobBoard {
 
   async list(): Promise<Listing> {
     const found = new Map<string, Posting>();
+    let failed: unknown;
+    let read = 0;
     for (const q of SEARCHES) {
       // The results page is allowed by robots.txt, but `page=` is not.
       const url = `${PAGE}/?location=India&target_level=EARLY&q=${encodeURIComponent(q)}&sort_by=date`;
-      for (const p of readGoogle(await this.http.text(url, { service: 'google' }))) {
-        found.set(p.externalId, p);
+      try {
+        const page = readGoogle(await this.http.text(url, { service: 'google' }));
+        read++;
+        for (const p of page) found.set(p.externalId, p);
+      } catch (err) {
+        // One search without a list of jobs must not lose what the others found.
+        failed = err;
       }
     }
+    if (!read) throw failed;
     return { postings: [...found.values()], total: found.size, complete: false };
   }
 

@@ -46,7 +46,7 @@ internal fun SkillsTab(reach: Reach, header: @Composable () -> Unit, onSkill: (S
     val revision by reach.repo.revision.collectAsState()
     val jobs = load(Unit, revision) { reach.repo.jobs() }
     val skills = load(Unit, revision) { reach.repo.skills() }
-    var where by rememberSaveable { mutableStateOf("All") }
+    var where by rememberSaveable { mutableStateOf("For you") }
     var role by rememberSaveable { mutableStateOf("") }
     var more by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }

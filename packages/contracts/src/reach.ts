@@ -155,7 +155,29 @@ export const ReachSkillMarkSchema = z.strictObject({
 });
 export type ReachSkillMark = z.infer<typeof ReachSkillMarkSchema>;
 
-export const ReachImportSchema = z.strictObject({ text: z.string().min(100).max(30_000) });
+/** What an AI chat answered, pasted by the user. */
+const Reply = z.string().min(2).max(300_000);
+export const ReachReplySchema = z.strictObject({ reply: Reply });
+
+export const ReachImportSchema = z.strictObject({
+  text: z.string().min(100).max(30_000),
+  reply: Reply.optional(),
+});
+
+export const ReachMakeResumeSchema = z.strictObject({
+  /** A chat's answer to the job's prompt. */
+  reply: Reply.optional(),
+  /** The full resume, without asking any AI. */
+  plain: z.boolean().optional(),
+});
+export type ReachMakeResume = z.infer<typeof ReachMakeResumeSchema>;
+
+/** A prompt to take to an AI chat. */
+export interface ReachPrompt {
+  prompt: string;
+  /** Jobs it covers. */
+  jobs: number;
+}
 
 export const ReachSettingsSchema = z.strictObject({
   gradYear: z.int().min(2024).max(2035).default(2027),
@@ -184,6 +206,8 @@ export const ReachSettingsSchema = z.strictObject({
   resumesPerDay: z.int().min(0).max(30).default(8),
   scoreCallsPerDay: z.int().min(0).max(40).default(10),
   followUpDays: z.int().min(1).max(60).default(10),
+  /** Postings older than this are hidden. */
+  maxAgeDays: z.int().min(1).max(365).default(30),
   /** A private ntfy.sh topic for phone notifications. Empty is off. */
   ntfyTopic: z
     .string()
@@ -268,6 +292,7 @@ export type ReachOrigin =
   | 'wwr'
   | 'hackernews'
   | 'adzuna'
+  | 'map'
   | 'link'
   | 'mail';
 
@@ -325,6 +350,8 @@ export interface ReachJobHead {
   lastSeenAt: string;
   closedAt: string | null;
   group: ReachGroup | null;
+  /** One of the companies wanted first: big tech, banks, trading firms and favourites. */
+  top: boolean;
   payLakh: number | null;
   payBasis: ReachPayBasis;
   payNote: string | null;

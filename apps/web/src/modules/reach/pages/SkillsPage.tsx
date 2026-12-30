@@ -19,7 +19,7 @@ export function SkillsPage() {
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
-  const where = WHERE.find((w) => w === params.get('where')) ?? 'All';
+  const where = WHERE.find((w) => w === params.get('where')) ?? 'For you';
   const role = params.get('role') ?? '';
   const all = useMemo(() => states(skills.data), [skills.data]);
   const found = useMemo(
@@ -59,7 +59,7 @@ export function SkillsPage() {
           options={WHERE}
           value={where}
           onChange={(v) => {
-            set('where', v === 'All' ? '' : v);
+            set('where', v === 'For you' ? '' : v);
           }}
         />
       </div>

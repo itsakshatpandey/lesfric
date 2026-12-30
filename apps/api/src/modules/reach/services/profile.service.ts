@@ -1,4 +1,4 @@
-import type { ReachProfile, ReachSkills, ReachSkillMark } from '@lesfric/contracts';
+import type { ReachPrompt, ReachProfile, ReachSkills, ReachSkillMark } from '@lesfric/contracts';
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import { resumeText } from '../domain/resume.js';
@@ -33,8 +33,12 @@ export class ProfileService {
   }
 
   /** Reads pasted text into the form. Nothing is saved until the user has checked it. */
-  async read(ctx: RequestContext, text: string): Promise<{ draft: ReachProfile; check: string[] }> {
-    const read = await this.thinker.read(ctx, text);
+  async read(
+    ctx: RequestContext,
+    text: string,
+    reply?: string,
+  ): Promise<{ draft: ReachProfile; check: string[] }> {
+    const read = reply ? this.thinker.importReply(reply) : await this.thinker.read(ctx, text);
     const source = squash(text);
     const check: string[] = [];
     const cut = (value: string, max: number) => value.trim().slice(0, max);
@@ -93,6 +97,11 @@ export class ProfileService {
       answers: (await this.full(ctx)).answers,
     };
     return { draft, check };
+  }
+
+  /** What to ask a chat for, to read pasted resume text. */
+  prompt(text: string): ReachPrompt {
+    return { prompt: this.thinker.importPrompt(text), jobs: 0 };
   }
 
   async skills(ctx: RequestContext): Promise<ReachSkills> {

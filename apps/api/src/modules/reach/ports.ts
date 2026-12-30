@@ -24,10 +24,16 @@ export interface Listing {
   present?: string[];
 }
 
+/** Whether a page of a newest-first list is wholly older than wanted. */
+export const pastSince = (page: { postedAt: Date | null }[], since: Date | undefined): boolean =>
+  !!since && page.length > 0 && page.every((p) => p.postedAt !== null && p.postedAt < since);
+
 export interface ListOptions {
   seen: SeenStore;
   /** So that pages with a telling address are read only when the title fits. */
   titleFits: (title: string) => boolean;
+  /** Older postings aren't wanted, so lists that are newest first can stop there. */
+  since?: Date;
 }
 
 export type Detail = Partial<Posting> & { questions?: Answer[] };
@@ -45,6 +51,8 @@ export interface SeenStore {
 
 /** A posting from YC, a remote board or Adzuna, which list many companies. */
 export interface BoardPosting extends Posting {
+  /** When the source first saw it, for one that says so. */
+  firstSeenAt?: Date;
   company: string;
   /** Countries it is open to, when the board lists them. Empty is anywhere. */
   allowed?: string[];
@@ -54,7 +62,16 @@ export interface BoardPosting extends Posting {
 export interface Aggregator {
   /** The key its last read is remembered under. */
   name: string;
-  origin: 'yc' | 'himalayas' | 'remoteok' | 'remotive' | 'jobicy' | 'wwr' | 'hackernews' | 'adzuna';
+  origin:
+    | 'yc'
+    | 'himalayas'
+    | 'remoteok'
+    | 'remotive'
+    | 'jobicy'
+    | 'wwr'
+    | 'hackernews'
+    | 'adzuna'
+    | 'map';
   everyHours: number;
   read(seen: SeenStore): Promise<BoardPosting[]>;
   /** The description, for boards whose list has none. */

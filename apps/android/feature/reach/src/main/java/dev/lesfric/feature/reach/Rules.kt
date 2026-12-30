@@ -55,7 +55,7 @@ fun skillLine(job: JobHead, all: Map<String, SkillState>, ready: Boolean): Strin
     return if (found.required > 0) "Has everything it asks for" else "No skills are required by name"
 }
 
-val WHERE = listOf("All", "India", "YC", "Remote")
+val WHERE = listOf("For you", "Top companies", "Remote", "Startups", "All", "Saved")
 val ROLES = listOf("Backend", "Frontend", "Full stack", "AI and ML", "Data", "Quant", "Infrastructure", "Other")
 
 private val ROLE_RULES = listOf(
@@ -78,27 +78,71 @@ val CITIES = listOf(
 val SOURCES = mapOf(
     "feed" to "Company site", "yc" to "Y Combinator", "himalayas" to "Himalayas", "remoteok" to "Remote OK",
     "remotive" to "Remotive", "jobicy" to "Jobicy", "wwr" to "We Work Remotely", "hackernews" to "Hacker News",
-    "adzuna" to "Jobs by Adzuna", "link" to "Added by you", "mail" to "LinkedIn mail",
+    "adzuna" to "Jobs by Adzuna", "map" to "career-ops Map", "link" to "Added by you", "mail" to "LinkedIn mail",
 )
 
 val PLACE = mapOf(
-    "india" to "India", "remote_ok" to "Remote, open to India", "remote_unclear" to "Remote, doesn't say if India is allowed",
+    "india" to "India", "remote_ok" to "Remote, open to India", "remote_unclear" to "Remote, may not allow India",
     "abroad" to "Outside India", "restricted" to "Not open to India",
 )
 
 val GROUPS = listOf("product", "quant", "startup", "services", "other")
 
 val STAGES = linkedMapOf(
-    "new" to "New", "shortlisted" to "Shortlisted", "skipped" to "Skipped", "applied" to "Applied",
+    "new" to "New", "shortlisted" to "Saved", "skipped" to "Skipped", "applied" to "Applied",
     "test" to "Test", "interview" to "Interview", "offer" to "Offer", "rejected" to "Rejected",
 )
 fun stageName(stage: String) = STAGES[stage] ?: stage
 
 val SKIP_REASONS = listOf("Too senior", "Wrong role", "Place", "Pay", "Not this company")
 
+/** The description reads like a role for experienced people, though it names no number of years. */
+fun readsSenior(job: JobHead) = job.reasons.any { it.contains("experienced people", ignoreCase = true) }
+
+enum class Tone { Good, Fair, Doubt }
+
+/** How suitable it looks, in words that need no explaining. */
+fun verdictOf(job: JobHead): Pair<String, Tone> = when {
+    job.verdict == "out" -> "Ruled out" to Tone.Doubt
+    job.fit?.level == "strong" -> "Strong match" to Tone.Good
+    job.fit?.level == "good" -> "Good match" to Tone.Good
+    job.fit?.level == "weak" -> "Weak match" to Tone.Doubt
+    readsSenior(job) -> "Might be senior" to Tone.Doubt
+    job.verdict == "match" -> "Good match" to Tone.Good
+    else -> "Worth a look" to Tone.Fair
+}
+
+fun placeText(job: JobHead): String {
+    val city = job.location.trimStart(',', ' ')
+    val place = PLACE[job.place] ?: job.place
+    return if (job.place == "india") city.ifEmpty { "India" } else if (city.isEmpty()) place else "$city · $place"
+}
+
+fun experienceText(job: JobHead) = when (val years = yearsAsked(job)) {
+    null -> "Experience not stated"
+    0 -> "Open to freshers"
+    else -> "$years+ years"
+}
+
+/** The same as payText without where the figure comes from; null when nothing is known. */
+fun payShort(job: JobHead): String? = job.salary?.shown
+    ?: job.payLakh?.let { "${if (job.payBasis == "likely") "Likely above" else "Around"} ₹${lakh(it)} L a year" }
+
+/** The list under headings a person thinks in. Expects the newest first. */
+fun byAge(jobs: List<JobHead>, now: Instant = Instant.now()): List<Pair<String, List<JobHead>>> {
+    fun days(job: JobHead) = Duration.between(Instant.parse(dateOf(job)), now).seconds / 86_400.0
+    return listOf(
+        "Last 24 hours" to jobs.filter { days(it) < 1 },
+        "This week" to jobs.filter { days(it) >= 1 && days(it) < 7 },
+        "Earlier" to jobs.filter { days(it) >= 7 },
+    ).filter { it.second.isNotEmpty() }
+}
+
 fun inWhere(job: JobHead, where: String) = when (where) {
-    "India" -> job.place == "india"
-    "YC" -> job.origin == "yc" || "yc" in job.alsoOn || job.yc != null
+    "For you" -> !readsSenior(job) && job.fit?.level != "weak"
+    "Top companies" -> job.top
+    "Startups" -> job.origin == "yc" || "yc" in job.alsoOn || job.yc != null || job.group == "startup"
+    "Saved" -> job.stage == "shortlisted"
     "Remote" -> job.place == "remote_ok" || job.place == "remote_unclear"
     else -> true
 }
@@ -121,7 +165,7 @@ fun payText(job: JobHead) = job.salary?.shown ?: companyPay(job.payLakh, job.pay
 
 @Serializable
 data class Filters(
-    val where: String = "All",
+    val where: String = "For you",
     val q: String = "",
     val role: String = "",
     val city: String = "",
@@ -214,13 +258,21 @@ fun passes(job: JobHead, f: Filters, all: Map<String, SkillState>, now: Instant 
 
 /** Matches first, then the better fit, then known good pay, then the newest. */
 fun byBest(minPay: Double): Comparator<JobHead> =
-    compareBy<JobHead> { if (it.verdict == "match") 0 else if (it.verdict == "maybe") 1 else 2 }
+    compareBy<JobHead> {
+        when {
+            it.verdict == "match" -> 0
+            it.verdict == "out" -> 3
+            it.reasons.any { r -> r.startsWith("Description not read") } -> 2
+            else -> 1
+        }
+    }
         .thenBy { when (it.fit?.level) { "strong" -> 0; "good" -> 1; "weak" -> 3; else -> 2 } }
         .thenBy { if ((payOf(it) ?: 0.0) >= minPay && it.payBasis != "unknown") 0 else 1 }
         .thenByDescending { it.firstSeenAt }
 
-/** By the day it was posted, newest first; within a day, the better match. */
-fun byNewest(minPay: Double): Comparator<JobHead> = compareByDescending<JobHead> { dateOf(it).take(10) }.then(byBest(minPay))
+/** By the day it was posted, newest first; within a day, top companies, then the better match. */
+fun byNewest(minPay: Double): Comparator<JobHead> = compareByDescending<JobHead> { dateOf(it).take(10) }
+    .thenByDescending { it.top }.then(byBest(minPay))
 
 val APPLIED_STAGES = setOf("applied", "test", "interview", "offer", "rejected")
 

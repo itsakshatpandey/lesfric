@@ -63,6 +63,13 @@ export function parseLink(value: string): Link | null {
       externalId: rest[1] === 'job' ? `/${rest.slice(1).join('/')}` : null,
     };
   }
+  if (/^[a-z0-9.-]+\.oraclecloud\.com$/.test(host)) {
+    const site = parts[parts.indexOf('sites') + 1];
+    const at = parts.indexOf('job');
+    if (!parts.includes('sites') || !ok(site)) return null;
+    const id = at >= 0 ? parts[at + 1] : undefined;
+    return { source: { kind: 'oracle', host, site }, externalId: ok(id) ? id : null };
+  }
   if (host === 'amazon.jobs' || host === 'www.amazon.jobs') {
     const at = parts.indexOf('jobs');
     const id = at >= 0 ? parts[at + 1] : undefined;

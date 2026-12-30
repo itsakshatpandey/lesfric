@@ -1,3 +1,4 @@
+import type { ReachPrompt } from '@lesfric/contracts';
 import { z } from 'zod';
 import { ConflictError } from '../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../shared/http/request-context.js';
@@ -11,9 +12,13 @@ import {
   IMPORT_SYSTEM,
   jobBlock,
   resumeBlock,
+  shortened,
   TAILOR_SCHEMA,
   TAILOR_SYSTEM,
 } from '../domain/prompts.js';
+import { hiddenNow } from '../domain/judge.js';
+import { chatPrompt, entriesOf, oneObject } from '../domain/reply.js';
+import { isTop } from '../domain/top.js';
 import { EMPTY_PROFILE, type Job, type Profile, type Usage } from '../domain/types.js';
 import { ThinkerError, type Thinker } from '../ports.js';
 import type { JobHead, ReachRepository } from '../repositories/reach.repository.js';
@@ -21,6 +26,11 @@ import { profileHash } from './fit-hash.js';
 import type { RunsService } from './runs.service.js';
 
 const PER_CALL = 10;
+/** A chat takes a longer prompt than a call, at the price of a shorter look at each. */
+const PER_PROMPT = 20;
+const PROMPT_CHARS = 2400;
+/** Enough of a job's id to tell it from the others, and short enough to be copied right. */
+const shortId = (id: string) => id.slice(-10);
 const HOUR = 3_600_000;
 const TOKEN_EXPIRED =
   'The Claude token has expired. Run `claude setup-token` and update the secret.';
@@ -28,20 +38,17 @@ const TOKEN_EXPIRED =
 const str = z.string();
 const strings = z.array(str);
 
-const Comparison = z.object({
-  jobs: z.array(
-    z.object({
-      id: str,
-      level: z.enum(['strong', 'good', 'weak']),
-      wants: str,
-      strengths: strings,
-      gaps: strings,
-      otherSkills: strings,
-      years: z.number().nullable(),
-      freshersOk: z.boolean().nullable(),
-    }),
-  ),
+const Compared = z.object({
+  id: str,
+  level: z.enum(['strong', 'good', 'weak']),
+  wants: str,
+  strengths: strings,
+  gaps: strings,
+  otherSkills: strings,
+  years: z.number().nullable(),
+  freshersOk: z.boolean().nullable(),
 });
+const Comparison = z.object({ jobs: z.array(Compared) });
 
 const Tailoring = z.object({
   items: z.array(z.object({ id: str, bullets: z.array(z.object({ id: str, text: str })) })),
@@ -79,6 +86,23 @@ export type Imported = z.infer<typeof Imported>;
 export type TailorReply = z.infer<typeof Tailoring>;
 
 type Counter = 'scoreCalls' | 'resumes' | 'autoResumes';
+
+export interface TailorExtra {
+  known: string[];
+  questions: { id: string; question: string }[];
+}
+
+const BAD_REPLY =
+  'That answer is incomplete or not in the asked-for shape. Copy it again, or ask the chat to send only the JSON.';
+
+const tailorText = (profile: Profile, gradYear: number, job: Job, extra: TailorExtra) =>
+  [
+    candidate(profile, gradYear),
+    `Skill groups on the resume: ${JSON.stringify(profile.skills.map((g) => ({ id: g.id, group: g.group, items: g.items })))}`,
+    `known: ${JSON.stringify(extra.known)}`,
+    jobBlock('1', job, 9000),
+    `Questions: ${JSON.stringify(extra.questions)}`,
+  ].join('\n\n');
 
 /** Everything that asks Claude: within the day's limits, and pausing when it says to. */
 export class ThinkerService {
@@ -144,28 +168,125 @@ export class ThinkerService {
       for (const result of reply.jobs) {
         const job = batch[Number(result.id) - 1];
         if (!job) continue;
-        const { id, otherSkills, ...fit } = result;
-        const text = (job.description ?? '').toLowerCase();
-        const out = result.freshersOk === false && job.verdict === 'maybe';
-        await this.repository.updateJob(ctx.userId, job.id, {
-          fit: {
-            ...fit,
-            strengths: fit.strengths.slice(0, 4),
-            gaps: fit.gaps.slice(0, 3),
-            // Only what the posting itself says.
-            otherSkills: otherSkills.filter((s) => s && text.includes(s.toLowerCase())).slice(0, 6),
-            profileHash: profileHash(profile),
-            at: this.clock.now(),
-          },
-          ...(out && {
-            verdict: 'out' as const,
-            reasons: ['Not open to freshers, going by the description'],
-          }),
-        });
+        await this.keep(ctx, job, result, profile);
         done++;
       }
     }
     return done;
+  }
+
+  private async keep(
+    ctx: RequestContext,
+    job: Job,
+    result: z.infer<typeof Compared>,
+    profile: Profile,
+  ) {
+    const { id, otherSkills, ...fit } = result;
+    const text = (job.description ?? '').toLowerCase();
+    const out = result.freshersOk === false && job.verdict === 'maybe';
+    await this.repository.updateJob(ctx.userId, job.id, {
+      fit: {
+        ...fit,
+        wants: fit.wants.slice(0, 400),
+        strengths: fit.strengths.slice(0, 4),
+        gaps: fit.gaps.slice(0, 3),
+        // Only what the posting itself says.
+        otherSkills: otherSkills.filter((s) => s && text.includes(s.toLowerCase())).slice(0, 6),
+        profileHash: profileHash(profile),
+        at: this.clock.now(),
+      },
+      ...(out && {
+        verdict: 'out' as const,
+        reasons: ['Not open to freshers, going by the description'],
+      }),
+    });
+  }
+
+  /** The prompt that compares the next waiting jobs, or one job, in a chat of the user's own. */
+  async comparePrompt(ctx: RequestContext, job?: Job): Promise<ReachPrompt> {
+    const profile = await this.profile(ctx);
+    if (!profile.items.length) throw new ConflictError('NO_PROFILE', 'Add your resume first');
+    if (job && !job.description) {
+      throw new ConflictError('NO_TEXT', "Paste the job's description to compare it");
+    }
+    const settings = await this.runs.settings(ctx);
+    const batch: Job[] = job ? [job] : [];
+    if (!job) {
+      for (const id of (await this.queue(ctx)).slice(0, PER_PROMPT)) {
+        const found = await this.repository.findJob(ctx.userId, id);
+        if (found?.description) batch.push(found);
+      }
+    }
+    if (!batch.length) return { prompt: '', jobs: 0 };
+    const blocks = batch.map((j) =>
+      jobBlock(
+        shortId(j.id),
+        { ...j, description: shortened(j.description ?? '', job ? 9000 : PROMPT_CHARS) },
+        9000,
+      ),
+    );
+    return {
+      prompt: chatPrompt(
+        COMPARE_SYSTEM,
+        `${candidate(profile, settings.gradYear)}\n\n${blocks.join('\n\n')}`,
+        COMPARE_SCHEMA,
+      ),
+      jobs: batch.length,
+    };
+  }
+
+  /** Reads a chat's comparison. What is whole is kept, even if the answer was cut short. */
+  async compareReply(ctx: RequestContext, reply: string): Promise<number> {
+    const profile = await this.profile(ctx);
+    const known = new Map(
+      (await this.repository.listJobHeads(ctx.userId)).map((j) => [shortId(j.id), j.id]),
+    );
+    let done = 0;
+    for (const entry of entriesOf(reply, 'jobs')) {
+      const result = Compared.safeParse(entry);
+      const id = result.success ? known.get(result.data.id.trim()) : undefined;
+      const job = id ? await this.repository.findJob(ctx.userId, id) : null;
+      if (!result.success || !job) continue;
+      await this.keep(ctx, job, result.data, profile);
+      done++;
+    }
+    if (!done) {
+      throw new ConflictError(
+        'BAD_REPLY',
+        'No comparison was found in that. Copy the whole answer, with the Copy button under it.',
+      );
+    }
+    return done;
+  }
+
+  async tailorPrompt(
+    ctx: RequestContext,
+    job: Job,
+    profile: Profile,
+    extra: TailorExtra,
+  ): Promise<string> {
+    const settings = await this.runs.settings(ctx);
+    return chatPrompt(
+      TAILOR_SYSTEM,
+      tailorText(profile, settings.gradYear, job, extra),
+      TAILOR_SCHEMA,
+    );
+  }
+
+  tailorReply(reply: string): TailorReply {
+    const read = Tailoring.safeParse(oneObject(reply));
+    if (!read.success) throw new ConflictError('BAD_REPLY', BAD_REPLY);
+    return read.data;
+  }
+
+  importPrompt(text: string): string {
+    return chatPrompt(IMPORT_SYSTEM, resumeBlock(text), IMPORT_SCHEMA);
+  }
+
+  importReply(reply: string): Imported {
+    const read = Imported.safeParse(oneObject(reply));
+    if (!read.success) throw new ConflictError('BAD_REPLY', BAD_REPLY);
+    return read.data;
   }
 
   async tailor(
@@ -173,18 +294,12 @@ export class ThinkerService {
     counter: 'resumes' | 'autoResumes',
     job: Job,
     profile: Profile,
-    extra: { known: string[]; questions: { id: string; question: string }[] },
+    extra: TailorExtra,
   ): Promise<TailorReply> {
     const settings = await this.runs.settings(ctx);
     return this.ask(ctx, counter, {
       system: TAILOR_SYSTEM,
-      prompt: [
-        candidate(profile, settings.gradYear),
-        `Skill groups on the resume: ${JSON.stringify(profile.skills.map((g) => ({ id: g.id, group: g.group, items: g.items })))}`,
-        `known: ${JSON.stringify(extra.known)}`,
-        jobBlock('1', job, 9000),
-        `Questions: ${JSON.stringify(extra.questions)}`,
-      ].join('\n\n'),
+      prompt: tailorText(profile, settings.gradYear, job, extra),
       schema: TAILOR_SCHEMA,
       parse: Tailoring,
     });
@@ -212,14 +327,18 @@ export class ThinkerService {
         .filter((c) => c.payBasis === 'reported' || c.payBasis === 'likely')
         .map((c) => c.id),
     );
-    const month = this.clock.now().getTime() - 30 * 86_400_000;
+    const settings = await this.runs.settings(ctx);
+    const now = this.clock.now();
+    const week = now.getTime() - 7 * 86_400_000;
     const date = (job: { postedAt: Date | null; firstSeenAt: Date }) =>
       (job.postedAt ?? job.firstSeenAt).getTime();
     const rank = (job: JobHead) =>
       (job.verdict === 'match' ? 4 : 0) +
-      (date(job) > month ? 2 : 0) +
+      (isTop(job.companyName) ? 3 : 0) +
+      (date(job) > week ? 2 : 0) +
       (job.companyId && paying.has(job.companyId) ? 1 : 0);
     return (await this.repository.fitQueue(ctx.userId))
+      .filter((j) => j.stage === 'shortlisted' || !hiddenNow(j, settings, now))
       .sort((a, b) => rank(b) - rank(a) || date(b) - date(a))
       .map((j) => j.id);
   }

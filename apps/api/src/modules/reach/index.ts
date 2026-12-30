@@ -7,6 +7,7 @@ import { Ntfy } from './adapters/ntfy.js';
 import { Http } from './adapters/http.js';
 import { Limiter } from './adapters/limiter.js';
 import { Adzuna } from './adapters/remote/adzuna.js';
+import { CareerOpsMap } from './adapters/remote/career-ops-map.js';
 import { HackerNews } from './adapters/remote/hackernews.js';
 import { Himalayas } from './adapters/remote/himalayas.js';
 import { Jobicy } from './adapters/remote/jobicy.js';
@@ -32,6 +33,7 @@ import { ProfileService } from './services/profile.service.js';
 import { ResumesService } from './services/resumes.service.js';
 import { RunsService } from './services/runs.service.js';
 import { ThinkerService } from './services/thinker.service.js';
+import { UpgradeService } from './services/upgrade.service.js';
 
 export interface ReachModuleDeps {
   conn: Connection;
@@ -64,6 +66,7 @@ export async function createReachModule({
     new Jobicy(http),
     new WeWorkRemotely(http),
     new HackerNews(http),
+    new CareerOpsMap(http, boards),
     ...(appId && appKey ? [new Adzuna(http, appId, appKey)] : []),
   ];
 
@@ -91,13 +94,13 @@ export async function createReachModule({
   const jobs = new JobsService(repository, runs, resumes, boards, ids, clock);
   const profile = new ProfileService(repository, jobs, thinker, ids);
   const mail = new MailService(repository, runs, jobs, ids, clock);
+  const upgrade = new UpgradeService(repository, companies, jobs, ids);
   const cron = new CronService(
     repository,
     runs,
+    upgrade,
     finder,
-    thinker,
     jobs,
-    resumes,
     new Ntfy(http),
     ids,
     clock,
@@ -115,6 +118,7 @@ export async function createReachModule({
       profile,
       thinker,
       mail,
+      upgrade,
     }),
     openRouter: createOpenRouter({ key: config.REACH_CRON_KEY, cron }),
   };

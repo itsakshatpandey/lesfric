@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -122,6 +125,51 @@ internal fun Tag(text: String, strong: Boolean = false) {
         modifier = Modifier.background(if (strong) Tokens.signal else Color.Transparent, Pill)
             .border(1.dp, if (strong) Color.Transparent else Tokens.lineStrong, Pill).padding(horizontal = 10.dp, vertical = 3.dp),
     )
+}
+
+/** The company's first letter on a colour that stays the same for it. */
+@Composable
+internal fun Monogram(name: String) {
+    val hue = name.fold(0) { h, c -> (h * 31 + c.code) % 360 }.toFloat()
+    val fill = if (Tokens.dark) Color.hsl(hue, 0.22f, 0.24f) else Color.hsl(hue, 0.32f, 0.90f)
+    val ink = if (Tokens.dark) Color.hsl(hue, 0.45f, 0.80f) else Color.hsl(hue, 0.38f, 0.30f)
+    Box(Modifier.size(40.dp).background(fill, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+        Text(name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?", style = Type.name.copy(color = ink))
+    }
+}
+
+@Composable
+private fun Badge(text: String, fill: Color, ink: Color) = Text(
+    text, style = Type.label.copy(color = ink), maxLines = 1,
+    modifier = Modifier.background(fill, Pill).padding(horizontal = 10.dp, vertical = 3.dp),
+)
+
+@Composable
+internal fun TopBadge() = Badge("Top company", Tokens.tint, Tokens.onTint)
+
+@Composable
+internal fun VerdictBadge(job: JobHead) {
+    val (text, tone) = verdictOf(job)
+    when (tone) {
+        Tone.Good -> Badge(text, Tokens.signal, Tokens.onSignal)
+        Tone.Fair -> Badge(text, Tokens.raised, Tokens.text2)
+        Tone.Doubt -> Badge(text, Tokens.warn.copy(alpha = 0.14f), Tokens.warn)
+    }
+}
+
+/** Place, experience, pay and age, each on a line of its own or beside the next when there is room. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Facts(job: JobHead, pay: String?) {
+    val age = "${if (job.postedAt != null) "Posted" else "First seen"} ${ago(dateOf(job))}"
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        listOfNotNull(placeText(job), experienceText(job), pay, age).forEach { text ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.size(5.dp).background(Tokens.signal, CircleShape))
+                Text(text, style = Type.bodySmall.copy(color = Tokens.text))
+            }
+        }
+    }
 }
 
 /** Filled for a skill on the resume, ringed when known, half while learning, hollow when missing. */

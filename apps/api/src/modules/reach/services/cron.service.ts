@@ -2,39 +2,35 @@ import type { ReachMail } from '@lesfric/contracts';
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../shared/time/clock.js';
+import { READS_SENIOR } from '../domain/judge.js';
 import type { Summary } from '../domain/types.js';
 import type { Notifier } from '../ports.js';
 import type { ReachRepository } from '../repositories/reach.repository.js';
 import type { FinderService } from './finder.service.js';
 import type { JobsService } from './jobs.service.js';
 import type { MailService } from './mail.service.js';
-import type { ResumesService } from './resumes.service.js';
 import type { RunsService } from './runs.service.js';
-import type { ThinkerService } from './thinker.service.js';
+import type { UpgradeService } from './upgrade.service.js';
 
 const CHECK_MS = 500_000;
-const COMPARE_CALLS = 3;
 
 export interface CronResult {
   skipped: boolean;
   summary: Summary | null;
-  compared: number;
-  resumes: number;
   announced: number;
   problems: string[];
 }
 
-/** The scheduled run: find, compare, draft, then say what is new. */
+/** The scheduled run: find, then say what is new. It never asks an AI by itself. */
 export class CronService {
   private running = false;
 
   constructor(
     private readonly repository: ReachRepository,
     private readonly runs: RunsService,
+    private readonly upgrade: UpgradeService,
     private readonly finder: FinderService,
-    private readonly thinker: ThinkerService,
     private readonly jobs: JobsService,
-    private readonly resumes: ResumesService,
     private readonly notifier: Notifier,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
@@ -46,8 +42,6 @@ export class CronService {
     const result: CronResult = {
       skipped: false,
       summary: null,
-      compared: 0,
-      resumes: 0,
       announced: 0,
       problems: [],
     };
@@ -90,39 +84,14 @@ export class CronService {
       }
     };
     await part('check', async () => {
+      await this.upgrade.run(ctx);
       const deadline = new Date(this.clock.now().getTime() + CHECK_MS);
       result.summary = await this.finder.check(ctx, { deadline });
       if (!result.summary) result.skipped = true;
     });
-    // Another run holds the lock and will do the rest.
+    // Another run holds the lock and will say what is new.
     if (result.skipped) return;
-    await part('compare', async () => {
-      if (await this.thinker.blocked(ctx, 'scoreCalls')) return;
-      result.compared += await this.thinker.compare(ctx, { calls: COMPARE_CALLS });
-    });
-    await part('resumes', () => this.draft(ctx, result));
     await part('notify', () => this.notify(ctx, result));
-  }
-
-  private async draft(ctx: RequestContext, result: CronResult) {
-    const made = new Set(await this.repository.resumeJobIds(ctx.userId));
-    const best = (await this.repository.listJobHeads(ctx.userId)).filter(
-      (j) =>
-        !j.closedAt &&
-        !made.has(j.id) &&
-        j.verdict === 'match' &&
-        j.fit?.level === 'strong' &&
-        (j.stage === 'new' || j.stage === 'shortlisted'),
-    );
-    // The newest first, since those are still worth applying to.
-    best.sort(
-      (a, b) => (b.postedAt ?? b.firstSeenAt).getTime() - (a.postedAt ?? a.firstSeenAt).getTime(),
-    );
-    for (const head of best) {
-      if (await this.thinker.blocked(ctx, 'autoResumes')) return;
-      await this.resumes.make(ctx, await this.jobs.find(ctx, head.id), 'autoResumes');
-      result.resumes++;
-    }
   }
 
   private async notify(ctx: RequestContext, result: CronResult) {
@@ -132,13 +101,18 @@ export class CronService {
       (j) =>
         !j.closedAt &&
         j.stage === 'new' &&
-        (j.verdict === 'match' || (j.verdict === 'maybe' && j.fit?.level === 'strong')),
+        (j.verdict === 'match' ||
+          (j.verdict === 'maybe' &&
+            (j.fit?.level === 'strong' ||
+              (j.top && j.fit?.level !== 'weak' && j.reasons[0] !== READS_SENIOR)))),
     );
     const heads = new Map(
       (await this.repository.listJobHeads(ctx.userId)).map((j) => [j.id, j.announcedAt]),
     );
     const news = fresh.filter((j) => !heads.get(j.id));
     if (!news.length) return;
+    // The companies wanted most are named first.
+    news.sort((a, b) => Number(b.top) - Number(a.top));
     const lines = news.slice(0, 5).map((j) => `${j.title}, ${j.companyName}`);
     await this.notifier.send(
       settings.ntfyTopic,

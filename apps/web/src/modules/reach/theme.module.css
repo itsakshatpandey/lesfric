@@ -1,0 +1,50 @@
+/*
+ * Reach has a look of its own: sage and teal, plain letters. The colours are set on the root while
+ * a Reach page is open, since dialogs are drawn outside the page.
+ */
+.room {
+  display: contents;
+}
+:root:has(.room) {
+  --bg: #eef3f1;
+  --surface: #ffffff;
+  --solid: #ffffff;
+  --raised: rgb(22 60 56 / 0.05);
+  --ink: #1f6f66;
+  --on-ink: #ffffff;
+  --ink-2: #185a53;
+  --line: rgb(22 60 56 / 0.09);
+  --line-strong: rgb(22 60 56 / 0.18);
+  --text: #1d2b2a;
+  --text-2: #56676a;
+  --text-3: #7f908d;
+  --signal: #d9ebe6;
+  --signal-strong: #1f6f66;
+  --on-signal: #174f49;
+  --warn: #8a5f1d;
+  --warn-soft: #f7efdf;
+  --shadow: 0 0 0 1px rgb(22 60 56 / 0.06), 0 1px 3px rgb(22 60 56 / 0.04);
+  --shadow-lift: 0 0 0 1px rgb(22 60 56 / 0.07), 0 18px 40px -20px rgb(22 60 56 / 0.28);
+  --font-display: var(--font-ui);
+}
+:root[data-theme='dark']:has(.room) {
+  --bg: #0f1716;
+  --surface: #172221;
+  --solid: #1b2827;
+  --raised: rgb(214 240 234 / 0.06);
+  --ink: #7fcfc0;
+  --on-ink: #0c1917;
+  --ink-2: #9bdccf;
+  --line: rgb(214 240 234 / 0.09);
+  --line-strong: rgb(214 240 234 / 0.18);
+  --text: #e6efed;
+  --text-2: #9db1ad;
+  --text-3: #76908a;
+  --signal: #21403b;
+  --signal-strong: #7fcfc0;
+  --on-signal: #bfe8df;
+  --warn: #dcb271;
+  --warn-soft: #33291a;
+  --shadow: 0 0 0 1px rgb(214 240 234 / 0.07);
+  --shadow-lift: 0 0 0 1px rgb(214 240 234 / 0.1), 0 24px 48px -20px rgb(0 0 0 / 0.8);
+}

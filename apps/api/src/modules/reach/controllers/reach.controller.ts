@@ -5,6 +5,8 @@ import {
   ReachJobInputSchema,
   ReachJobPatchSchema,
   ReachImportSchema,
+  ReachMakeResumeSchema,
+  ReachReplySchema,
   ReachProfileSchema,
   ReachResumePatchSchema,
   ReachSettingsSchema,
@@ -23,6 +25,7 @@ import type { ProfileService } from '../services/profile.service.js';
 import type { ResumesService } from '../services/resumes.service.js';
 import type { RunsService } from '../services/runs.service.js';
 import type { ThinkerService } from '../services/thinker.service.js';
+import type { UpgradeService } from '../services/upgrade.service.js';
 
 const IdParams = z.object({ id: IdSchema });
 
@@ -35,13 +38,14 @@ export interface ReachServices {
   profile: ProfileService;
   thinker: ThinkerService;
   mail: MailService;
+  upgrade: UpgradeService;
 }
 
 /** As long as one request is allowed to spend reading feeds. */
 const CHECK_MS = 200_000;
 
 export function createReachRouter(services: ReachServices): Router {
-  const { companies, runs, finder, jobs, resumes, profile, thinker, mail } = services;
+  const { companies, runs, finder, jobs, resumes, profile, thinker, mail, upgrade } = services;
   const router = Router();
   router.post('/think', async (req, res) => {
     const ctx = requireCtx(req);
@@ -57,8 +61,24 @@ export function createReachRouter(services: ReachServices): Router {
   router.post('/jobs/:id/resume', async (req, res) => {
     const ctx = requireCtx(req);
     const { id } = parseParams(IdParams, req);
-    await resumes.make(ctx, await jobs.find(ctx, id));
+    await resumes.make(ctx, await jobs.find(ctx, id), parseBody(ReachMakeResumeSchema, req));
     res.json(await jobs.get(ctx, id));
+  });
+  router.get('/jobs/:id/resume/prompt', async (req, res) => {
+    const ctx = requireCtx(req);
+    res.json(await resumes.prompt(ctx, await jobs.find(ctx, parseParams(IdParams, req).id)));
+  });
+  router.get('/compare/prompt', async (req, res) => {
+    res.json(await thinker.comparePrompt(requireCtx(req)));
+  });
+  router.get('/jobs/:id/fit/prompt', async (req, res) => {
+    const ctx = requireCtx(req);
+    const job = await jobs.find(ctx, parseParams(IdParams, req).id);
+    res.json(await thinker.comparePrompt(ctx, job));
+  });
+  router.post('/compare/reply', async (req, res) => {
+    const { reply } = parseBody(ReachReplySchema, req);
+    res.json({ done: await thinker.compareReply(requireCtx(req), reply) });
   });
   router.patch('/resumes/:id', async (req, res) => {
     const { id } = parseParams(IdParams, req);
@@ -85,7 +105,12 @@ export function createReachRouter(services: ReachServices): Router {
     res.json(await profile.save(requireCtx(req), parseBody(ReachProfileSchema, req)));
   });
   router.post('/profile/import', async (req, res) => {
-    res.json(await profile.read(requireCtx(req), parseBody(ReachImportSchema, req).text));
+    const { text, reply } = parseBody(ReachImportSchema, req);
+    res.json(await profile.read(requireCtx(req), text, reply));
+  });
+  router.post('/profile/import/prompt', (req, res) => {
+    requireCtx(req);
+    res.json(profile.prompt(parseBody(ReachImportSchema, req).text));
   });
   router.get('/skills', async (req, res) => {
     res.json(await profile.skills(requireCtx(req)));
@@ -106,6 +131,7 @@ export function createReachRouter(services: ReachServices): Router {
   });
   router.post('/check', async (req, res) => {
     const ctx = requireCtx(req);
+    await upgrade.run(ctx);
     await finder.check(ctx, { deadline: new Date(Date.now() + CHECK_MS) });
     res.json(await runs.state(ctx));
   });

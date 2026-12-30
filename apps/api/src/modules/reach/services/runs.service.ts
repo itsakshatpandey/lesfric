@@ -3,6 +3,7 @@ import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../shared/time/clock.js';
 import { todayIn } from '../../../shared/time/dates.js';
+import { hiddenNow } from '../domain/judge.js';
 import { DEFAULT_SETTINGS, type Settings, type Usage } from '../domain/types.js';
 import type { ReachRepository } from '../repositories/reach.repository.js';
 import type { CompaniesService } from './companies.service.js';
@@ -41,7 +42,7 @@ export class RunsService {
   }
 
   async state(ctx: RequestContext): Promise<ReachState> {
-    await this.settings(ctx);
+    const settings = await this.settings(ctx);
     const state = await this.repository.state(ctx.userId, this.ids.next());
     if (state.timezone !== ctx.timezone) {
       await this.repository.patchState(ctx.userId, { timezone: ctx.timezone });
@@ -64,7 +65,9 @@ export class RunsService {
             ? state.aiPausedUntil.toISOString()
             : null,
         error: state.aiError,
-        waiting: (await this.repository.fitQueue(ctx.userId)).length,
+        waiting: (await this.repository.fitQueue(ctx.userId)).filter(
+          (j) => j.stage === 'shortlisted' || !hiddenNow(j, settings, now),
+        ).length,
         usage: await this.usage(ctx),
       },
       failing: watched.filter((c) => c.lastError).length,

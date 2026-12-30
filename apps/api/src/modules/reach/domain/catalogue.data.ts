@@ -1,4 +1,5 @@
-// Made from the companies list in planning/reach-catalogue.json, unchanged.
+// Made from the companies list in planning/reach-catalogue.json, with banks added
+// and switched on since.
 // The board addresses come partly from the career-ops employer registry by
 // Santiago Fernandez de Valderrama (CC BY 4.0, github.com/career-ops-hq/career-ops)
 // and the LastRound AI company directory on DataHub.
@@ -6,6 +7,11 @@ import type { CatalogueEntry } from './types.js';
 
 // prettier-ignore
 const PART_1: CatalogueEntry[] = [
+  {"name": "Wells Fargo", "source": {"kind": "workday", "tenant": "wf", "host": 1, "site": "WellsFargoJobs"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
+  {"name": "Citi", "source": {"kind": "workday", "tenant": "citi", "host": 5, "site": "2"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
+  {"name": "Bank of America", "source": {"kind": "workday", "tenant": "ghr", "host": 1, "site": "Lateral-US"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
+  {"name": "State Street", "source": {"kind": "workday", "tenant": "statestreet", "host": 1, "site": "Global"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
+  {"name": "American Express", "source": {"kind": "oracle", "host": "egug.fa.us2.oraclecloud.com", "site": "CX_1"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
   {"name": "NK Securities", "source": {"kind": "greenhouse", "board": "nksecuritiesresearch"}, "group": "quant", "cadence": "hourly", "enabled": true, "payLakh": 93, "payBasis": "reported", "payNote": "Minimum full-time package on its careers page, per Business Today"},
   {"name": "Roku", "source": {"kind": "greenhouse", "board": "roku"}, "group": "product", "cadence": "hourly", "enabled": true, "payLakh": 75, "payBasis": "reported", "payNote": "Levels.fyi India leaderboard, 21 Dec 2026, dollars converted at about 92; may not be entry level only"},
   {"name": "Tower Research Capital", "source": {"kind": "greenhouse", "board": "towerresearchcapital"}, "group": "quant", "cadence": "hourly", "enabled": true, "payLakh": 73, "payBasis": "reported", "payNote": "Levels.fyi median, all levels"},
@@ -1001,7 +1007,7 @@ const PART_5: CatalogueEntry[] = [
   {"name": "Avis Budget Group", "source": {"kind": "workday", "tenant": "avisbudget", "host": 1, "site": "ABG_Careers"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Avnet", "source": {"kind": "workday", "tenant": "avnet", "host": 1, "site": "External"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "BA Continuum India Pvt.", "source": {"kind": "workday", "tenant": "ghr", "host": 1, "site": "lateral-ba_continuum"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
-  {"name": "Barclays", "source": {"kind": "workday", "tenant": "barclays", "host": 3, "site": "External_Career_Site_Barclays"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
+  {"name": "Barclays", "source": {"kind": "workday", "tenant": "barclays", "host": 3, "site": "External_Career_Site_Barclays"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
   {"name": "Biogen", "source": {"kind": "workday", "tenant": "biibhr", "host": 3, "site": "external"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Black Box", "source": {"kind": "oracle", "host": "eoje.fa.us2.oraclecloud.com", "site": "CX_1001"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Bloom Energy", "source": {"kind": "workday", "tenant": "bloomenergy", "host": 1, "site": "BloomEnergyCareers"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
@@ -1028,7 +1034,7 @@ const PART_5: CatalogueEntry[] = [
 const PART_6: CatalogueEntry[] = [
   {"name": "Dedalus", "source": {"kind": "workday", "tenant": "dedalus", "host": 3, "site": "External"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Dentsu", "source": {"kind": "workday", "tenant": "dentsuaegis", "host": 3, "site": "DAN_GLOBAL"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
-  {"name": "Deutsche Bank", "source": {"kind": "workday", "tenant": "db", "host": 3, "site": "DBWebsite"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
+  {"name": "Deutsche Bank", "source": {"kind": "workday", "tenant": "db", "host": 3, "site": "DBWebsite"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
   {"name": "Dexcom", "source": {"kind": "workday", "tenant": "dexcom", "host": 1, "site": "Dexcom"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Digitide Solutions Limited", "source": {"kind": "oracle", "host": "iaceiz.fa.ocs.oraclecloud.com", "site": "CX_1"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "DISA Global Solutions", "source": {"kind": "workday", "tenant": "disa", "host": 5, "site": "DISA_External_Career_Site"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
@@ -1073,7 +1079,7 @@ const PART_6: CatalogueEntry[] = [
   {"name": "Narsee Monjee Institute of Management Studies (NMIMS)", "source": {"kind": "oracle", "host": "fa-elxu-saasfaprod1.fa.ocs.oraclecloud.com", "site": "CX_1001"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Nextpower", "source": {"kind": "workday", "tenant": "nextracker", "host": 5, "site": "nextpower_careers"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Nordson", "source": {"kind": "workday", "tenant": "nordsonhcm", "host": 501, "site": "nordsoncareers"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
-  {"name": "Northern Trust", "source": {"kind": "workday", "tenant": "ntrs", "host": 1, "site": "northerntrust"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
+  {"name": "Northern Trust", "source": {"kind": "workday", "tenant": "ntrs", "host": 1, "site": "northerntrust"}, "group": "other", "cadence": "hourly", "enabled": true, "payBasis": "unknown"},
   {"name": "NOV", "source": {"kind": "oracle", "host": "egay.fa.us6.oraclecloud.com", "site": "CX_2001"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "Novartis", "source": {"kind": "workday", "tenant": "novartis", "host": 3, "site": "Novartis_Careers"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},
   {"name": "nVent", "source": {"kind": "workday", "tenant": "nvent", "host": 5, "site": "nVent"}, "group": "other", "cadence": "daily", "enabled": false, "payBasis": "unknown"},

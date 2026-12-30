@@ -15,6 +15,9 @@ const FROM =
 const titlePlace = (title: string) =>
   COUNTRY.test(title.replace(/\b(de|ca|est|br|pt|pl|gb|us)\b/g, ''));
 
+/** "U.S. (Remote)" ends in a dot, which no word edge follows. */
+const plainUs = (text: string) => text.replace(/\bU\.S\.(A\.)?/g, 'US');
+
 export interface PlaceInput {
   title: string;
   location: string;
@@ -29,14 +32,16 @@ export interface PlaceInput {
 }
 
 export function place({
-  title,
-  location,
+  title: rawTitle,
+  location: rawLocation,
   remote = false,
   allowed,
   visa,
   description = '',
   yc = false,
 }: PlaceInput): Place {
+  const title = plainUs(rawTitle);
+  const location = plainUs(rawLocation);
   if (INDIA.test(title) || INDIA.test(location)) return 'india';
   if (yc && location.split(' / ').some((p) => /(^|, )IN$/.test(p.trim()))) return 'india';
   if (!remote && !/remote/i.test(location) && !WIDE.test(location)) return 'abroad';

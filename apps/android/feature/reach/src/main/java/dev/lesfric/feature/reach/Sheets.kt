@@ -60,8 +60,7 @@ private val TOGGLES = listOf(
 )
 private val NUMBERS = listOf(
     "gradYear" to "Graduation year", "maxYears" to "Most years of experience", "minSalaryLakh" to "Least pay, in lakh a year",
-    "followUpDays" to "Follow up after (days)", "autoResumesPerDay" to "Resumes drafted by itself a day",
-    "resumesPerDay" to "Resumes you can make a day", "scoreCallsPerDay" to "Comparison calls a day",
+    "maxAgeDays" to "Hide jobs older than (days)", "followUpDays" to "Follow up after (days)",
 )
 private val LISTS = listOf(
     "cities" to "Only these cities (comma between, empty is all of India)",

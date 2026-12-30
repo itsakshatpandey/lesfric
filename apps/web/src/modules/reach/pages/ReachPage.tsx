@@ -5,8 +5,9 @@ import { Button } from '../../../shared/ui/Button';
 import { Pills } from '../../../shared/ui/Pills';
 import { AddJobDialog } from '../components/AddJobDialog';
 import { SettingsDialog } from '../components/SettingsDialog';
-import { StatusLine } from '../components/StatusLine';
+import { Overview } from '../components/Overview';
 import s from '../reach.module.css';
+import theme from '../theme.module.css';
 import { CompaniesPage } from './CompaniesPage';
 import { FindPage } from './FindPage';
 import { JobPage } from './JobPage';
@@ -14,9 +15,9 @@ import { ProfilePage } from './ProfilePage';
 import { SkillsPage } from './SkillsPage';
 import { TrackPage } from './TrackPage';
 
-const TABS = ['Find', 'Applied', 'Companies', 'Skills', 'My resume'] as const;
+const TABS = ['Jobs', 'Applied', 'Companies', 'Skills', 'My resume'] as const;
 const PATHS: Record<(typeof TABS)[number], string> = {
-  Find: '/reach',
+  Jobs: '/reach',
   Applied: '/reach/applied',
   Companies: '/reach/companies',
   Skills: '/reach/skills',
@@ -28,10 +29,11 @@ export function ReachPage() {
   const { pathname } = useLocation();
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
-  const tab = TABS.find((t) => t !== 'Find' && pathname.startsWith(PATHS[t])) ?? 'Find';
+  const tab = TABS.find((t) => t !== 'Jobs' && pathname.startsWith(PATHS[t])) ?? 'Jobs';
   return (
     <div className={s.page}>
-      <div className={s.top}>
+      <span className={theme.room} hidden />
+      <div className={s.bar}>
         <div className={s.tabs}>
           <Pills
             label="Reach"
@@ -62,9 +64,16 @@ export function ReachPage() {
           <Settings size={17} />
         </Button>
       </div>
-      <StatusLine />
       <Routes>
-        <Route index element={<FindPage />} />
+        <Route
+          index
+          element={
+            <>
+              <Overview />
+              <FindPage />
+            </>
+          }
+        />
         <Route path="jobs/:id" element={<JobPage />} />
         <Route path="applied" element={<TrackPage />} />
         <Route path="companies" element={<CompaniesPage />} />
@@ -72,6 +81,13 @@ export function ReachPage() {
         <Route path="resume" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/reach" replace />} />
       </Routes>
+      <footer className={s.credit}>
+        Some jobs come from the{' '}
+        <a className={s.link} href="https://career-ops.org" target="_blank" rel="noreferrer">
+          career-ops Map
+        </a>
+        , an open index of companies’ own postings.
+      </footer>
       {adding && (
         <AddJobDialog
           onClose={() => {

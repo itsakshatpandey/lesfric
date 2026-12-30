@@ -18,13 +18,11 @@ const TOGGLES: [keyof ReachSettings, string][] = [
 ];
 
 const NUMBERS: [keyof ReachSettings, string, number, number][] = [
+  ['maxAgeDays', 'Hide jobs older than (days)', 1, 365],
   ['gradYear', 'Graduation year', 2024, 2035],
   ['maxYears', 'Most years of experience', 0, 10],
   ['minSalaryLakh', 'Least pay, in lakh a year', 0, 500],
   ['followUpDays', 'Follow up after (days)', 1, 60],
-  ['autoResumesPerDay', 'Resumes drafted by itself a day', 0, 10],
-  ['resumesPerDay', 'Resumes you can make a day', 0, 30],
-  ['scoreCallsPerDay', 'Comparison calls a day', 0, 40],
 ];
 
 const LISTS: [keyof ReachSettings, string][] = [

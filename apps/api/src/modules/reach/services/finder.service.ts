@@ -4,8 +4,11 @@ import type { IdGenerator } from '../../../shared/ids/id-generator.js';
 import type { Clock } from '../../../shared/time/clock.js';
 import { HttpError } from '../adapters/http.js';
 import { ServiceStopped, type Limiter } from '../adapters/limiter.js';
+import { oldest, tooOld } from '../domain/age.js';
 import { titleFits } from '../domain/filters.js';
 import { assess, keep, keyOf, rank, sameness, type Incoming } from '../domain/intake.js';
+import { parseLink } from '../domain/links.js';
+import { isBulk, isTop } from '../domain/top.js';
 import { SKILLS } from '../domain/skills.data.js';
 import { normaliseCompany, normaliseTitle } from '../domain/text.js';
 import type { Company, Job, Settings, Summary, YcFacts } from '../domain/types.js';
@@ -135,15 +138,20 @@ export class FinderService {
     return summary;
   }
 
-  /** Longest unchecked first. */
+  /** The companies wanted most first, then the longest unchecked. */
   private due(companies: Company[], now: Date) {
+    const first = (c: Company) => c.favourite || isTop(c.name);
     const age = (c: Company) =>
       c.lastCheckedAt ? now.getTime() - c.lastCheckedAt.getTime() : Infinity;
     const pick = (cadence: Company['cadence'], after: number) =>
       companies
         .filter((c) => c.enabled && c.source.kind !== 'manual' && c.cadence === cadence)
         .filter((c) => age(c) >= after)
-        .sort((a, b) => (a.lastCheckedAt?.getTime() ?? 0) - (b.lastCheckedAt?.getTime() ?? 0));
+        .sort(
+          (a, b) =>
+            Number(first(b)) - Number(first(a)) ||
+            (a.lastCheckedAt?.getTime() ?? 0) - (b.lastCheckedAt?.getTime() ?? 0),
+        );
     return { hourly: pick('hourly', HOURLY_MS), daily: pick('daily', DAILY_MS) };
   }
 
@@ -166,6 +174,7 @@ export class FinderService {
       const listing = await this.boards.list(company.source, {
         seen: run.seen,
         titleFits: (title) => titleFits(title, run.settings),
+        since: oldest(run.settings, at),
       });
       run.summary.companies++;
       run.summary.found += listing.total;
@@ -227,6 +236,7 @@ export class FinderService {
     for (const posting of postings) {
       const job = byId.get(posting.externalId) ?? null;
       if (!job && !keep({ ...posting }, 'feed', run.settings)) continue;
+      if (!job && tooOld(posting, run.settings, this.clock.now())) continue;
       // A second address of a merged job says nothing new about it.
       if (job && job.externalId !== posting.externalId) continue;
       const stale =
@@ -337,7 +347,7 @@ export class FinderService {
       company: Company | null;
       companyName: string;
       origin: Job['origin'];
-      posting: Posting & { remote?: boolean; allowed?: string[] };
+      posting: Posting & { remote?: boolean; allowed?: string[]; firstSeenAt?: Date };
       hash: string;
       extra: object;
       yc: YcFacts | null;
@@ -390,6 +400,11 @@ export class FinderService {
       }
       return null;
     }
+    const twin = origin === 'map' && same.find((j) => j.origin === 'map');
+    if (twin) {
+      await this.merge(run, twin, posting);
+      return null;
+    }
     const job: Job = {
       id: this.ids.next(),
       questions: null,
@@ -407,7 +422,7 @@ export class FinderService {
       appliedAt: null,
       resumeId: null,
       followUpAt: null,
-      firstSeenAt: now,
+      firstSeenAt: posting.firstSeenAt ?? now,
       announcedAt: null,
     };
     if (!(await this.repository.insertJob(run.userId, job))) return null;
@@ -420,17 +435,28 @@ export class FinderService {
     try {
       const postings = await board.read(run.seen);
       const stored = new Map<string, JobHead>();
+      /** Openings kept as another city of a job. */
+      const merged = new Set<string>();
       for (const job of await this.repository.jobsOfOrigin(run.userId, board.origin)) {
         if (job.externalId) stored.set(job.externalId, job);
+        if (board.origin === 'map') job.otherIds.forEach((id) => merged.add(id));
       }
       const companies = new Map(run.companies.map((c) => [normaliseCompany(c.name), c]));
       let problem: string | null = null;
       for (const posting of postings) {
         const company = companies.get(normaliseCompany(posting.company)) ?? null;
-        if (board.origin === 'adzuna' && company?.group === 'services') continue;
+        if (
+          (board.origin === 'adzuna' || board.origin === 'map') &&
+          (company?.group === 'services' || (!company && isBulk(posting.company)))
+        ) {
+          continue;
+        }
         if (!posting.company) continue;
+        if (merged.has(posting.externalId)) continue;
         const job = stored.get(posting.externalId) ?? null;
         if (!job && !keep({ ...posting }, board.origin, run.settings)) continue;
+        if (!job && tooOld(posting, run.settings, at)) continue;
+        if (!job && board.origin === 'map' && readsItself(run, posting)) continue;
         if (!run.open()) break;
         try {
           await this.boardJob(run, board, posting, job, company);
@@ -465,17 +491,21 @@ export class FinderService {
     const hash = hashOf(full.title, description);
     const yc = full.yc ?? null;
     if (!job) {
+      // The page itself may give a date that the list didn't.
+      if (tooOld(full, run.settings, now)) return;
       await this.add(run, {
         company,
         companyName: company?.name ?? full.company,
         origin: board.origin,
         posting: full,
         hash,
-        extra: {},
+        extra: 'questions' in full && full.questions ? { questions: full.questions } : {},
         yc,
       });
       return;
     }
+    // A page that gave nothing doesn't wipe what was read before.
+    if (!description && job.hash) return;
     if (job.hash === hash) {
       if (needsDetail) await this.repository.updateJob(run.userId, job.id, { detailAt: now });
       return;
@@ -503,6 +533,16 @@ export class FinderService {
       await this.repository.updateJob(run.userId, job.id, { closedAt: now });
     }
   }
+}
+
+/** Whether the job's company is read from its own site, which is quicker and says more. */
+function readsItself(run: Run, posting: BoardPosting): boolean {
+  const link = parseLink(posting.url);
+  if (!link) return false;
+  const source = JSON.stringify(link.source);
+  return run.companies.some(
+    (c) => c.enabled && c.lastOkAt && !c.lastError && JSON.stringify(c.source) === source,
+  );
 }
 
 /** The user's own skills that the list doesn't have. */

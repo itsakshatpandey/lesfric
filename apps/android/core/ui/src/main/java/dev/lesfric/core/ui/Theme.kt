@@ -56,20 +56,27 @@ object Tokens {
     var dark by mutableStateOf(false)
         internal set
 
-    private fun pick(light: Long, night: Long) = Color(if (dark) night else light)
+    /** Reach has a look of its own, sage and teal with plain letters. True while it is open. */
+    var calm by mutableStateOf(false)
 
-    val bg get() = pick(0xFFEFEFED, 0xFF0D0D0D)
-    val surface get() = pick(0xFFFFFFFF, 0xFF181818)
-    val raised get() = pick(0xFFF4F4F2, 0xFF242423)
-    val line get() = pick(0xFFE7E7E4, 0xFF2B2B2A)
-    val lineStrong get() = pick(0xFFD5D5D1, 0xFF3E3E3C)
-    val text get() = pick(0xFF161616, 0xFFF1F1EE)
-    val text2 get() = pick(0xFF66665F, 0xFFA2A29C)
-    val text3 get() = pick(0xFF96968F, 0xFF74746F)
-    val signal get() = pick(0xFF161616, 0xFFF1F1EE)
-    val onSignal get() = pick(0xFFFFFFFF, 0xFF121212)
+    private fun pick(light: Long, night: Long, calmLight: Long = light, calmNight: Long = night) =
+        Color(if (calm) (if (dark) calmNight else calmLight) else if (dark) night else light)
+
+    val bg get() = pick(0xFFEFEFED, 0xFF0D0D0D, 0xFFEEF3F1, 0xFF0F1716)
+    val surface get() = pick(0xFFFFFFFF, 0xFF181818, 0xFFFFFFFF, 0xFF172221)
+    val raised get() = pick(0xFFF4F4F2, 0xFF242423, 0xFFF1F6F4, 0xFF21302E)
+    val line get() = pick(0xFFE7E7E4, 0xFF2B2B2A, 0xFFDFE8E5, 0xFF263432)
+    val lineStrong get() = pick(0xFFD5D5D1, 0xFF3E3E3C, 0xFFC8D6D2, 0xFF3A4B48)
+    val text get() = pick(0xFF161616, 0xFFF1F1EE, 0xFF1D2B2A, 0xFFE6EFED)
+    val text2 get() = pick(0xFF66665F, 0xFFA2A29C, 0xFF56676A, 0xFF9DB1AD)
+    val text3 get() = pick(0xFF96968F, 0xFF74746F, 0xFF7F908D, 0xFF76908A)
+    val signal get() = pick(0xFF161616, 0xFFF1F1EE, 0xFF1F6F66, 0xFF7FCFC0)
+    val onSignal get() = pick(0xFFFFFFFF, 0xFF121212, 0xFFFFFFFF, 0xFF0C1917)
     val danger get() = pick(0xFFB8434A, 0xFFDF7C81)
-    val warn get() = pick(0xFFA8762F, 0xFFD3A35E)
+    val warn get() = pick(0xFFA8762F, 0xFFD3A35E, 0xFF8A5F1D, 0xFFDCB271)
+    /** A soft fill of the accent, and what is written on it. */
+    val tint get() = pick(0xFFE6E6E3, 0xFF30302E, 0xFFD9EBE6, 0xFF21403B)
+    val onTint get() = pick(0xFF161616, 0xFFF1F1EE, 0xFF174F49, 0xFFBFE8DF)
     val good = Color(0xFF7FA88A)
     val bad = Color(0xFFC07F86)
     val radius = 20.dp
@@ -105,8 +112,8 @@ object Type {
     val body get() = TextStyle(fontFamily = UiFont, fontSize = 15.sp, lineHeight = 21.sp, color = Tokens.text)
     val bodySmall get() = body.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Tokens.text2)
     val name get() = body.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-    val title get() = TextStyle(fontFamily = TitleFont, fontSize = 38.sp, lineHeight = 42.sp, color = Tokens.text, fontWeight = FontWeight.Normal, letterSpacing = (-0.6).sp)
-    val heading get() = TextStyle(fontFamily = HeadingFont, fontSize = 20.sp, lineHeight = 25.sp, color = Tokens.text, fontWeight = FontWeight.Normal, letterSpacing = (-0.2).sp)
+    val title get() = TextStyle(fontFamily = if (Tokens.calm) UiFont else TitleFont, fontSize = if (Tokens.calm) 30.sp else 38.sp, lineHeight = if (Tokens.calm) 36.sp else 42.sp, color = Tokens.text, fontWeight = if (Tokens.calm) FontWeight.SemiBold else FontWeight.Normal, letterSpacing = (-0.6).sp)
+    val heading get() = TextStyle(fontFamily = if (Tokens.calm) UiFont else HeadingFont, fontSize = if (Tokens.calm) 18.sp else 20.sp, lineHeight = 25.sp, color = Tokens.text, fontWeight = if (Tokens.calm) FontWeight.SemiBold else FontWeight.Normal, letterSpacing = (-0.2).sp)
     /** The line under the name of a section. */
     val caption get() = TextStyle(fontFamily = CaptionFont, fontSize = 15.sp, lineHeight = 19.sp, color = Tokens.text2, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Italic)
     val mono get() = body.copy(fontSize = 12.5.sp, lineHeight = 17.sp, color = Tokens.text2, fontFeatureSettings = "tnum")

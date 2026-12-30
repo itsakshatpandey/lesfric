@@ -10,6 +10,7 @@ import type {
   Resume,
   Settings,
 } from '../../domain/types.js';
+import { DEFAULT_SETTINGS } from '../../domain/types.js';
 import type { ReachModels } from '../../models/reach.models.js';
 import type { JobHead, JobPatch, NewJob, ReachRepository, SeenPage } from '../reach.repository.js';
 
@@ -32,7 +33,8 @@ export class MongoReachRepository implements ReachRepository {
     const doc = await this.models.settings.findOne({ userId }).lean();
     if (!doc) return null;
     const { id, ...settings } = toPlain<Settings & { id: string }>(doc);
-    return settings;
+    // Settings saved before a setting existed get its default.
+    return { ...DEFAULT_SETTINGS, ...settings };
   }
 
   async saveSettings(userId: string, id: string, settings: Settings) {

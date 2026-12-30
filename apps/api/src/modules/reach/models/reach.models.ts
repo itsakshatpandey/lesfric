@@ -164,6 +164,7 @@ export function createReachModels(conn: Connection): ReachModels {
       resumesPerDay: Number,
       scoreCallsPerDay: Number,
       followUpDays: Number,
+      maxAgeDays: Number,
       ntfyTopic: text,
     },
     options,
@@ -186,6 +187,7 @@ export function createReachModels(conn: Connection): ReachModels {
       },
       aiPausedUntil: date,
       aiError: str,
+      version: { type: Number, default: 0 },
     },
     options,
   );

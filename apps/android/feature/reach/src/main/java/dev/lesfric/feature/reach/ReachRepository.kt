@@ -53,11 +53,15 @@ private interface ReachService {
     @POST("$R/suggestions/{id}") suspend fun answer(@Path("id") id: String, @Body body: JsonObject): Response<Unit>
 }
 
-/** What takes the server minutes: reading feeds, and asking Claude. */
+/** What takes the server minutes: reading feeds, and making PDFs. */
 private interface SlowService {
     @POST("$R/check") suspend fun check(): ReachState
-    @POST("$R/jobs/{id}/fit") suspend fun compare(@Path("id") id: String): Job
-    @POST("$R/jobs/{id}/resume") suspend fun makeResume(@Path("id") id: String): Job
+    @GET("$R/compare/prompt") suspend fun comparePrompt(): Prompt
+    @GET("$R/jobs/{id}/fit/prompt") suspend fun comparePrompt(@Path("id") id: String): Prompt
+    @POST("$R/compare/reply") suspend fun compareReply(@Body body: JsonObject): Done
+    @GET("$R/jobs/{id}/resume/prompt") suspend fun resumePrompt(@Path("id") id: String): Prompt
+    @POST("$R/jobs/{id}/resume") suspend fun makeResume(@Path("id") id: String, @Body body: JsonObject): Job
+    @POST("$R/profile/import/prompt") suspend fun importPrompt(@Body body: JsonObject): Prompt
     @POST("$R/profile/import") suspend fun importProfile(@Body body: JsonObject): Imported
     @POST("$R/companies") suspend fun addCompany(@Body body: JsonObject): AddedCompany
 }
@@ -91,9 +95,18 @@ class ReachRepository(retrofit: Retrofit, slow: Retrofit) {
     suspend fun suggestions() = api { service.suggestions() }
 
     suspend fun check() = write { long.check() }
-    suspend fun compare(id: String) = write { long.compare(id) }
-    suspend fun makeResume(id: String) = write { long.makeResume(id) }
-    suspend fun importProfile(text: String) = api { long.importProfile(buildJsonObject { put("text", text) }) }
+    /** What to send in a chat to compare the next jobs with the resume, or just one job. */
+    suspend fun comparePrompt(id: String? = null) = api { if (id == null) long.comparePrompt() else long.comparePrompt(id) }
+    suspend fun compareReply(reply: String) = write { long.compareReply(buildJsonObject { put("reply", reply) }).done }
+    suspend fun resumePrompt(id: String) = api { long.resumePrompt(id) }
+    /** From a chat's answer, or without one the resume as it is. */
+    suspend fun makeResume(id: String, reply: String?) = write {
+        long.makeResume(id, buildJsonObject { if (reply != null) put("reply", reply) else put("plain", true) })
+    }
+    suspend fun importPrompt(text: String) = api { long.importPrompt(buildJsonObject { put("text", text) }) }
+    suspend fun importProfile(text: String, reply: String) = api {
+        long.importProfile(buildJsonObject { put("text", text); put("reply", reply) })
+    }
 
     suspend fun addJob(fields: Map<String, String>) =
         write { service.addJob(JsonObject(fields.filterValues { it.isNotBlank() }.mapValues { JsonPrimitive(it.value.trim()) })) }

@@ -15,7 +15,7 @@ export interface Incoming {
   salaryText: string | null;
 }
 
-const placeOf = (p: Incoming, origin: Origin, description: string): Place =>
+export const placeOf = (p: Incoming, origin: Origin, description: string): Place =>
   place({
     title: p.title,
     location: p.location,
@@ -82,7 +82,7 @@ export const rank = (origin: Origin): number =>
     ? 0
     : origin === 'yc'
       ? 1
-      : origin === 'adzuna'
+      : origin === 'adzuna' || origin === 'map'
         ? 3
         : origin === 'mail'
           ? 4

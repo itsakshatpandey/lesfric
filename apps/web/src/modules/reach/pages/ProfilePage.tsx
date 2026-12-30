@@ -5,6 +5,7 @@ import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import { Select, TextArea, TextField } from '../../../shared/ui/Field';
 import type { ReachProfile } from '../api/reach-api';
+import { ChatStep } from '../components/ChatStep';
 import { SkillSetDialog } from '../components/SkillSetDialog';
 import { useProfile, useReachApi, useSkills, useWrite } from '../hooks/queries';
 import s from '../reach.module.css';
@@ -152,16 +153,18 @@ function Editor({ initial }: { initial: ReachProfile }) {
   const skills = useSkills();
   const [profile, setProfile] = useState(initial);
   const [pasted, setPasted] = useState('');
+  const [reading, setReading] = useState(false);
   const [check, setCheck] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
   const save = useWrite((a, value: ReachProfile) => a.saveProfile(value));
   const read = useMutation({
-    mutationFn: (text: string) => api.importProfile(text),
+    mutationFn: (reply: string) => api.importProfile(pasted, reply),
     onSuccess: ({ draft, check: doubtful }) => {
       setProfile(draft);
       setCheck(doubtful);
       setDirty(true);
+      setReading(false);
     },
   });
   const set = (patch: Partial<ReachProfile>) => {
@@ -210,17 +213,30 @@ function Editor({ initial }: { initial: ReachProfile }) {
           value={pasted}
           onChange={(e) => {
             setPasted(e.target.value);
+            setReading(false);
           }}
         />
-        <ErrorNote error={read.error} />
-        <Button
-          disabled={pasted.trim().length < 100 || read.isPending}
-          onClick={() => {
-            read.mutate(pasted);
-          }}
-        >
-          {read.isPending ? 'Reading… this takes a minute' : 'Read it'}
-        </Button>
+        {reading ? (
+          <ChatStep
+            name="import"
+            load={() => api.importPrompt(pasted)}
+            busy={read.isPending}
+            error={read.error}
+            action="Fill the form"
+            onReply={(reply) => {
+              read.mutate(reply);
+            }}
+          />
+        ) : (
+          <Button
+            disabled={pasted.trim().length < 100}
+            onClick={() => {
+              setReading(true);
+            }}
+          >
+            Make the prompt
+          </Button>
+        )}
         <span className={s.quiet}>Nothing is saved until you press Save.</span>
       </details>
       <section className={s.card}>

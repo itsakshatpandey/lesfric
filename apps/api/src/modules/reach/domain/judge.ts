@@ -1,3 +1,4 @@
+import { tooOld } from './age.js';
 import { cityFits, titleFits } from './filters.js';
 import { salary } from './pay.js';
 import type { Origin, Place, Salary, Settings, Verdict, YcFacts } from './types.js';
@@ -7,6 +8,11 @@ const YEARS =
 const ABOUT_WORK = /experience|exp\b|in software|building|working|relevant|professional|industry/;
 const FRESH =
   /new grad|campus (hire|recruit)|fresher|recent graduate|fresh graduate|early.career|entry.level|university graduate|graduating (in|by)|\b20(26|27) (batch|grad)|batch of 20|\b0\s*(-|–|to)\s*[123]\s*(years|yrs)/i;
+
+/** How postings for experienced people read when they give no number. */
+const SENIOR_TEXT =
+  /\b(seasoned|mentor(ing)? (junior|other|engineers|teammates|team members)|(deep|extensive|significant|substantial) (hands.on )?(experience|expertise|knowledge|understanding)|proven (experience|track record|ability)|(strong )?track record of|(several|many|multiple) years|you('|’)?(ve| have) (led|scaled|shipped|owned)|led (the|a|teams?|projects?)|lead (the|a) (design|architecture|team)|years of (professional |relevant |industry )?experience)\b/i;
+export const READS_SENIOR = 'Reads like a role for experienced people';
 
 export function statedYears(text: string): number[] {
   const out: number[] = [];
@@ -152,6 +158,8 @@ export function judge(facts: Facts, settings: Settings): Judgement {
     );
   }
   if (title === 'Several roles') return result('maybe', 'Several roles in one post');
+  if (!description.trim()) return result('maybe', 'Description not read, open it to check');
+  if (SENIOR_TEXT.test(description)) return result('maybe', READS_SENIOR);
   return result('maybe', 'No experience stated');
 }
 
@@ -172,4 +180,26 @@ export function hiddenBySettings(
     return "Doesn't say if India is allowed";
   }
   return null;
+}
+
+/** Why a job that nothing has been done with is not shown now, or null when it is. */
+export function hiddenNow(
+  job: {
+    title: string;
+    location: string;
+    place: Place;
+    origin: Origin;
+    postedAt: Date | null;
+    firstSeenAt: Date;
+  },
+  settings: Settings,
+  now: Date,
+): string | null {
+  if (job.origin === 'link') return null;
+  if (job.origin === 'yc' && !settings.yc) return 'YC search is off';
+  if (job.origin !== 'yc' && job.place === 'india' && !settings.india) return 'India search is off';
+  if ((job.place === 'remote_ok' || job.place === 'remote_unclear') && !settings.remote) {
+    return 'Remote search is off';
+  }
+  return hiddenBySettings(job, settings) ?? tooOld(job, settings, now);
 }

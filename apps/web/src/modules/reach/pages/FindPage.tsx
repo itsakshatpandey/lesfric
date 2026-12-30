@@ -1,12 +1,14 @@
+import { Sparkles } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button } from '../../../shared/ui/Button';
 import { ErrorNote } from '../../../shared/ui/ErrorNote';
 import { LoadMore } from '../../../shared/ui/LoadMore';
 import type { ReachJobHead, ReachJobPatch } from '../api/reach-api';
+import { CompareDialog } from '../components/CompareDialog';
 import { FilterBar } from '../components/FilterBar';
 import { JobCard } from '../components/JobCard';
-import { byBest, byNewest, passes, readFilters, WHERE } from '../domain/filters';
+import { byAge, byBest, byNewest, passes, readFilters, WHERE } from '../domain/filters';
 import { plural } from '../domain/format';
 import { asksOf, states } from '../domain/skills';
 import { useJobs, useReachState, useSettings, useSkills, useWrite } from '../hooks/queries';
@@ -21,6 +23,7 @@ export function FindPage() {
   const settings = useSettings();
   const [params, setParams] = useSearchParams();
   const [shown, setShown] = useState(PAGE);
+  const [comparing, setComparing] = useState(false);
   const [skipped, setSkipped] = useState<{ job: ReachJobHead; reason: string } | null>(null);
   const change = useWrite((api, v: { id: string; patch: ReachJobPatch }) =>
     api.patchJob(v.id, v.patch),
@@ -64,6 +67,14 @@ export function FindPage() {
     setShown((n) => n + PAGE);
   }, []);
   const ready = state.data?.profileReady ?? false;
+  const waiting = state.data?.ai.waiting ?? 0;
+  const visible = list.slice(0, shown);
+  const groups =
+    filters.sort !== 'best'
+      ? byAge(visible)
+      : visible.length
+        ? [{ name: 'Best match first', jobs: visible }]
+        : [];
 
   return (
     <>
@@ -73,7 +84,7 @@ export function FindPage() {
         <div className={s.card} role="status">
           <div className={s.row}>
             <span className={s.grow}>
-              Skipped {skipped.job.title} at {skipped.job.companyName}
+              Removed {skipped.job.title} at {skipped.job.companyName}
             </span>
             {skipped.reason === 'Not this company' && skipped.job.companyId && (
               <Button
@@ -97,32 +108,72 @@ export function FindPage() {
         </div>
       )}
       {jobs.isPending && <p className={s.quiet}>Loading jobs…</p>}
-      {jobs.data && (
-        <p className={s.quiet}>
-          {list.length
-            ? plural(list.length, 'job')
-            : jobs.data.length
-              ? 'Nothing matches these filters.'
-              : 'No jobs yet. Press Check now; the first look at every company takes a few hours.'}
+      {state.data && !ready && (
+        <div className={s.nudge}>
+          <Sparkles size={18} />
+          <span className={s.grow}>
+            Add your resume, and each job shows which of its skills you have.
+          </span>
+          <Link className={s.link} to="/reach/resume">
+            Add your resume
+          </Link>
+        </div>
+      )}
+      {ready && waiting > 0 && (
+        <div className={s.nudge}>
+          <Sparkles size={18} />
+          <span className={s.grow}>
+            {plural(waiting, 'job')} not compared with your resume yet. One copy and paste with
+            ChatGPT does up to 20.
+          </span>
+          <Button
+            onClick={() => {
+              setComparing(true);
+            }}
+          >
+            Compare
+          </Button>
+        </div>
+      )}
+      {comparing && (
+        <CompareDialog
+          onClose={() => {
+            setComparing(false);
+          }}
+        />
+      )}
+      {jobs.data && !list.length && (
+        <p className={s.empty}>
+          {!jobs.data.length
+            ? 'No jobs yet. Press Check now; the first look at every company takes a few hours.'
+            : filters.where === 'Saved'
+              ? 'Nothing saved yet. Press the bookmark on a job to keep it here.'
+              : 'Nothing matches. Try another tab, or fewer filters.'}
         </p>
       )}
-      <ul className={s.list}>
-        {list.slice(0, shown).map((job) => (
-          <JobCard
-            key={job.id}
-            job={job}
-            all={all}
-            ready={ready}
-            onShortlist={() => {
-              change.mutate({ id: job.id, patch: { stage: 'shortlisted' } });
-            }}
-            onSkip={(reason) => {
-              change.mutate({ id: job.id, patch: { stage: 'skipped', skipReason: reason } });
-              setSkipped({ job, reason });
-            }}
-          />
-        ))}
-      </ul>
+      {groups.map((group) => (
+        <section key={group.name} className={s.group}>
+          <h2>{group.name}</h2>
+          <ul className={s.list}>
+            {group.jobs.map((job) => (
+              <JobCard
+                key={job.id}
+                job={job}
+                all={all}
+                ready={ready}
+                onSave={() => {
+                  const stage = job.stage === 'shortlisted' ? 'new' : 'shortlisted';
+                  change.mutate({ id: job.id, patch: { stage } });
+                }}
+                onSkip={(reason) => {
+                  change.mutate({ id: job.id, patch: { stage: 'skipped', skipReason: reason } });
+                  setSkipped({ job, reason });
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
       {shown < list.length && <LoadMore onMore={more} />}
     </>
   );

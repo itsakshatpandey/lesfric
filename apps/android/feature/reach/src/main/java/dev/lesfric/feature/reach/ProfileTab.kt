@@ -76,7 +76,7 @@ internal fun ProfileTab(reach: Reach, header: @Composable () -> Unit) {
     var pasted by rememberSaveable { mutableStateOf("") }
     var check by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var asking by remember { mutableStateOf<Skills?>(null) }
-    val read = rememberAction()
+    var reading by rememberSaveable { mutableStateOf(false) }
     val save = rememberAction()
     val preview = rememberAction()
     // Only the server's own copy will do: an old one would be saved over a newer one.
@@ -103,16 +103,21 @@ internal fun ProfileTab(reach: Reach, header: @Composable () -> Unit) {
                 Quiet("Tailoring only uses what is written here, so include everything true, even if it doesn’t fit on one page.")
                 TextLink("Paste your resume to fill the form", { pasting = !pasting })
                 if (pasting || (profile.items.isEmpty() && pasted.isNotEmpty())) {
-                    LTextField("The text of your resume", pasted, { pasted = it }, singleLine = false, minLines = 6)
-                    ErrorNote(read.error)
-                    LButton(if (read.busy) "Reading… this takes a minute" else "Read it", {
-                        read.run {
-                            val done = reach.repo.importProfile(pasted)
+                    LTextField("The text of your resume", pasted, {
+                        pasted = it
+                        reading = false
+                    }, singleLine = false, minLines = 6)
+                    if (reading) {
+                        ChatStep("import", { reach.repo.importPrompt(pasted) }, "Fill the form") {
+                            val done = reach.repo.importProfile(pasted, it)
                             check = done.check
                             draft = Draft(done.draft, true)
+                            reading = false
                             pasting = false
                         }
-                    }, Modifier.fillMaxWidth(), enabled = pasted.trim().length >= 100 && !read.busy)
+                    } else {
+                        LButton("Make the prompt", { reading = true }, Modifier.fillMaxWidth(), enabled = pasted.trim().length >= 100)
+                    }
                     Quiet("Nothing is saved until you press Save.")
                 }
             }
