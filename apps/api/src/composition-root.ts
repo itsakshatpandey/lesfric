@@ -60,6 +60,7 @@ export async function compose(config: Config): Promise<Composition> {
   if (config.COLLECT_ENABLED) {
     const collect = await createCollectModule({
       conn,
+      logger,
       ids,
       clock,
       chronicle: reflect.chronicle,

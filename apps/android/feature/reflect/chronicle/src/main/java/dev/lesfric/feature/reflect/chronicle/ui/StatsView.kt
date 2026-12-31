@@ -71,6 +71,7 @@ import dev.lesfric.feature.reflect.chronicle.data.ChronicleRepository
 import dev.lesfric.feature.reflect.chronicle.data.Entry
 import dev.lesfric.feature.reflect.chronicle.data.shares
 import dev.lesfric.feature.reflect.chronicle.domain.focusOf
+import dev.lesfric.feature.reflect.chronicle.domain.inFocus
 import dev.lesfric.feature.reflect.chronicle.domain.startMs
 import dev.lesfric.feature.reflect.chronicle.domain.Bucket
 import dev.lesfric.feature.reflect.chronicle.domain.DateRange
@@ -120,13 +121,11 @@ internal fun StatsView(repo: ChronicleRepository, zone: ZoneId, today: String, n
                 entries.minOfOrNull { it.startMs() }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() } ?: today,
                 today,
             )
-            // Leisure isn't work to be focused on, so it stays out of the figure.
-            val leisure = categories.filter { it.leisure }.map { it.id }.toSet()
             Figures(
                 asking, current.data != null, entries, range,
                 totals(entries, range, zone, at),
                 totals(if (everything) emptyList() else keep(previous.data), before, zone, at),
-                focusOf(entries.flatMap { it.shares() }.filterNot { it.categoryId in leisure }, range, zone, at),
+                focusOf(inFocus(entries, categories), range, zone, at),
                 buckets(entries, range, zone, at),
                 heatmap(entries, range, zone, at),
             )

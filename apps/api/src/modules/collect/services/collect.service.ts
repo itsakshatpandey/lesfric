@@ -21,6 +21,7 @@ import type {
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/app-error.js';
 import type { RequestContext } from '../../../shared/http/request-context.js';
 import type { IdGenerator } from '../../../shared/ids/id-generator.js';
+import type { Logger } from '../../../shared/logger.js';
 import type { Clock } from '../../../shared/time/clock.js';
 import {
   addDays,
@@ -28,11 +29,14 @@ import {
   startOfDayInZone,
   toDateStringInZone,
 } from '../../../shared/time/dates.js';
+import { fingerprint } from '../../../shared/ids/fingerprint.js';
+import { blockOf, blocksIn } from '../domain/blocks.js';
 import { applyDurations, identityOf, mergeDevices } from '../domain/classify.js';
 import { oneEach } from '../domain/devices.js';
 import { defaultRules } from '../domain/defaults.js';
 import {
   chargeOf,
+  dayFocus,
   focusAfter,
   inOneLine,
   isDistraction,
@@ -44,7 +48,6 @@ import {
   type Visit,
 } from '../domain/distractions.js';
 import {
-  freeParts,
   markAsides,
   pulled,
   runTimer,
@@ -53,6 +56,7 @@ import {
   type Timeline,
 } from '../domain/engine.js';
 import { applyMarks, cutsFor, resolveMarks } from '../domain/marks.js';
+import { freeParts } from '../domain/ranges.js';
 import { toSpans } from '../domain/spans.js';
 import {
   DEFAULT_SETTINGS,
@@ -64,7 +68,8 @@ import {
   type Settings,
 } from '../domain/types.js';
 import type { ChroniclePort, ConnectPort } from '../ports.js';
-import type { CollectRepository } from '../repositories/collect.repository.js';
+import type { CollectRepository, SavedDay } from '../repositories/collect.repository.js';
+import { RecentEvents } from './recent-events.js';
 
 const HOUR = 60 * 60_000;
 /** A stretch can start before midnight or end after it, so a day is read with this margin. */
@@ -74,6 +79,11 @@ const REPLAY_DAYS = 28;
 /** The first day whose raw activity is all still there. */
 const firstReplayed = (today: string) => addDays(today, 1 - REPLAY_DAYS);
 
+/** Raise this when distractions are worked out in a new way, so that saved days are done again. */
+const LOG_VERSION = 1;
+/** How many days are kept in memory as last worked out. */
+const MAX_DAYS = 40;
+
 type EntryRow = Awaited<ReturnType<ChroniclePort['listEntries']>>[number];
 
 interface DevicePieces {
@@ -82,6 +92,10 @@ interface DevicePieces {
   cuts: number[];
   pulls: EarlierStart[];
 }
+
+/** Everything a stretch of time is worked out from, but for the raw activity itself. */
+type Inputs = Awaited<ReturnType<CollectService['inputs']>>;
+type FullRead = Awaited<ReturnType<CollectService['read']>>;
 
 interface Read {
   social: string | null;
@@ -99,6 +113,59 @@ const clip = (pieces: readonly Piece[], { start, end }: { start: number; end: nu
     return to > from ? [{ ...p, start: from, end: to }] : [];
   });
 
+/** The devices, and how far each has been heard from as far as a stretch ending at `to` cares. */
+const heardFrom = (devices: readonly Device[], to: Date) =>
+  devices.map((d) => [d.id, d.name, d.platform, Math.min(d.upTo, to.getTime())]);
+
+const devicesOf = (devices: readonly Device[]): CollectDayResponse['devices'] =>
+  devices.map((d) => ({ id: d.id, name: d.name, upTo: new Date(d.upTo).toISOString() }));
+
+/** What `inputs` would have been for a stretch inside the one they were read for. */
+function narrowed(inputs: Inputs, from: Date, to: Date): Inputs {
+  const blocks = new Set(blocksIn(from, to));
+  return {
+    ...inputs,
+    made: inputs.made.filter((d) => d.start < to && d.end > from),
+    marked: inputs.marked.filter((m) => m.start < to && (m.end ? m.end > from : m.start >= from)),
+    revisions: new Map([...inputs.revisions].filter(([block]) => blocks.has(block))),
+  };
+}
+
+/**
+ * The time that belongs to categories left out of focus: what was logged under them, and what a
+ * device's timer put there. What was logged as something else counts after all, and so does time
+ * when another device was on something that counts.
+ */
+function leftOut(
+  categories: Inputs['categories'],
+  logged: readonly { from: number; to: number; categoryId: string | null }[],
+  stretches: readonly { deviceId: string; segment: Segment }[],
+): { start: number; end: number }[] {
+  const out = new Set(categories.filter((c) => c.leisure).map((c) => c.id));
+  if (!out.size) return [];
+  const isOut = (x: { categoryId: string | null }) =>
+    x.categoryId !== null && out.has(x.categoryId);
+  const entries = logged.map((e) => ({ ...e, start: e.from, end: e.to }));
+  const counted = entries.filter((e) => !isOut(e));
+  return [
+    ...entries.filter(isOut),
+    ...stretches
+      .filter((x) => isOut(x.segment))
+      .flatMap(({ deviceId, segment }) =>
+        freeParts(
+          segment,
+          [
+            ...counted,
+            ...stretches
+              .filter((x) => x.deviceId !== deviceId && !isOut(x.segment))
+              .map((x) => x.segment),
+          ],
+          1,
+        ),
+      ),
+  ];
+}
+
 export class CollectService {
   constructor(
     private readonly repo: CollectRepository,
@@ -106,26 +173,60 @@ export class CollectService {
     private readonly connect: ConnectPort,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
-  ) {}
+    /** Of the running code: a day worked out by another version is done again. */
+    private readonly version: string,
+    private readonly logger: Pick<Logger, 'info' | 'warn'>,
+  ) {
+    this.recent = new RecentEvents(repo);
+  }
+
+  private readonly recent: RecentEvents;
+  private readonly days = new Map<string, SavedDay>();
+  /** The days being worked out while an earlier copy was given. */
+  private readonly refreshing = new Set<string>();
+  /** By user, the date on which the distractions of all days were last looked through. */
+  private readonly lookedOn = new Map<string, string>();
 
   async upload(ctx: RequestContext, { device, upTo, events }: CollectUpload): Promise<void> {
     // Rows from the future come from a wrong device clock and would hold the timer open.
     const latest = this.clock.now().getTime() + 5 * 60_000;
-    await this.repo.addEvents(
-      ctx.userId,
-      device.id,
-      events.filter((e) => e.ts <= latest),
-    );
+    const real = events.filter((e) => e.ts <= latest);
+    await this.repo.addEvents(ctx.userId, device.id, real);
+    const blocks = new Map<number, typeof real>();
+    for (const e of real) {
+      const block = blockOf(e.ts);
+      blocks.set(block, [...(blocks.get(block) ?? []), e]);
+    }
+    // Counted once saved, and also when they were there already: the upload that first brought
+    // them may have been cut off before it got here.
+    for (const [block, rows] of blocks) {
+      const revision = await this.repo.revise(ctx.userId, block);
+      this.recent.add(ctx.userId, device.id, block, revision, rows);
+    }
     await this.repo.saveDevice({ ...device, userId: ctx.userId, upTo: Math.min(upTo, latest) });
     const oldest = this.clock.now().getTime() - REPLAY_DAYS * 24 * HOUR;
     const dates = new Set(
-      events
-        .filter((e) => e.ts <= latest && e.ts > oldest)
+      real
+        .filter((e) => e.ts > oldest)
         .map((e) => toDateStringInZone(new Date(e.ts), ctx.timezone)),
     );
-    for (const date of dates) await this.keepTrack(ctx, date, device.id);
-    await this.keepDistractions(ctx, dates);
+    // Each day is read once for all that follows.
+    const reads = new Map<string, FullRead>();
+    for (const date of dates) {
+      const { from, to } = this.around(ctx, date);
+      const read = await this.read(ctx, from, to);
+      reads.set(date, read);
+      await this.keepTrack(ctx, date, device.id, read);
+    }
+    await this.keepDistractions(ctx, reads);
     await this.autoApprove(ctx);
+  }
+
+  /** A day's edges, and how far around it is read. */
+  private around(ctx: RequestContext, date: string) {
+    const dayStart = startOfDayInZone(date, ctx.timezone).getTime();
+    const dayEnd = startOfDayInZone(addDays(date, 1), ctx.timezone).getTime();
+    return { dayStart, dayEnd, from: new Date(dayStart - MARGIN), to: new Date(dayEnd + MARGIN) };
   }
 
   /**
@@ -134,7 +235,7 @@ export class CollectService {
    * its end.
    */
   private async autoApprove(ctx: RequestContext): Promise<void> {
-    if (!(await this.repo.rules(ctx.userId)).some((r) => r.auto)) return;
+    if (!(await this.repo.hasAutoRule(ctx.userId))) return;
     const today = toDateStringInZone(this.clock.now(), ctx.timezone);
     const idle = (await this.settings(ctx)).idleMinutes * 60_000;
     for (const date of [addDays(today, -1), today]) {
@@ -172,59 +273,106 @@ export class CollectService {
    * Keeps the distractions of the days just heard about, of any earlier ones not kept yet, and
    * once more of the day about to be out of reach, in case something was said about it since.
    */
-  private async keepDistractions(ctx: RequestContext, heard: ReadonlySet<string>): Promise<void> {
+  private async keepDistractions(
+    ctx: RequestContext,
+    heard: ReadonlyMap<string, FullRead>,
+  ): Promise<void> {
     const today = toDateStringInZone(this.clock.now(), ctx.timezone);
+    for (const [date, read] of heard) {
+      const print = this.logPrint(ctx, date, read.inputs);
+      await this.repo.saveDistractions(
+        ctx.userId,
+        today,
+        this.distractionLog(ctx, date, read),
+        print,
+      );
+    }
+    if (this.lookedOn.get(ctx.userId) === today) return;
     const first = firstReplayed(today);
     const saved = new Map(
-      (await this.repo.distractions(ctx.userId, first, today)).map((d) => [d.date, d.savedOn]),
+      (await this.repo.distractionDates(ctx.userId, first, today)).map((d) => [d.date, d.savedOn]),
     );
     const due: string[] = [];
     for (let date = first; date <= today; date = addDays(date, 1)) {
       const last = date === first && saved.get(date) !== today;
-      if (heard.has(date) || !saved.has(date) || last) due.push(date);
+      if (!saved.has(date) || last) due.push(date);
     }
-    if (!due.length) return;
-    for (const log of await this.distractionLogs(ctx, due)) {
-      await this.repo.saveDistractions(ctx.userId, today, log);
-    }
+    await this.distractionLogs(ctx, due);
+    this.lookedOn.set(ctx.userId, today);
   }
 
+  /** The distractions of these days, oldest first: as saved, where nothing about them changed. */
   private async distractionLogs(
     ctx: RequestContext,
     dates: readonly string[],
   ): Promise<DistractionLog[]> {
-    const startOf = (date: string) => startOfDayInZone(date, ctx.timezone).getTime();
     const first = dates[0];
     const last = dates.at(-1);
     if (first === undefined || last === undefined) return [];
-    const read = await this.read(
-      ctx,
-      new Date(startOf(first) - MARGIN),
-      new Date(startOf(addDays(last, 1)) + MARGIN),
-    );
-    return dates.map((date) => {
-      const from = startOf(date);
-      const to = startOf(addDays(date, 1));
-      const tracked = read.pieces.reduce(
-        (sum, x) => sum + Math.max(0, Math.min(x.end, to) - Math.max(x.start, from)),
-        0,
-      );
-      return {
-        date,
-        trackedSeconds: Math.round(tracked / 1000),
-        visits: this.visits(read, from, to).map((v) => ({
-          start: new Date(v.start),
-          end: new Date(v.end),
-          label: v.label,
-        })),
-      };
-    });
+    const today = toDateStringInZone(this.clock.now(), ctx.timezone);
+    const [inputs, saved] = await Promise.all([
+      this.inputs(ctx, this.around(ctx, first).from, this.around(ctx, last).to, false),
+      this.repo.distractions(ctx.userId, first, last),
+    ]);
+    const logs: DistractionLog[] = [];
+    for (const date of dates) {
+      const { from, to } = this.around(ctx, date);
+      const own = narrowed(inputs, from, to);
+      const print = this.logPrint(ctx, date, own);
+      const kept = saved.find((d) => d.date === date);
+      if (kept?.print === print) {
+        logs.push({ date, trackedSeconds: kept.trackedSeconds, visits: kept.visits });
+        continue;
+      }
+      const log = this.distractionLog(ctx, date, await this.replay(ctx, own, from, to));
+      await this.repo.saveDistractions(ctx.userId, today, log, print);
+      logs.push(log);
+    }
+    return logs;
   }
 
-  private async keepTrack(ctx: RequestContext, date: string, deviceId: string): Promise<void> {
-    const dayStart = startOfDayInZone(date, ctx.timezone).getTime();
-    const dayEnd = startOfDayInZone(addDays(date, 1), ctx.timezone).getTime();
-    const read = await this.read(ctx, new Date(dayStart - MARGIN), new Date(dayEnd + MARGIN));
+  /** Changes whenever a day's distractions could have. */
+  private logPrint(ctx: RequestContext, date: string, inputs: Inputs): string {
+    const { settings, rules, known, made, categories, marked, revisions } = inputs;
+    const { to } = this.around(ctx, date);
+    return fingerprint([
+      LOG_VERSION,
+      ctx.timezone,
+      date,
+      settings,
+      rules,
+      heardFrom(known, to),
+      made.filter((d) => d.status === 'interaction'),
+      categories.map((c) => [c.id, c.name]),
+      marked,
+      [...revisions],
+    ]);
+  }
+
+  private distractionLog(ctx: RequestContext, date: string, read: Read): DistractionLog {
+    const { dayStart: from, dayEnd: to } = this.around(ctx, date);
+    const tracked = read.pieces.reduce(
+      (sum, x) => sum + Math.max(0, Math.min(x.end, to) - Math.max(x.start, from)),
+      0,
+    );
+    return {
+      date,
+      trackedSeconds: Math.round(tracked / 1000),
+      visits: this.visits(read, from, to).map((v) => ({
+        start: new Date(v.start),
+        end: new Date(v.end),
+        label: v.label,
+      })),
+    };
+  }
+
+  private async keepTrack(
+    ctx: RequestContext,
+    date: string,
+    deviceId: string,
+    read: FullRead,
+  ): Promise<void> {
+    const { dayStart, dayEnd } = this.around(ctx, date);
     const own = read.byDevice.find((d) => d.device.id === read.idOf(deviceId));
     if (!own) return;
     const track = this.track(own, read.settings, dayStart, dayEnd);
@@ -268,18 +416,77 @@ export class CollectService {
     return { deviceId: device.id, name: device.name, blocks };
   }
 
+  /**
+   * A day as last worked out, if nothing it was made from has changed since; else worked out
+   * again. What it was made from is compared rather than each change having to say so.
+   */
   async day(ctx: RequestContext, date: string): Promise<CollectDayResponse> {
-    return (await this.build(ctx, date)).day;
+    const { dayStart, from, to } = this.around(ctx, date);
+    const key = `${ctx.userId}:${date}`;
+    const [inputs, saved] = await Promise.all([
+      this.inputs(ctx, from, to),
+      this.days.get(key) ?? this.repo.savedDay(ctx.userId, date),
+    ]);
+    const now = this.clock.now().getTime();
+    const idle = inputs.settings.idleMinutes * 60_000;
+    const { settings, rules, known, made, entries, categories, marked, revisions } = inputs;
+    const said = fingerprint([
+      this.version,
+      ctx.timezone,
+      settings,
+      rules,
+      made,
+      entries,
+      categories,
+      marked,
+      dayStart < now - REPLAY_DAYS * 24 * HOUR,
+    ]);
+    const heard = fingerprint([
+      heardFrom(known, to),
+      [...revisions],
+      // Until it is over and idle, a day's timer moves with the clock.
+      now < to.getTime() + idle ? Math.floor(now / 60_000) : 0,
+    ]);
+    const work = async () => {
+      const { day } = await this.build(ctx, date, inputs);
+      const result = { said, heard, at: now, day };
+      this.days.delete(key);
+      this.days.set(key, result);
+      for (const old of this.days.keys()) {
+        if (this.days.size <= MAX_DAYS) break;
+        this.days.delete(old);
+      }
+      this.repo.saveDay(ctx.userId, date, result).catch((err: unknown) => {
+        this.logger.warn({ err }, 'collect day not saved');
+      });
+      return day;
+    };
+    if (saved?.said !== said) return work();
+    if (saved.heard === heard) {
+      this.days.set(key, saved);
+      // A day long over stays as it was, but its devices have been heard from since.
+      return { ...saved.day, devices: devicesOf(oneEach(known, []).devices) };
+    }
+    // Just after a start the raw activity has to be read first. A copy from a moment ago does
+    // meanwhile, but only if all that is new came from the devices.
+    if (now - saved.at < idle && !this.recent.holds(ctx.userId, from, to, revisions)) {
+      if (!this.refreshing.has(key)) {
+        this.refreshing.add(key);
+        work()
+          .catch((err: unknown) => {
+            this.logger.warn({ err }, 'collect day not refreshed');
+          })
+          .finally(() => this.refreshing.delete(key));
+      }
+      return saved.day;
+    }
+    return work();
   }
 
   /** A day as it is shown, and which of its drafts a rule approves by itself. */
-  private async build(ctx: RequestContext, date: string) {
-    const dayStart = startOfDayInZone(date, ctx.timezone).getTime();
-    const dayEnd = startOfDayInZone(addDays(date, 1), ctx.timezone).getTime();
-    const from = new Date(dayStart - MARGIN);
-    const to = new Date(dayEnd + MARGIN);
-
-    const read = await this.read(ctx, from, to);
+  private async build(ctx: RequestContext, date: string, known?: Inputs) {
+    const { dayStart, dayEnd, from, to } = this.around(ctx, date);
+    const read = await this.replay(ctx, known ?? (await this.inputs(ctx, from, to)), from, to);
     const { settings, devices, decisions, entries, social, pieces, byDevice } = read;
     const now = this.clock.now().getTime();
 
@@ -353,9 +560,13 @@ export class CollectService {
     const lives: CollectLive[] = [];
     const leftovers = new Map<string, number>();
     const tracked: CollectTrack[] = [];
+    const stretches: { deviceId: string; segment: Segment }[] = [];
     for (const own of byDevice) {
       const id = own.device.id;
       const timeline: Timeline = pulled(runTimer(own.pieces, settings, now, own.cuts), own.pulls);
+      for (const segment of [...timeline.segments, ...(timeline.live ? [timeline.live] : [])]) {
+        stretches.push({ deviceId: id, segment });
+      }
       // Approved time is taken for every device; a discard only for the one it was made on.
       const taken = decisions
         .filter(
@@ -419,6 +630,11 @@ export class CollectService {
           deviceId: made.get(e.id) ?? null,
         })),
       trackedSeconds: Math.round(counted / 1000),
+      focus: dayFocus(
+        clip(pieces, { start: dayStart, end: dayEnd }),
+        seen,
+        leftOut(read.inputs.categories, logged, stretches),
+      ),
       distractionLog: seen.map((x) => ({
         start: iso(x.start),
         end: iso(x.end),
@@ -441,7 +657,7 @@ export class CollectService {
       interactions: decisions
         .filter((d) => d.status === 'interaction' && inDay(d.start.getTime()))
         .map((d) => ({ start: d.start.toISOString(), end: d.end.toISOString() })),
-      devices: devices.map((d) => ({ id: d.id, name: d.name, upTo: iso(d.upTo) })),
+      devices: devicesOf(devices),
     };
     return { day, autos };
   }
@@ -829,18 +1045,32 @@ export class CollectService {
     return focusAfter(start, end, lost);
   }
 
-  /** Everything between two times: each device's log, all of them on one line, and what is known. */
+  private async inputs(ctx: RequestContext, from: Date, to: Date, withEntries = true) {
+    const [settings, rules, known, made, entries, categories, marked, revisions] =
+      await Promise.all([
+        this.settings(ctx),
+        this.rules(ctx),
+        this.repo.devices(ctx.userId),
+        this.repo.decisions(ctx.userId, from, to),
+        withEntries ? this.chronicle.listEntries(ctx, { from, to }) : [],
+        this.chronicle.categories(ctx),
+        this.repo.marks(ctx.userId, from, to),
+        this.repo.revisions(ctx.userId, blocksIn(from, to)),
+      ]);
+    return { settings, rules, known, made, entries, categories, marked, revisions };
+  }
+
   private async read(ctx: RequestContext, from: Date, to: Date) {
-    const settings = await this.settings(ctx);
-    const [rules, known, sent, made, entries, categories, marked] = await Promise.all([
-      this.rules(ctx),
-      this.repo.devices(ctx.userId),
-      this.repo.events(ctx.userId, from, to),
-      this.repo.decisions(ctx.userId, from, to),
-      this.chronicle.listEntries(ctx, { from, to }),
-      this.chronicle.categories(ctx),
-      this.repo.marks(ctx.userId, from, to),
-    ]);
+    return this.replay(ctx, await this.inputs(ctx, from, to), from, to);
+  }
+
+  /** Everything between two times: each device's log, all of them on one line, and what is known. */
+  private async replay(ctx: RequestContext, inputs: Inputs, from: Date, to: Date) {
+    const { settings, rules, known, made, entries, categories, marked, revisions } = inputs;
+    const began = performance.now();
+    const held = this.recent.holds(ctx.userId, from, to, revisions);
+    const sent = await this.recent.read(ctx.userId, from, to, revisions);
+    const fetched = performance.now();
     const { devices, events, idOf } = oneEach(known, sent);
     // What was decided or said under an earlier id of a device still holds for it.
     const under = <T extends { deviceId?: string | null | undefined }>(x: T): T =>
@@ -875,7 +1105,27 @@ export class CollectService {
         .map((r) => ({ own: r.start, from: r.end })),
     }));
     const pieces = applyMarks(lay(spans.flat()), marks, social);
-    return { settings, devices, decisions, entries, social, pieces, byDevice, marks, idOf };
+    this.logger.info(
+      {
+        rows: sent.length,
+        fromMemory: held,
+        fetchMs: Math.round(fetched - began),
+        workMs: Math.round(performance.now() - fetched),
+      },
+      'collect worked out',
+    );
+    return {
+      inputs,
+      settings,
+      devices,
+      decisions,
+      entries,
+      social,
+      pieces,
+      byDevice,
+      marks,
+      idOf,
+    };
   }
 
   async restore(ctx: RequestContext, id: string): Promise<void> {
@@ -916,10 +1166,11 @@ export class CollectService {
   async apps(ctx: RequestContext): Promise<CollectAppResponse[]> {
     const now = this.clock.now();
     const from = new Date(now.getTime() - 14 * 24 * HOUR);
-    const [devices, events] = await Promise.all([
+    const [devices, revisions] = await Promise.all([
       this.repo.devices(ctx.userId),
-      this.repo.events(ctx.userId, from, now),
+      this.repo.revisions(ctx.userId, blocksIn(from, now)),
     ]);
+    const events = await this.recent.read(ctx.userId, from, now, revisions);
     const totals = new Map<string, CollectAppResponse & { ms: number }>();
     for (const device of devices) {
       const own = events.filter((e) => e.deviceId === device.id);

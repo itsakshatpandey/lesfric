@@ -9,11 +9,13 @@ const STORE = 'queries';
 /** The bundle's address changes with each build, and so may the shape of what was kept. */
 const VERSION = import.meta.url;
 
+const COLLECT = ['day', 'categories', 'tasks'];
 const CONNECT = ['people', 'interactions', 'mediums', 'stats'];
 
 function kept({ queryKey: [area, what], state, gcTime }: Query): boolean {
   if (state.status !== 'success' || gcTime === 0) return false;
   if (area === 'commit' || area === 'chronicle') return true;
+  if (area === 'collect') return COLLECT.includes(what as string);
   if (area === 'capture') return what === 'feeling-types';
   return area === 'connect' && CONNECT.includes(what as string);
 }

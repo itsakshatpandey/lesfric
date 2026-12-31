@@ -36,11 +36,31 @@ export interface DistractionDoc {
   date: string;
   /** The local date it was last worked out on. */
   savedOn: string;
+  /** Missing on those saved before 2026-12-31. */
+  print?: string;
   trackedSeconds: number;
   visits: { start: Date; end: Date; label: string }[];
 }
 
+/** How often a block of raw activity has been added to. */
+export interface RevisionDoc {
+  _id: string;
+  n: number;
+}
+
+/** A day as last worked out. It can be made again at any time, so it isn't kept for long. */
+export interface DayDoc {
+  _id: string;
+  said: string;
+  heard: string;
+  at: Date;
+  /** Compressed JSON. */
+  body: Buffer;
+}
+
 export interface CollectModels {
+  revisions: Model<RevisionDoc>;
+  days: Model<DayDoc>;
   distractions: Model<DistractionDoc>;
   marks: Model<MarkDoc>;
   tracks: Model<TrackDoc>;
@@ -169,6 +189,7 @@ export function createCollectModels(conn: Connection): CollectModels {
       userId: { type: String, required: true },
       date: { type: String, required: true },
       savedOn: { type: String, required: true },
+      print: String,
       trackedSeconds: { type: Number, required: true },
       visits: { type: Schema.Types.Mixed, required: true },
     },
@@ -176,7 +197,26 @@ export function createCollectModels(conn: Connection): CollectModels {
   );
   distraction.index({ userId: 1, date: 1 });
 
+  const revision = new Schema<RevisionDoc>(
+    { _id: idField, n: { type: Number, required: true } },
+    options,
+  );
+
+  const day = new Schema<DayDoc>(
+    {
+      _id: idField,
+      said: { type: String, required: true },
+      heard: { type: String, required: true },
+      at: { type: Date, required: true },
+      body: { type: Buffer, required: true },
+    },
+    options,
+  );
+  day.index({ at: 1 }, { expireAfterSeconds: KEEP_EVENTS_SECONDS });
+
   return {
+    revisions: conn.model<RevisionDoc>('CollectRevision', revision, 'collect_revisions'),
+    days: conn.model<DayDoc>('CollectDay', day, 'collect_days'),
     distractions: conn.model<DistractionDoc>(
       'CollectDistraction',
       distraction,

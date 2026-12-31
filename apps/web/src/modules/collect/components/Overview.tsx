@@ -78,7 +78,6 @@ export function LiveTimer({ live }: { live: Live | null }) {
 
 export function DayStats({ day }: { day: Day }) {
   const lost = day.distractions.reduce((sum, d) => sum + d.seconds, 0);
-  const focus = day.trackedSeconds ? Math.round(100 - (lost / day.trackedSeconds) * 100) : null;
   return (
     <dl className={s.stats}>
       <div>
@@ -91,7 +90,7 @@ export function DayStats({ day }: { day: Day }) {
       </div>
       <div>
         <dt>Focus</dt>
-        <dd>{focus === null ? '–' : `${String(focus)}%`}</dd>
+        <dd>{day.focus === null ? '–' : `${String(day.focus)}%`}</dd>
       </div>
     </dl>
   );

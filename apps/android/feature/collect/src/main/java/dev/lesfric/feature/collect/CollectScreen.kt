@@ -91,20 +91,35 @@ fun CollectScreen(
                 runCatching { categories() }.getOrDefault(choices.categories),
                 runCatching { tasks() }.getOrDefault(choices.tasks),
             )
+        }
+        val day = scope.launch {
+            var first = true
             while (true) {
                 val date = LocalDate.now().minusDays(behind.toLong())
-                val day = withContext(Dispatchers.IO) {
+                // What was there last time shows at once, then what the server has, and only then
+                // is this device's own last minute sent, which can take a while.
+                if (first) {
+                    first = false
+                    if (loaded?.first != date) {
+                        withContext(Dispatchers.IO) { Collect.lastDay(context, date) }?.let { loaded = date to it }
+                    }
+                    withContext(Dispatchers.IO) { Collect.day(context, date) }?.let { loaded = date to it }
+                }
+                val fresh = withContext(Dispatchers.IO) {
                     runCatching { UsageReader.sync(context) }
                     // Sent first, so that the answer includes the last minute.
                     Collect.upload(context)
-                    Collect.day(date)
+                    Collect.day(context, date)
                         ?: if (behind == 0) localDay(LogStore.readDay(context, date), System.currentTimeMillis()) else null
                 }
-                if (day != null) loaded = date to day
+                if (fresh != null) loaded = date to fresh
                 delay(30_000)
             }
         }
-        onPauseOrDispose { job.cancel() }
+        onPauseOrDispose {
+            job.cancel()
+            day.cancel()
+        }
     }
 
     fun act(change: () -> Unit) {

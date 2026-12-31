@@ -24,5 +24,9 @@ export function oneEach<E extends Uploaded>(devices: readonly Device[], events: 
     seen.add(row);
     return [{ ...e, deviceId }];
   });
-  return { devices: [...latest.values()], events: rows, idOf };
+  // In an order that doesn't depend on which was heard from last.
+  const list = [...latest.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
+  return { devices: list, events: rows, idOf };
 }

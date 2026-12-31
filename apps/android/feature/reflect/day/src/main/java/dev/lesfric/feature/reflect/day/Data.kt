@@ -282,6 +282,8 @@ internal class DayRecords(
     /** Open tasks that can still be planned: none under an achieved or abandoned goal. */
     val open: List<Task>,
     val completed: List<Task>,
+    /** Categories left out of focus figures. */
+    val outOfFocus: Set<String> = emptySet(),
 )
 
 private fun plannable(tasks: List<Task>, goals: List<Goal>): List<Task> {
@@ -365,6 +367,7 @@ class DayRepository(retrofit: Retrofit, private val onWrite: () -> Unit = {}) {
                 journals.await(), plans.await().firstOrNull(), progress.await(), interactions.await(),
                 people.await().associate { it.id to it.name },
                 Calendar(two.scheduled.filter { it.date == date }, two.recurring.filter { it.date == date }), plannable(open.await(), goals.await()), completed.await(),
+                categories.await().filter { it.leisure }.map { it.id }.toSet(),
             )
         }
     }

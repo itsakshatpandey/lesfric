@@ -115,7 +115,7 @@ internal fun CategoriesView(repo: ChronicleRepository, zone: ZoneId, today: Stri
                     Column(Modifier.weight(1f)) {
                         Text(category.name + if (category.archived) "  · archived" else "", style = Type.heading)
                         if (category.autoJournal) Text("journals its entries", style = Type.label)
-                        if (category.leisure) Text("leisure", style = Type.label)
+                        if (category.leisure) Text("not in focus %", style = Type.label)
                     }
                     IconTap(Icons.Rounded.Edit, "Edit ${category.name}", { sheet = Editing(category) })
                 }
@@ -204,9 +204,9 @@ internal fun CategorySheet(
         Label("Journal its time entries automatically")
         Segmented(listOf("off", "on"), if (autoJournal) "on" else "off", { autoJournal = it == "on" })
         Text("Each finished entry adds its title and description to this category’s journal page for that day.", style = Type.bodySmall)
-        Label("Leisure")
+        Label("Leave out of focus %")
         Segmented(listOf("off", "on"), if (leisure) "on" else "off", { leisure = it == "on" })
-        Text("Time here is left out of your focus figures.", style = Type.bodySmall)
+        Text("Its time doesn’t count in your daily focus or any other focus figure, and you aren’t nudged while tracking it.", style = Type.bodySmall)
         ErrorNote(error)
         LButton(
             if (category == null) "Add category" else "Save",

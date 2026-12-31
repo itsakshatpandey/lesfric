@@ -175,12 +175,17 @@ data class Day(
     val discarded: List<Discarded> = emptyList(),
     val leftovers: List<Distraction> = emptyList(),
     val devices: List<Device> = emptyList(),
+    /** As the server worked it out, which knows the categories left out of it. */
+    val sentFocus: Int? = null,
+    /** Whether the server said, even if only that there is none. */
+    val knowsFocus: Boolean = false,
 ) {
     val distractedSeconds get() = distractions.sumOf { it.seconds }
 
     /** Null while nothing has been tracked. */
     val focus: Int?
-        get() = if (trackedSeconds <= 0) null
+        get() = if (knowsFocus) sentFocus
+        else if (trackedSeconds <= 0) null
         else (100 - distractedSeconds * 100 / trackedSeconds).toInt().coerceIn(0, 100)
 }
 
@@ -282,6 +287,8 @@ fun dayOf(json: JSONObject): Day {
         drafts = drafts,
         toReview = drafts.size,
         allDevices = true,
+        sentFocus = if (json.isNull("focus")) null else json.getInt("focus"),
+        knowsFocus = json.has("focus"),
     )
 }
 

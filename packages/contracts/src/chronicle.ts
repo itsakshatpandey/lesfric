@@ -24,7 +24,7 @@ export const CreateCategoryRequestSchema = z.strictObject({
   color: CategoryColorSchema,
   /** Add each finished time entry to this category's journal page for its day. */
   autoJournal: z.boolean().optional(),
-  /** Rest or fun: left out of focus figures. */
+  /** Left out of every focus figure, and never nudged about. Shown as "Leave out of focus %". */
   leisure: z.boolean().optional(),
 });
 export type CreateCategoryRequest = z.infer<typeof CreateCategoryRequestSchema>;

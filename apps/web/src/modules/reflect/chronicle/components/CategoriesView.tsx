@@ -52,7 +52,7 @@ export function CategoriesView() {
             {category.name}
             {category.archived && <small>archived</small>}
             {category.autoJournal && <small>journals entries</small>}
-            {category.leisure && <small>leisure</small>}
+            {category.leisure && <small>not in focus %</small>}
           </h3>
           <Menu
             label={`Actions for ${category.name}`}
@@ -72,7 +72,7 @@ export function CategoriesView() {
                 },
               },
               {
-                label: category.leisure ? 'Not leisure' : 'Mark as leisure',
+                label: category.leisure ? 'Count in focus %' : 'Leave out of focus %',
                 icon: <Coffee size={14} />,
                 onSelect: () => {
                   saver.edit(category.id, { leisure: !category.leisure });

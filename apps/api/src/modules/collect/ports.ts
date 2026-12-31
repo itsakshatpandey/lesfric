@@ -3,7 +3,7 @@ import type { RequestContext } from '../../shared/http/request-context.js';
 
 /** What Collect needs from Chronicle. */
 export interface ChroniclePort {
-  categories(ctx: RequestContext): Promise<{ id: string; name: string }[]>;
+  categories(ctx: RequestContext): Promise<{ id: string; name: string; leisure: boolean }[]>;
   listEntries(
     ctx: RequestContext,
     filter: { from?: Date; to?: Date },

@@ -491,11 +491,11 @@ private fun TimeCard(data: DayRecords) {
             return@DayCard
         }
         Text(hoursText(total), style = Type.title)
-        val measured = data.entries.filter { it.focus != null }
-        val measuredMinutes = measured.sumOf(::minutes)
+        val measured = data.entries.flatMap { it.shares() }.filter { it.focus != null && it.categoryId !in data.outOfFocus }
+        val measuredMinutes = measured.sumOf { minutes(it) * it.weight }
         if (measuredMinutes > 0) {
-            val lost = measured.sumOf { minutes(it) * (100 - (it.focus ?: 100)) } / 100
-            val percent = (measuredMinutes - lost) * 100 / measuredMinutes
+            val lost = measured.sumOf { minutes(it) * it.weight * (100 - (it.focus ?: 100)) } / 100
+            val percent = ((measuredMinutes - lost) * 100 / measuredMinutes).toInt()
             Text("$percent% focus · ${hoursText(lost.toInt())} distracted", style = Type.bodySmall)
         }
         val parts = data.entries.flatMap { it.shares() }

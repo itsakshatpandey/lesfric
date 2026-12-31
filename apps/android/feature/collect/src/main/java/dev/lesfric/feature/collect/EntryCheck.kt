@@ -54,7 +54,7 @@ fun EntryCheck(saved: Flow<SavedEntry>, zone: ZoneId) {
                 // This phone's own last minutes are sent first, so that they are in the answer.
                 runCatching { UsageReader.sync(context) }
                 Collect.upload(context)
-                Collect.day(date)?.affected?.firstOrNull { it.id == entry.id }
+                Collect.day(context, date)?.affected?.firstOrNull { it.id == entry.id }
             }
             // Already counted, or so little that ticking it changes nothing.
             if (found != null && found.focus != found.next && found.focusWith(found.by.map { it.label }.toSet()) < 100) {

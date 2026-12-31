@@ -100,6 +100,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import dev.lesfric.feature.reflect.chronicle.domain.goalNames
+import dev.lesfric.feature.reflect.chronicle.domain.inFocus
 import dev.lesfric.feature.reflect.chronicle.domain.ownCategory
 import androidx.compose.material.icons.rounded.PlayArrow
 import java.time.Instant
@@ -274,7 +275,7 @@ private fun DayView(
     val hours = ((to - from) / HOUR_MS).toInt()
     val total = placed.sumOf { it.end - it.start }
 
-    val focus = focusOf(day.data.orEmpty(), DateRange(date, date), zone, now)?.let { " · ${it.percent}% focus" }.orEmpty()
+    val focus = focusOf(inFocus(day.data.orEmpty(), categories), DateRange(date, date), zone, now)?.let { " · ${it.percent}% focus" }.orEmpty()
     StepRow(
         if (date == today) "Today" else Dates.short(date, today),
         if (total > 0) duration(total) + focus else "Nothing tracked",

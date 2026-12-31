@@ -264,6 +264,11 @@ export interface CollectDayResponse {
   drafts: CollectDraft[];
   /** All the time counted on this day, across devices. */
   trackedSeconds: number;
+  /**
+   * Over the time tracked, but for what belongs to categories left out of focus. `null` when
+   * nothing else was tracked.
+   */
+  focus: number | null;
   /** Time on distracting apps and sites, longest first. */
   distractions: { label: string; seconds: number; visits: number }[];
   /** Too short to be a draft. */

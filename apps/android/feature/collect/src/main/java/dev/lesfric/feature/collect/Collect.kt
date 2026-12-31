@@ -62,6 +62,7 @@ private interface CollectService {
  */
 object Collect {
     private const val BATCH = 1000
+    private const val KEPT_DAYS = 14
 
     private lateinit var service: CollectService
     private lateinit var baseUrl: String
@@ -93,9 +94,29 @@ object Collect {
     }
 
     /** A day across all devices, or null if it can't be had right now. */
-    fun day(date: LocalDate = LocalDate.now()): Day? = runCatching {
-        dayOf(JSONObject(run(service.day(date.toString()))))
+    fun day(context: Context, date: LocalDate = LocalDate.now()): Day? = runCatching {
+        val text = run(service.day(date.toString()))
+        val day = dayOf(JSONObject(text))
+        runCatching { keep(context, date, text) }
+        day
     }.getOrNull()
+
+    private fun kept(context: Context) = File(context.cacheDir, "collect-days")
+
+    /** A day as the server last gave it, to show until it answers again. */
+    fun lastDay(context: Context, date: LocalDate): Day? = runCatching {
+        dayOf(JSONObject(File(kept(context), "$date.json").readText()))
+    }.getOrNull()
+
+    @Synchronized
+    private fun keep(context: Context, date: LocalDate, text: String) {
+        val folder = kept(context).apply { mkdirs() }
+        // Written beside it first, so that a reader never finds half of one.
+        val fresh = File(folder, "$date.tmp")
+        fresh.writeText(text)
+        fresh.renameTo(File(folder, "$date.json"))
+        folder.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(KEPT_DAYS).forEach { it.delete() }
+    }
 
     /**
      * What is being worked on by the user's own word: the running timer, else a stretch they
@@ -333,8 +354,9 @@ object Collect {
         return UUID.randomUUID().toString().also { prefs(context).edit().putString("device", it).commit() }
     }
 
-    /** Stops tracking, when the user signs out. */
+    /** Stops tracking, when the user signs out, and forgets what was shown. */
     fun stop(context: Context) {
+        kept(context).deleteRecursively()
         context.stopService(android.content.Intent(context, TrackerService::class.java))
     }
 }

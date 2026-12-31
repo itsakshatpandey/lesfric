@@ -51,6 +51,12 @@ private inline fun Entry.eachDay(bounds: LongArray, now: Long, each: (day: Int, 
 /** (Time tracked − time distracted) ÷ time tracked, over the time where focus was measured. */
 internal class Focus(val percent: Int, val measured: Long, val distracted: Long)
 
+/** The parts of [entries] that count in focus figures: none in a category left out of them. */
+internal fun inFocus(entries: List<Entry>, categories: List<Category>): List<Entry> {
+    val out = categories.filter { it.leisure }.map { it.id }.toSet()
+    return entries.flatMap { it.shares() }.filterNot { it.categoryId in out }
+}
+
 internal fun focusOf(entries: List<Entry>, range: DateRange, zone: ZoneId, now: Long): Focus? {
     val bounds = dayBounds(range, zone)
     var measured = 0L

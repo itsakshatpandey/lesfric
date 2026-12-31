@@ -1,3 +1,4 @@
+import { freeParts } from './ranges.js';
 import type { Piece } from './types.js';
 
 /** Pulls attention whether or not a rule says so. */
@@ -10,6 +11,29 @@ export function isDistraction(p: Piece, socialId: string | null): boolean {
   if (p.allowed) return false;
   if (p.aside) return true;
   return p.rule ? socialId !== null && p.categoryId === socialId : KNOWN.test(p.match.value);
+}
+
+interface Range {
+  start: number;
+  end: number;
+}
+
+/**
+ * A day's focus: time tracked, less time distracted, over time tracked, with neither counted
+ * inside `leftOut`. Null when that leaves nothing.
+ */
+export function dayFocus(
+  tracked: readonly Range[],
+  distracted: readonly Range[],
+  leftOut: readonly Range[],
+): number | null {
+  const seconds = (list: readonly Range[]) =>
+    list
+      .flatMap((x) => freeParts(x, leftOut, 1))
+      .reduce((sum, x) => sum + (x.end - x.start) / 1000, 0);
+  const all = seconds(tracked);
+  if (all < 1) return null;
+  return Math.min(100, Math.max(0, Math.round(100 - (seconds(distracted) / all) * 100)));
 }
 
 /** One visit to a distraction. */

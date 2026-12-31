@@ -103,8 +103,11 @@ export function CategoryDialog({ category, onClose, onSaved, initialName }: Prop
             }}
           />
           <span>
-            Leisure
-            <small>Rest and fun. Its time is left out of focus figures.</small>
+            Leave out of focus %
+            <small>
+              Its time doesn’t count in your daily focus or any other focus figure, and you aren’t
+              nudged while tracking it.
+            </small>
           </span>
         </label>
         <ErrorNote error={create.error} />
