@@ -51,14 +51,7 @@ export class ScheduleService {
     const infos = await this.describe(ctx, all);
     const days = [...eachDay(from, to)];
     const recurringIds = all.filter((t) => t.kind === 'recurring').map((t) => t.id);
-    const done = new Map<string, Set<string>>();
-    if (recurringIds.length > 0) {
-      await Promise.all(
-        days.map(async (day) => {
-          done.set(day, await this.completions.existsOn(ctx.userId, recurringIds, day));
-        }),
-      );
-    }
+    const done = await this.completions.doneBetween(ctx.userId, recurringIds, from, to);
 
     const byId = new Map(all.map((t) => [t.id, t]));
     const scheduled = items.flatMap((item) => {

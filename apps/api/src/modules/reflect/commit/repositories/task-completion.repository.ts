@@ -15,5 +15,12 @@ export interface TaskCompletionRepository {
   ): Promise<{ count: number; lastDate: DateString | null }>;
   /** Which of the given tasks have a completion on `date`. */
   existsOn(userId: string, taskIds: string[], date: DateString, tx?: Tx): Promise<Set<string>>;
+  /** For each date in the range, ends included, which of the given tasks were completed on it. */
+  doneBetween(
+    userId: string,
+    taskIds: string[],
+    from: DateString,
+    to: DateString,
+  ): Promise<Map<DateString, Set<string>>>;
   deleteByTaskIds(userId: string, taskIds: string[], tx?: Tx): Promise<void>;
 }

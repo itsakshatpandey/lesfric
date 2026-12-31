@@ -11,6 +11,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireCtx, type RequestContext } from '../../shared/http/request-context.js';
 import { parseParams, parseQuery } from '../../shared/http/validate.js';
+import { perUser } from '../../shared/cache/per-user.js';
 import type { Clock } from '../../shared/time/clock.js';
 import { addDays, todayIn } from '../../shared/time/dates.js';
 import type { DistractionDay, NoteInfo, StatsData } from './domain/data.js';
@@ -75,7 +76,14 @@ const DistractionQuery = z.object({ from: z.iso.date(), to: z.iso.date() });
 
 export function createStatsModule({ clock, sources }: { clock: Clock; sources: StatsSources }): {
   router: Router;
+  /** Says that the user has saved something, so what was loaded for them is out of date. */
+  changed: (userId: string) => void;
 } {
+  // One screen of statistics asks for several sections, and each is made from the whole record.
+  const record = perUser<StatsData>();
+  const data = (ctx: RequestContext) =>
+    record.get(ctx.userId, ctx.timezone, () => sources.reflect(ctx));
+
   async function model(ctx: RequestContext, query: StatQuery): Promise<Model> {
     const { range, min, fade, asOf } = query;
     const now = clock.now();
@@ -85,15 +93,7 @@ export function createStatsModule({ clock, sources }: { clock: Clock; sources: S
     const since = sinceDate(range, today);
     // Noon keeps the date the same in every timezone that matters here.
     const at = back ? new Date(`${asOf}T12:00:00Z`) : now;
-    return buildModel(
-      await sources.reflect(ctx),
-      ctx.timezone,
-      at,
-      since,
-      min,
-      fade,
-      range !== 'new',
-    );
+    return buildModel(await data(ctx), ctx.timezone, at, since, min, fade, range !== 'new');
   }
 
   async function panels(ctx: RequestContext, section: StatSection, query: StatQuery) {
@@ -138,12 +138,12 @@ export function createStatsModule({ clock, sources }: { clock: Clock; sources: S
   router.get('/goal-report', async (req, res) => {
     const ctx = requireCtx(req);
     const { from, to, beforeFrom, beforeTo } = parseQuery(GoalReportQuerySchema, req);
-    const data = await sources.reflect(ctx);
+    const all = await data(ctx);
     const current = todayIn(ctx.timezone, clock);
     // Noon keeps the date the same in every timezone that matters here.
     const over = (since: string | null, until: string) => {
       const at = until < current ? new Date(`${until}T12:00:00Z`) : clock.now();
-      return buildModel(data, ctx.timezone, at, since, 1, 0, true);
+      return buildModel(all, ctx.timezone, at, since, 1, 0, true);
     };
     const before = beforeFrom && beforeTo ? over(beforeFrom, beforeTo) : null;
     res.json(goalReport(over(from, to), before, over(null, to), from, to));
@@ -160,5 +160,10 @@ export function createStatsModule({ clock, sources }: { clock: Clock; sources: S
     const week = query.range === 'week';
     res.json({ panels: week ? all.filter((p) => !NEEDS_HISTORY.has(p.id)) : all });
   });
-  return { router };
+  return {
+    router,
+    changed: (userId) => {
+      record.forget(userId);
+    },
+  };
 }

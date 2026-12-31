@@ -98,6 +98,7 @@ export async function compose(config: Config): Promise<Composition> {
       reachRouter,
       ...collectRouters,
     ],
+    onWrite: stats.changed,
     errorMiddleware: createErrorMiddleware(logger),
   });
 

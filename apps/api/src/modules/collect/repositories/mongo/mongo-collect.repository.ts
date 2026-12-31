@@ -109,10 +109,6 @@ export class MongoCollectRepository implements CollectRepository {
     return (await this.models.rules.deleteOne({ _id: id, userId })).deletedCount === 1;
   }
 
-  async hasAutoRule(userId: string): Promise<boolean> {
-    return (await this.models.rules.exists({ userId, auto: true })) !== null;
-  }
-
   async decisions(userId: string, from: Date, to: Date): Promise<Decision[]> {
     const docs = await this.models.decisions
       .find({ userId, start: { $lt: to }, end: { $gt: from } })

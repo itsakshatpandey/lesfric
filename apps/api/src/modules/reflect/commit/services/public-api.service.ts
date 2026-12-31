@@ -15,35 +15,39 @@ import type { ActivityService } from './activity.service.js';
 export class PublicApiService implements CommitApi {
   constructor(
     private readonly goals: GoalRepository,
-    private readonly tasks: TaskRepository,
+    private readonly taskRepo: TaskRepository,
     private readonly completions: TaskCompletionRepository,
     private readonly activity: ActivityService,
     private readonly ids: IdGenerator,
     private readonly schedule: ScheduleRepository,
   ) {}
 
-  async history(userId: string) {
-    const [goals, tasks, items] = await Promise.all([
+  async tasks(userId: string) {
+    const [goals, tasks] = await Promise.all([
       this.goals.listAll(userId),
-      this.tasks.listAll(userId),
-      this.schedule.listBetween(userId, '0000-01-01', '9999-12-31'),
+      this.taskRepo.listAll(userId),
     ]);
     const categories = new Map(goals.map((g) => [g.id, g.categoryId]));
+    return tasks.map((t) => ({
+      id: t.id,
+      name: t.name,
+      goalId: t.goalId,
+      categoryId: t.goalId ? (categories.get(t.goalId) ?? null) : (t.categoryId ?? null),
+      kind: t.kind,
+      status: t.status,
+      completedAt: t.completedAt,
+    }));
+  }
+
+  async history(userId: string) {
+    const [tasks, items] = await Promise.all([
+      this.tasks(userId),
+      this.schedule.listBetween(userId, '0000-01-01', '9999-12-31'),
+    ]);
     const recurring = tasks.filter((t) => t.kind === 'recurring').map((t) => t.id);
-    const done = new Map<string, Set<string>>();
-    for (const date of new Set(items.map((i) => i.date))) {
-      done.set(date, await this.completions.existsOn(userId, recurring, date));
-    }
+    const done = await this.completions.doneBetween(userId, recurring, '0000-01-01', '9999-12-31');
     return {
-      tasks: tasks.map((t) => ({
-        id: t.id,
-        name: t.name,
-        goalId: t.goalId,
-        categoryId: t.goalId ? (categories.get(t.goalId) ?? null) : (t.categoryId ?? null),
-        kind: t.kind,
-        status: t.status,
-        completedAt: t.completedAt,
-      })),
+      tasks,
       scheduled: items.map((i) => ({
         taskId: i.taskId,
         date: i.date,
@@ -55,9 +59,9 @@ export class PublicApiService implements CommitApi {
   async recordActivity(ctx: RequestContext, taskId: string, at: Date, tx: Tx): Promise<void> {
     await this.activity.recordForTask(ctx, taskId, at, tx);
     // Time on a task means it is being worked on. Finished ones stay as they are.
-    const task = await this.tasks.findById(ctx.userId, taskId, tx);
+    const task = await this.taskRepo.findById(ctx.userId, taskId, tx);
     if (task?.status === 'not_started' || task?.status === 'paused') {
-      await this.tasks.update(ctx.userId, taskId, { status: 'started' }, tx);
+      await this.taskRepo.update(ctx.userId, taskId, { status: 'started' }, tx);
     }
   }
 
@@ -67,14 +71,14 @@ export class PublicApiService implements CommitApi {
     { at, note }: { at: Date; note: string | null },
     tx: Tx,
   ): Promise<void> {
-    const task = await this.tasks.findById(ctx.userId, taskId, tx);
+    const task = await this.taskRepo.findById(ctx.userId, taskId, tx);
     if (!task) throw new NotFoundError('Task', taskId);
     if (task.status === 'cancelled') {
       throw new ConflictError('TASK_CANCELLED', 'This task is cancelled');
     }
     if (task.kind === 'one_off') {
       if (task.status === 'completed') return;
-      await this.tasks.update(ctx.userId, taskId, { status: 'completed', completedAt: at }, tx);
+      await this.taskRepo.update(ctx.userId, taskId, { status: 'completed', completedAt: at }, tx);
     } else {
       const date = toDateStringInZone(at, ctx.timezone);
       if (task.startsOn && date < task.startsOn) {
@@ -87,7 +91,7 @@ export class PublicApiService implements CommitApi {
         tx,
       );
       const { count, lastDate } = await this.completions.stats(ctx.userId, taskId, tx);
-      await this.tasks.setCompletionCache(
+      await this.taskRepo.setCompletionCache(
         ctx.userId,
         taskId,
         { completionCount: count, lastCompletedOn: lastDate },
@@ -108,7 +112,7 @@ export class PublicApiService implements CommitApi {
   ): Promise<string> {
     if (goalId && !(await this.goals.findById(ctx.userId, goalId, tx)))
       throw new NotFoundError('Goal', goalId);
-    const task = await this.tasks.create(
+    const task = await this.taskRepo.create(
       {
         id: this.ids.next(),
         userId: ctx.userId,
@@ -123,7 +127,7 @@ export class PublicApiService implements CommitApi {
         startsOn: null,
         completionCount: 0,
         lastCompletedOn: null,
-        priority: ((await this.tasks.maxPriority(ctx.userId, goalId, tx)) ?? -1) + 1,
+        priority: ((await this.taskRepo.maxPriority(ctx.userId, goalId, tx)) ?? -1) + 1,
         deadline: null,
       },
       tx,
@@ -138,7 +142,7 @@ export class PublicApiService implements CommitApi {
   ): Promise<Map<string, TaskInfo>> {
     const out = new Map<string, TaskInfo>();
     if (taskIds.length === 0) return out;
-    const tasks = await this.tasks.findByIds(ctx.userId, [...new Set(taskIds)], tx);
+    const tasks = await this.taskRepo.findByIds(ctx.userId, [...new Set(taskIds)], tx);
     const goals = await this.goals.findByIds(
       ctx.userId,
       [...new Set(tasks.flatMap((t) => t.goalId ?? []))],
@@ -168,7 +172,7 @@ export class PublicApiService implements CommitApi {
   async outline(userId: string) {
     const [goals, tasks] = await Promise.all([
       this.goals.listAll(userId),
-      this.tasks.listAll(userId),
+      this.taskRepo.listAll(userId),
     ]);
     const ofGoal = new Map<string, string[]>();
     for (const t of tasks) {
@@ -191,7 +195,7 @@ export class PublicApiService implements CommitApi {
   async goalScope(ctx: RequestContext, goalId: string): Promise<GoalScope> {
     const subtree = await this.goals.getSubtree(ctx.userId, goalId);
     if (!subtree.some((g) => g.id === goalId)) throw new NotFoundError('Goal', goalId);
-    const tasks = await this.tasks.listByGoals(
+    const tasks = await this.taskRepo.listByGoals(
       ctx.userId,
       subtree.map((g) => g.id),
     );
@@ -219,6 +223,6 @@ export class PublicApiService implements CommitApi {
 
   async clearCategory(userId: string, categoryId: string, tx: Tx): Promise<void> {
     await this.goals.clearCategory(userId, categoryId, tx);
-    await this.tasks.clearCategory(userId, categoryId, tx);
+    await this.taskRepo.clearCategory(userId, categoryId, tx);
   }
 }

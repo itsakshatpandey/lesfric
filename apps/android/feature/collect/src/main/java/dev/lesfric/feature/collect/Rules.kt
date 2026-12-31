@@ -21,7 +21,6 @@ import dev.lesfric.core.network.displayMessage
 import dev.lesfric.core.ui.Choice
 import dev.lesfric.core.ui.ErrorNote
 import dev.lesfric.core.ui.LButton
-import dev.lesfric.core.ui.Segmented
 import dev.lesfric.core.ui.LTextField
 import dev.lesfric.core.ui.Label
 import dev.lesfric.core.ui.Sheet
@@ -108,7 +107,6 @@ private fun RuleSheet(row: Row, choices: Choices, act: Act, dismiss: () -> Unit)
     var taskId by remember { mutableStateOf(row.rule?.taskId.orEmpty()) }
     var minutes by remember { mutableStateOf(row.rule?.minMinutes?.toString().orEmpty()) }
     var shortId by remember { mutableStateOf(row.rule?.shortCategoryId.orEmpty()) }
-    var auto by remember { mutableStateOf(row.rule?.auto ?: false) }
 
     Sheet(row.name, dismiss) {
         Choice("Kind", kinds, kind) { kind = it }
@@ -121,8 +119,6 @@ private fun RuleSheet(row: Row, choices: Choices, act: Act, dismiss: () -> Unit)
                 { minutes = it.filter(Char::isDigit).take(3) }, keyboardType = KeyboardType.Number,
             )
             if (minutes.isNotEmpty()) Choice("Category when shorter", choices.categories.withNone("No category"), shortId) { shortId = it }
-            Label("Approve by itself when nothing else claims the time")
-            Segmented(listOf("off", "on"), if (auto) "on" else "off", { auto = it == "on" })
         }
         SheetActions("Save", {
             val after = minutes.toIntOrNull()?.coerceIn(1, 240)
@@ -132,7 +128,9 @@ private fun RuleSheet(row: Row, choices: Choices, act: Act, dismiss: () -> Unit)
                     Rule(
                         row.rule?.id, row.by, row.value, kind, label.trim().ifEmpty { null },
                         categoryId.ifEmpty { null }, taskId.ifEmpty { null }, after,
-                        after?.let { shortId.ifEmpty { null } }, auto && kind == "activity",
+                        after?.let { shortId.ifEmpty { null } },
+                        // Approving by itself is switched off for now. What was chosen before is kept.
+                        row.rule?.auto == true && kind == "activity",
                     ),
                 )
             }

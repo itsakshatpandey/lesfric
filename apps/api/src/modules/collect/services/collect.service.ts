@@ -219,7 +219,6 @@ export class CollectService {
       await this.keepTrack(ctx, date, device.id, read);
     }
     await this.keepDistractions(ctx, reads);
-    await this.autoApprove(ctx);
   }
 
   /** A day's edges, and how far around it is read. */
@@ -227,46 +226,6 @@ export class CollectService {
     const dayStart = startOfDayInZone(date, ctx.timezone).getTime();
     const dayEnd = startOfDayInZone(addDays(date, 1), ctx.timezone).getTime();
     return { dayStart, dayEnd, from: new Date(dayStart - MARGIN), to: new Date(dayEnd + MARGIN) };
-  }
-
-  /**
-   * Approves yesterday's and today's drafts whose rule says to. Only what is beyond doubt: no
-   * entry and no other device claims any of it, and its own device has been heard from well past
-   * its end.
-   */
-  private async autoApprove(ctx: RequestContext): Promise<void> {
-    if (!(await this.repo.hasAutoRule(ctx.userId))) return;
-    const today = toDateStringInZone(this.clock.now(), ctx.timezone);
-    const idle = (await this.settings(ctx)).idleMinutes * 60_000;
-    for (const date of [addDays(today, -1), today]) {
-      const { day, autos } = await this.build(ctx, date);
-      const heard = new Map(day.devices.map((d) => [d.id, Date.parse(d.upTo)]));
-      const overlaps = (a: CollectDraft, b: { start: string; end: string }) =>
-        Date.parse(a.start) < Date.parse(b.end) && Date.parse(a.end) > Date.parse(b.start);
-      for (const d of autos) {
-        const contested =
-          d.existing.length > 0 ||
-          [...day.drafts, ...day.lives].some((o) => o.deviceId !== d.deviceId && overlaps(d, o));
-        if (contested || (heard.get(d.deviceId) ?? 0) < Date.parse(d.end) + idle) continue;
-        const detours = d.detours
-          .filter((x) => x.counted && x.seconds >= 30)
-          .map((x) => `${x.label} ${String(Math.max(1, Math.round(x.seconds / 60)))} min`);
-        try {
-          await this.approve(ctx, {
-            start: d.start,
-            end: d.end,
-            title: d.title,
-            description: detours.length ? `Distracted by ${detours.join(', ')}` : null,
-            categoryId: d.categoryId,
-            taskId: d.taskId,
-            focus: d.focus,
-            device: d.deviceId,
-          });
-        } catch {
-          // It stays a draft, to be looked at by hand. The upload itself has succeeded.
-        }
-      }
-    }
   }
 
   /**
@@ -448,7 +407,7 @@ export class CollectService {
       now < to.getTime() + idle ? Math.floor(now / 60_000) : 0,
     ]);
     const work = async () => {
-      const { day } = await this.build(ctx, date, inputs);
+      const day = await this.build(ctx, date, inputs);
       const result = { said, heard, at: now, day };
       this.days.delete(key);
       this.days.set(key, result);
@@ -483,7 +442,7 @@ export class CollectService {
     return work();
   }
 
-  /** A day as it is shown, and which of its drafts a rule approves by itself. */
+  /** A day as it is shown. */
   private async build(ctx: RequestContext, date: string, known?: Inputs) {
     const { dayStart, dayEnd, from, to } = this.around(ctx, date);
     const read = await this.replay(ctx, known ?? (await this.inputs(ctx, from, to)), from, to);
@@ -505,7 +464,6 @@ export class CollectService {
     }));
     const iso = (at: number) => new Date(at).toISOString();
 
-    const autos: CollectDraft[] = [];
     const draft = (s: Segment, deviceId: string): CollectDraft => {
       const existing = logged.filter((e) => e.from < s.end && e.to > s.start);
       const overlap = existing.reduce(
@@ -578,9 +536,7 @@ export class CollectService {
       for (const s of timeline.segments.filter((x) => inDay(x.start))) {
         for (const part of freeParts(s, taken, 60_000)) {
           if (part.start === s.start && part.end === s.end) {
-            const made = draft(s, id);
-            drafts.push(made);
-            if (s.rule?.auto && !s.mixed && (made.categoryId || made.taskId)) autos.push(made);
+            drafts.push(draft(s, id));
             continue;
           }
           // Part of it has been decided: what is left is worked out again on its own.
@@ -659,7 +615,13 @@ export class CollectService {
         .map((d) => ({ start: d.start.toISOString(), end: d.end.toISOString() })),
       devices: devicesOf(devices),
     };
-    return { day, autos };
+    return day;
+  }
+
+  /** The timers running today, one for each device that has one. */
+  async live(ctx: RequestContext): Promise<CollectLive[]> {
+    const today = toDateStringInZone(this.clock.now(), ctx.timezone);
+    return (await this.day(ctx, today)).lives;
   }
 
   /** Each day's tracked time and every distraction in it, oldest first. */

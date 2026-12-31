@@ -138,7 +138,7 @@ class TrackerService : Service() {
         if (polls++ % UPLOAD_EVERY == 0 || !interactive) {
             if (Collect.upload(this)) {
                 val mine = Collect.deviceId(this)
-                lives = Collect.day(this)?.lives.orEmpty()
+                lives = Collect.lives().orEmpty()
                 live = lives.firstOrNull { it.deviceId == mine }
             }
         }

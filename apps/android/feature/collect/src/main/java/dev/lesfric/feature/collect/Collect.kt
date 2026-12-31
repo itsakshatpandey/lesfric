@@ -37,6 +37,7 @@ private interface CollectService {
     @GET("reflect/chronicle/entries") fun entries(@Query("from") from: String, @Query("to") to: String): Call<ResponseBody>
     @PATCH("reflect/chronicle/entries/{id}") fun updateEntry(@Path("id") id: String, @Body body: RequestBody): Call<ResponseBody>
     @GET("collect/day") fun day(@Query("date") date: String): Call<ResponseBody>
+    @GET("collect/live") fun live(): Call<ResponseBody>
     @POST("collect/approve") fun approve(@Body body: RequestBody): Call<ResponseBody>
     @POST("collect/discard") fun discard(@Body body: RequestBody): Call<ResponseBody>
     @POST("collect/interaction") fun interaction(@Body body: RequestBody): Call<ResponseBody>
@@ -99,6 +100,11 @@ object Collect {
         val day = dayOf(JSONObject(text))
         runCatching { keep(context, date, text) }
         day
+    }.getOrNull()
+
+    /** The timers running now, or null if they can't be had right now. */
+    fun lives(): List<Live>? = runCatching {
+        JSONArray(run(service.live())).let { list -> (0 until list.length()).map { liveOf(list.getJSONObject(it)) } }
     }.getOrNull()
 
     private fun kept(context: Context) = File(context.cacheDir, "collect-days")

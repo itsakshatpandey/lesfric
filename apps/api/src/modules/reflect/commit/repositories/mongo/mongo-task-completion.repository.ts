@@ -56,6 +56,19 @@ export class MongoTaskCompletionRepository implements TaskCompletionRepository {
     return new Set(docs.map((d) => d.taskId));
   }
 
+  async doneBetween(userId: string, taskIds: string[], from: DateString, to: DateString) {
+    const done = new Map<DateString, Set<string>>();
+    if (taskIds.length === 0) return done;
+    const docs = await this.model
+      .find({ userId, taskId: { $in: taskIds }, date: { $gte: from, $lte: to } })
+      .select({ taskId: 1, date: 1 })
+      .lean<{ taskId: string; date: DateString }[]>();
+    for (const { taskId, date } of docs) {
+      done.set(date, (done.get(date) ?? new Set<string>()).add(taskId));
+    }
+    return done;
+  }
+
   async deleteByTaskIds(userId: string, taskIds: string[], tx?: Tx): Promise<void> {
     if (taskIds.length === 0) return;
     await this.model.deleteMany({ userId, taskId: { $in: taskIds } }, { session: sessionOf(tx) });

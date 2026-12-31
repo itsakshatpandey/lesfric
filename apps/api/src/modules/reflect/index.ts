@@ -156,7 +156,7 @@ export async function createReflectModule(
       outline: (userId) => commit.api.outline(userId),
       assertGoalsExist: (userId, ids) => commit.api.assertGoalsExist(userId, ids),
       openTasks: async (userId) =>
-        (await commit.api.history(userId)).tasks.filter(
+        (await commit.api.tasks(userId)).filter(
           (t) => t.status !== 'completed' && t.status !== 'cancelled',
         ),
     },

@@ -26,6 +26,16 @@ export interface GoalScope {
  * What Commit exposes to other modules. Methods that take a `tx` run in the caller's
  * transaction, so the caller's writes and Commit's commit together.
  */
+export interface TaskSummary {
+  id: string;
+  name: string;
+  goalId: string | null;
+  categoryId: string | null;
+  kind: TaskKind;
+  status: TaskStatus;
+  completedAt: Date | null;
+}
+
 export interface CommitApi {
   /**
    * Records that work was done on a task at `at`: its goal and that goal's ancestors get
@@ -68,17 +78,11 @@ export interface CommitApi {
       taskIds: string[];
     }[]
   >;
+  /** Every task, with the category it counts under. */
+  tasks(userId: string): Promise<TaskSummary[]>;
   /** Every task, and everything ever put on the calendar, for statistics. */
   history(userId: string): Promise<{
-    tasks: {
-      id: string;
-      name: string;
-      goalId: string | null;
-      categoryId: string | null;
-      kind: TaskKind;
-      status: TaskStatus;
-      completedAt: Date | null;
-    }[];
+    tasks: TaskSummary[];
     scheduled: { taskId: string; date: string; done: boolean }[];
   }>;
   /** Throws `NotFoundError` if the goal doesn't exist. */

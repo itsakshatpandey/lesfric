@@ -30,6 +30,9 @@ export function createCollectRouter(collect: CollectService): Router {
   router.get('/day', async (req, res) => {
     res.json(await collect.day(requireCtx(req), parseQuery(CollectDayQuerySchema, req).date));
   });
+  router.get('/live', async (req, res) => {
+    res.json(await collect.live(requireCtx(req)));
+  });
   router.post('/approve', async (req, res) => {
     await collect.approve(requireCtx(req), parseBody(CollectApproveSchema, req));
     res.status(204).end();

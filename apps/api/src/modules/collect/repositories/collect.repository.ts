@@ -30,8 +30,6 @@ export interface CollectRepository {
   /** Replaces the rule that has the same match, if there is one. */
   saveRule(userId: string, rule: Rule): Promise<Rule>;
   deleteRule(userId: string, id: string): Promise<boolean>;
-  /** Whether any rule approves drafts by itself. */
-  hasAutoRule(userId: string): Promise<boolean>;
 
   decisions(userId: string, from: Date, to: Date): Promise<Decision[]>;
   addDecision(decision: Decision): Promise<void>;
