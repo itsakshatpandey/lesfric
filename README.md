@@ -1,8 +1,60 @@
 # lesfric
 
-A personal life system made of Reflect, Record and Reach. Built so far: **Reflect → Commit**
-(goals and tasks) and **Reflect → Chronicle** (time tracking), with an API, a web app and an
-Android app.
+lesfric ("less friction") is a personal life system: one place to set goals, track time, record
+how days went, keep up with people, turn chats into revision notes and run a job search. It is a
+web app and an Android app on one API.
+
+Keeping these together lets it answer questions that separate apps cannot: which work lifts your
+mood, who you see in your good weeks, and what a distraction really costs.
+
+Four rules shape it:
+
+- **Less friction.** A new feature must not add daily upkeep.
+- **You stay in control.** Nothing tracked automatically is saved until you approve it, and no job
+  application is submitted for you.
+- **No invented facts.** Patterns are computed from your own records, and a tailored resume only
+  rewords what is true.
+- **No model API.** AI help goes through your own ChatGPT chat, by copy and paste.
+
+## Features
+
+| Part | Why | What it does |
+| --- | --- | --- |
+| **Commit** | Small tasks lose their link to larger aims | Nested goals, one-off and recurring tasks, deadlines, calendar, auto-pause for quiet goals |
+| **Chronicle** | Tracked hours show whether priorities hold | Timer and manual entries, categories, several tasks per entry, overlap resolution |
+| **Collect** | Manual tracking thins out on busy days | Drafts entries and a focus percentage from the apps and sites you use; you approve them |
+| **Capture** | Memory rewrites how a period felt | Feelings, thoughts, events, category journals, progress notes, day ratings |
+| **Connect** | Relationships drift quietly | People, interactions, meeting calendar, usual rhythm, who reaches out |
+| **Reflect** | Records matter when they come back | A page per day, "on this day", if-then plans and reminders |
+| **Weekly review** | A week is long enough to steer | Targets for focused time on goals, categories and people, with reminders when behind |
+| **Stats** | The parts say things about each other | Patterns across time, mood, people, goals and notes, with no AI |
+| **Record** | A good explanation is lost in chat history | Note tree with a block editor, PDF export, spaced-repetition recall cards |
+| **Reach** | Checking career pages by hand does not scale | Finds roles, shows skill gaps, tailors your resume, tracks applications |
+
+Pictures can be added to days, people, interactions, goals and events (up to 20 MB each).
+
+## How it works
+
+- **Collect:** one live timer spans your devices. A detour under 5 minutes lowers focus, and a
+  longer one starts a new entry from the moment you switched. The server part is here and is off
+  unless `COLLECT_ENABLED=true`. The device trackers are not part of this repository.
+- **Record:** you send a generated prompt in your ChatGPT chat and paste the reply back. Nothing
+  automates ChatGPT. Cards are scheduled with FSRS.
+- **Reach:** rules filter roles by title, place, experience and pay, and give reasons. Comparing
+  and tailoring are copy and paste with ChatGPT, and code rejects rewording that adds a number,
+  tool or claim your profile does not hold. Sites that forbid automated reading are left alone.
+- **Stats:** what has too few days behind it is marked as thin. Patterns are associations, not
+  causes.
+
+## Stack
+
+| Layer | Used |
+| --- | --- |
+| API | Node, TypeScript, Express, MongoDB (Mongoose) |
+| Web | React, Vite, TanStack Query, BlockNote |
+| Android | Kotlin, Jetpack Compose |
+| Shared | Zod schemas for every request and response |
+| Hosting | Cloud Run, MongoDB Atlas, Cloud Storage |
 
 ## Running it
 
@@ -17,45 +69,25 @@ pnpm dev                                  # web on http://localhost:5173, API on
 ```
 
 - Web app: http://localhost:5173
-
 - API docs (Swagger UI): http://localhost:4000/api/v1/docs
 - Ready-made requests for the VS Code REST Client: [apps/api/api.http](apps/api/api.http)
-- Seeded users: `alice@dev.local` and `bob@dev.local`, password `password1234`
+- Seeded users (local development only): `alice@dev.local` and `bob@dev.local`, password
+  `password1234`
 
-## Pictures
+Pictures are kept in `apps/api/data/`, which is gitignored. PDF export uses your installed Google
+Chrome.
 
-Days on the Reflect page, people, interactions, goals and events can each hold pictures: add,
-paste or drop them. They are kept in `apps/api/data/album/` (gitignored), up to 20 MB each, and
-are removed when the thing they belong to is deleted.
+### Reach extras
 
-## Record
-
-Turns a ChatGPT conversation into study notes, arranged in a tree and editable like Notion pages.
-Open **Record** in the web app, choose **Notes from a chat**.
-
-You get a prompt to send in your ChatGPT chat, and you paste the reply back. Nothing automates
-ChatGPT, and no model API or key is used. PDF export uses your installed Google Chrome.
-
-Images are kept in `apps/api/data/record/`, which is gitignored.
-
-## Reach
-
-Finds jobs, tailors your resume to each without making anything up, and tracks applications.
-Open **Reach**, add your resume under **My Resume**, then press **Check now**. The first look at
-every company takes several checks.
-
-- The AI parts (fit notes, tailored resumes, reading a pasted resume) are off unless
-  `REACH_AI_ENABLED=true`. They run the `claude` CLI on your own Claude login, so no API key.
 - `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` (free at developer.adzuna.com) add one more job source.
-- [apps/extension](apps/extension) fills application forms for you. It never submits.
+- [apps/extension](apps/extension) fills application forms. It never submits.
 - [apps/mail-script](apps/mail-script) is optional: status suggestions from your Gmail.
-
-Local checks happen only when you press the button. For checks by themselves, see `DEPLOY.md`.
+- Local checks happen when you press **Check now**. For hourly checks, see [DEPLOY.md](DEPLOY.md).
 
 ## Android app
 
-The same app for Android, in [apps/android](apps/android) (Kotlin, Jetpack Compose). It talks to
-the same API, so keep `pnpm dev` running. With a phone connected over USB (USB debugging on):
+In [apps/android](apps/android). It talks to the same API, so keep `pnpm dev` running. With a
+phone connected over USB (USB debugging on):
 
 ```sh
 pnpm --filter ./apps/web build:android-editor   # the note editor, packed into the app
@@ -88,25 +120,24 @@ bundled with Android Studio works), and the Android SDK path in `apps/android/lo
 ## Layout
 
 ```
-apps/api/src/
-  modules/
-    identity/          users, sessions, JWT
-    reflect/
-      commit/          goals, tasks, recurring completions, auto-pause
-      chronicle/       time entries, timer, categories, time statistics
-    record/            study notes from chats, PDF export
-  shared/              db, errors, http, events, scheduler, time
-  composition-root.ts  the only place where everything is wired together
-apps/web/src/
-  modules/identity/    sign in, register, token refresh
-  modules/reflect/commit/  goals, goal tree, goal page
-  modules/reflect/chronicle/  time tracking
-  modules/record/          note tree, editor, review
-  shared/              ui kit, http client
-  app/                 composition root and routes
-packages/contracts/    Zod schemas for every request and response, shared by both apps
+apps/
+  api/src/modules/
+    identity/       users, sessions, JWT
+    reflect/        commit, chronicle, capture, connect, review, album
+    stats/          patterns across the modules
+    collect/        automatic time tracking
+    record/         study notes, recall cards, PDF export
+    reach/          job search
+  web/              React app
+  android/          Kotlin app
+  extension/        fills job application forms
+  mail-script/      optional Gmail status suggestions
+packages/contracts/ shared request and response schemas
 ```
 
-Each module is layered: `controllers` → `services` → `repositories`, with pure rules in
-`domain`. Modules only import each other through their `index.ts`. MongoDB is confined to
-`models/`, `repositories/mongo/` and `shared/db/`.
+API modules are layered: `controllers` → `services` → `repositories`, with pure rules in
+`domain`. Modules import each other only through their `index.ts`, and lint enforces it.
+
+## Deploying
+
+See [DEPLOY.md](DEPLOY.md).
