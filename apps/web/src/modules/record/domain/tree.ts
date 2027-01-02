@@ -33,6 +33,22 @@ export function below<T extends Node>(
   return walk(id, 1);
 }
 
+/**
+ * The notes that match, each followed by everything below it, in reading order. A match that
+ * is already below another one is listed once. Depth is 1 for the topmost match.
+ */
+export function withBelow<T extends Node>(
+  notes: readonly T[],
+  matches: (note: T) => boolean,
+): { note: T; depth: number }[] {
+  let top: number | null = null;
+  return inTreeOrder(notes).flatMap(({ note, depth }) => {
+    if (top !== null && depth <= top) top = null;
+    if (top === null && matches(note)) top = depth;
+    return top === null ? [] : [{ note, depth: depth - top + 1 }];
+  });
+}
+
 export const noteName = (note: { title: string }) => note.title || 'Untitled';
 
 /** Whether a note is asked about: it follows the nearest switch at or above it, on by default. */

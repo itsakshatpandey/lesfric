@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 import type { Note } from '../api/record-api';
 import { useRecordApi } from './record-context';
 
-export function useNotes() {
+export function useNotes(enabled = true) {
   const api = useRecordApi();
-  return useQuery({ queryKey: ['record', 'notes'], queryFn: () => api.listNotes() });
+  return useQuery({ queryKey: ['record', 'notes'], queryFn: () => api.listNotes(), enabled });
 }
 
 /** Not refetched while open, so nothing arrives underneath what is being typed. */

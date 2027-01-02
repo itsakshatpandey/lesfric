@@ -35,6 +35,19 @@ internal fun textNotesBelow(notes: List<NoteSummary>, id: String): List<Pair<Not
     return walk(id, 1)
 }
 
+/**
+ * The notes that match, each followed by everything below it, in reading order, folders left
+ * out. A match already below another one is listed once. Depth is 1 for the topmost match.
+ */
+internal fun textNotesWithBelow(notes: List<NoteSummary>, matches: (NoteSummary) -> Boolean): List<Pair<NoteSummary, Int>> {
+    var top: Int? = null
+    return inTreeOrder(notes).mapNotNull { (note, depth) ->
+        if (top?.let { depth <= it } == true) top = null
+        if (top == null && matches(note)) top = depth
+        top?.takeUnless { note.isFolder }?.let { note to depth - it + 1 }
+    }
+}
+
 internal class Loaded<T> {
     var data by mutableStateOf<T?>(null)
     var error by mutableStateOf<String?>(null)

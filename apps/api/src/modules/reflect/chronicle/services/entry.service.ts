@@ -21,6 +21,7 @@ import type { CommitApi, TaskInfo } from '../../commit/index.js';
 import { checkTimes, MAX_ENTRY_MS, overlappingIds, type TimeProblem } from '../domain/rules.js';
 import { shareCategory, taskWeights } from '../domain/shares.js';
 import { snapshot } from '../domain/snapshot.js';
+import { isWithPeople } from '../domain/with-people.js';
 import type { TimeEntry } from '../domain/types.js';
 import type { JournalPort, MediumPort, PeoplePort } from '../ports.js';
 import type { CategoryRepository } from '../repositories/category.repository.js';
@@ -168,7 +169,8 @@ export class EntryService {
         if (known) return known;
       }
       await this.assertPeople(ctx, input, tx);
-      const { newTaskId, ...link } = await this.resolveLink(ctx, input, null, tx);
+      const { newTaskId, ...resolved } = await this.resolveLink(ctx, input, null, tx);
+      const link = await this.categorised(ctx, resolved, input.personIds, tx);
       const done = completions(input, { ...link, newTaskId });
       const title = input.title ?? null;
       assertTitled(title, link.taskIds);
@@ -205,7 +207,9 @@ export class EntryService {
       const end = input.end ? new Date(input.end) : current.end;
       assertTimes(start, end, this.clock.now());
       await this.assertPeople(ctx, input, tx);
-      const { newTaskId, ...link } = await this.resolveLink(ctx, input, current, tx);
+      const { newTaskId, ...resolved } = await this.resolveLink(ctx, input, current, tx);
+      const people = input.personIds ?? current.personIds;
+      const link = await this.categorised(ctx, resolved, people, tx);
       const done = completions(input, { ...link, newTaskId });
       const title = input.title !== undefined ? input.title : current.title;
       // A running timer may still be anonymous. It needs a name by the time it stops.
@@ -289,7 +293,8 @@ export class EntryService {
         const running = await this.entries.findRunning(ctx.userId, tx);
         if (running) await this.stopForReplacement(ctx, running, now, tx);
         await this.assertPeople(ctx, input, tx);
-        const { newTaskId: _, ...link } = await this.resolveLink(ctx, input, null, tx);
+        const { newTaskId: _, ...resolved } = await this.resolveLink(ctx, input, null, tx);
+        const link = await this.categorised(ctx, resolved, input.personIds, tx);
         const created = await this.entries.create(
           {
             id: this.ids.next(),
@@ -334,7 +339,9 @@ export class EntryService {
       const end = input.at ? new Date(input.at) : now;
       assertTimes(running.start, end, now);
       await this.assertPeople(ctx, input, tx);
-      const { newTaskId, ...link } = await this.resolveLink(ctx, input, running, tx);
+      const { newTaskId, ...resolved } = await this.resolveLink(ctx, input, running, tx);
+      const people = input.personIds ?? running.personIds;
+      const link = await this.categorised(ctx, resolved, people, tx);
       const done = completions(input, { ...link, newTaskId });
       const title = input.title !== undefined ? input.title : running.title;
       assertTitled(title, link.taskIds);
@@ -481,6 +488,31 @@ export class EntryService {
       await this.assertUsableCategory(ctx, categoryId, tx);
     }
     return { taskIds, taskShares, categoryId, newTaskId };
+  }
+
+  /**
+   * Time with people that would otherwise have no category counts as talking. Tasks that bring
+   * their own category (or their goal's) decide it themselves.
+   */
+  private async categorised(
+    ctx: RequestContext,
+    link: Link,
+    personIds: readonly string[] | undefined,
+    tx: Tx,
+  ): Promise<Link> {
+    if (link.categoryId || !personIds?.length) return link;
+    const tasks = await this.commit.describeTasks(ctx, link.taskIds, tx);
+    const allBring =
+      link.taskIds.length > 0 &&
+      link.taskIds.every((id) => {
+        const task = tasks.get(id);
+        return !task || task.goalId || task.categoryId;
+      });
+    if (allBring) return link;
+    const found = (await this.categories.list(ctx.userId)).find(
+      (c) => !c.archivedAt && isWithPeople(c),
+    );
+    return found ? { ...link, categoryId: found.id } : link;
   }
 
   private async assertUsableCategory(ctx: RequestContext, categoryId: string, tx: Tx) {

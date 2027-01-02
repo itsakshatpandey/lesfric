@@ -27,6 +27,7 @@ import type { ChronicleApi } from './chronicle.api.js';
 import type { CategoryUsagePort, JournalPort, MediumPort, PeoplePort } from './ports.js';
 
 export type { ChronicleApi, EntryInfo, CategoryInfo } from './chronicle.api.js';
+export { isWithPeople } from './domain/with-people.js';
 export type { CategoryUsagePort, JournalPort, MediumPort, PeoplePort } from './ports.js';
 
 /**

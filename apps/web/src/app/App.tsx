@@ -96,7 +96,7 @@ function AppRoutes({ modules }: { modules: Modules }) {
           <day.GoalFeeling goalId={goalId} />
         </>
       ),
-      goalNotes: (goalId: string) => <record.GoalNotes goalId={goalId} />,
+      goalNotes: (goalId: string) => <record.GoalNotes key={goalId} goalId={goalId} />,
     }),
     [modules.commit, timezone],
   );
